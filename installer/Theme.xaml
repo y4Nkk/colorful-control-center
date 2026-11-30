@@ -8,13 +8,13 @@
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="LineHeight" Value="24" />
   </Style>
-  <Style TargetType="Button">
+  <Style x:Key="GlassButton" TargetType="ButtonBase">
     <Setter Property="MinHeight" Value="{DynamicResource ControlHeight}" />
     <Setter Property="MinWidth" Value="80" />
     <Setter Property="Padding" Value="16,8" />
-    <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
+    <Setter Property="Background" Value="{DynamicResource Glass}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="FontSize" Value="14" />
     <Setter Property="Cursor" Value="Hand" />
@@ -22,8 +22,10 @@
     <Setter Property="local:ButtonCorners.Radius" Value="{DynamicResource ActionCorner}" />
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="Button">
+        <ControlTemplate TargetType="ButtonBase">
           <Grid x:Name="Frame">
+            <Border x:Name="Backdrop" Background="{Binding Path=(local:ButtonBackdrop.Sample), RelativeSource={RelativeSource TemplatedParent}}"
+                    CornerRadius="{Binding CornerRadius, ElementName=Surface}" IsHitTestVisible="False" />
             <Border x:Name="Surface" Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
               <Border.CornerRadius>
@@ -35,7 +37,8 @@
               </Border.CornerRadius>
               <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
-            <Border x:Name="FocusRing" BorderBrush="{DynamicResource FocusInk}" BorderThickness="2" CornerRadius="{Binding CornerRadius, ElementName=Surface}"
+            <Border x:Name="FocusRing" BorderBrush="{DynamicResource Ink}" BorderThickness="2" Margin="-3"
+                    CornerRadius="{Binding CornerRadius, ElementName=Surface}"
                     Visibility="Collapsed" IsHitTestVisible="False" />
           </Grid>
           <ControlTemplate.Triggers>
@@ -53,15 +56,17 @@
           <Condition Property="IsEnabled" Value="True" />
           <Condition Property="IsMouseOver" Value="True" />
         </MultiTrigger.Conditions>
-        <Setter Property="Background" Value="{DynamicResource ControlHover}" />
+        <Setter Property="Background" Value="{DynamicResource GlassHover}" />
       </MultiTrigger>
-      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource ControlPress}" /></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource GlassPress}" /></Trigger>
     </Style.Triggers>
   </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource GlassButton}" />
   <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Background" Value="{DynamicResource ActionFill}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource ActionFill}" />
+    <Setter Property="Background" Value="{DynamicResource PrimaryGlass}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryEdge}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAction}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="{DynamicResource ActionTextSize}" />
     <Setter Property="Padding" Value="22,11" />
     <Style.Triggers>
@@ -70,30 +75,136 @@
           <Condition Property="IsEnabled" Value="True" />
           <Condition Property="IsMouseOver" Value="True" />
         </MultiTrigger.Conditions>
-        <Setter Property="Background" Value="{DynamicResource ActionFill}" />
+        <Setter Property="Background" Value="{DynamicResource PrimaryHover}" />
       </MultiTrigger>
-      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource ActionFill}" /></Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter Property="Background" Value="{DynamicResource PrimaryPress}" />
+      </Trigger>
     </Style.Triggers>
   </Style>
   <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="local:ButtonCorners.Radius" Value="{DynamicResource ControlCorner}" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource ActionInk}" />
+    <Setter Property="Foreground" Value="{DynamicResource ActionFill}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="10,6" />
   </Style>
-  <Style x:Key="Chrome" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Style x:Key="GlassIcon" TargetType="ButtonBase" BasedOn="{StaticResource GlassButton}">
     <Setter Property="local:ButtonCorners.Radius" Value="{DynamicResource ControlCorner}" />
-    <Setter Property="MinWidth" Value="{DynamicResource ControlHeight}" /><Setter Property="Padding" Value="8,0" />
-    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="MinWidth" Value="36" /><Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style x:Key="ErrorTrigger" TargetType="ToggleButton" BasedOn="{StaticResource GlassIcon}">
+    <Setter Property="Foreground" Value="{DynamicResource ActionFill}" />
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource GlassPress}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryEdge}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="ErrorDetails" TargetType="Expander">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Expander">
+          <StackPanel>
+            <ToggleButton x:Name="HeaderSite" Style="{StaticResource ErrorTrigger}"
+                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                          AutomationProperties.Name="{TemplateBinding Header}" ToolTip="{TemplateBinding Header}">
+              <Path Width="16" Height="16" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                    Data="M 14.5,8 A 6.5,6.5 0 1 1 1.5,8 A 6.5,6.5 0 1 1 14.5,8 M 8,7.5 V 11 M 8,5 V 5.1" />
+            </ToggleButton>
+            <ContentPresenter x:Name="ErrorContent" ContentSource="Content" Margin="0,8,0,0" Visibility="Collapsed" />
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsExpanded" Value="True">
+              <Setter TargetName="ErrorContent" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="BodyScroll" TargetType="ScrollViewer">
+    <Style.Resources>
+      <Style TargetType="ScrollBar">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ScrollBar">
+              <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Opacity="0" Focusable="False" />
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb MinHeight="24">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent">
+                          <Border Background="{DynamicResource FieldEdge}" Margin="4,0,0,0"
+                                  CornerRadius="{DynamicResource ControlCorner}" />
+                        </Border>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Opacity="0" Focusable="False" />
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </Style.Resources>
+  </Style>
+  <Style TargetType="ProgressBar">
+    <Setter Property="Height" Value="{DynamicResource ProgressHeight}" />
+    <Setter Property="Foreground" Value="{DynamicResource ActionFill}" />
+    <Setter Property="Background" Value="{DynamicResource ProgressTrack}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ProgressBar">
+          <Grid ClipToBounds="True">
+            <Border x:Name="PART_Track" Background="{TemplateBinding Background}"
+                    BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
+                    CornerRadius="{DynamicResource ControlCorner}" />
+            <Grid x:Name="PART_Indicator" HorizontalAlignment="Left" ClipToBounds="True">
+              <Border x:Name="Fill" Background="{TemplateBinding Foreground}"
+                      CornerRadius="{DynamicResource ControlCorner}" />
+              <Rectangle x:Name="PART_GlowRect" Width="104" HorizontalAlignment="Left" Visibility="Collapsed" />
+            </Grid>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsIndeterminate" Value="True">
+              <Setter TargetName="Fill" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_GlowRect" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="Tag" Value="static">
+              <Setter TargetName="PART_GlowRect" Property="Width" Value="0" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsIndeterminate" Value="True" />
+                <Condition Property="Tag" Value="static" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Fill" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Fill" Property="HorizontalAlignment" Value="Center" />
+              <Setter TargetName="Fill" Property="Width" Value="{DynamicResource ControlHeight}" />
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style TargetType="TextBox">
     <Setter Property="Background" Value="{DynamicResource MutedSurface}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
     <Setter Property="BorderBrush" Value="{DynamicResource FieldEdge}" />
     <Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="12,8" />
-    <Setter Property="FontSize" Value="{DynamicResource UtilityTextSize}" /><Setter Property="FontFamily" Value="Consolas, Microsoft YaHei UI" />
+    <Setter Property="FontSize" Value="{DynamicResource UtilityTextSize}" /><Setter Property="FontFamily" Value="{DynamicResource PathFont}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
@@ -110,9 +221,12 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ActionInk}" />
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource ActionFill}" />
               <Setter TargetName="PathPreview" Property="Visibility" Value="Hidden" />
               <Setter TargetName="PART_ContentHost" Property="Opacity" Value="1" />
+            </Trigger>
+            <Trigger Property="Tag" Value="invalid">
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Error}" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

@@ -94,7 +94,7 @@ fn activate(part: &IPart) -> Result<IAudioMute> {
     let mut raw = ptr::null_mut();
     unsafe {
         part.Activate(CLSCTX_ALL.0, &IAudioMute::IID, Some(&mut raw))?;
-        ensure!(!raw.is_null(), "原厂PC Beep静音接口为空");
+        ensure!(!raw.is_null(), "原厂蜂鸣提示音静音接口为空");
         Ok(IAudioMute::from_raw(raw))
     }
 }
@@ -128,10 +128,10 @@ fn find() -> Result<(Control, IAudioMute)> {
         };
         let mute_part = selection
             .mute
-            .context("首个PC Beep控制组没有可读取的静音控件")?;
+            .context("首个蜂鸣提示音控制组没有可读取的静音控件")?;
         let volume_part = selection
             .volume
-            .context("原厂PC Beep控制组缺少音量节点身份")?;
+            .context("原厂蜂鸣提示音控制组缺少音量节点身份")?;
         let mute = activate(handles.get(&mute_part).context("原厂静音节点已变化")?)?;
         let current = Control {
             endpoint: take_string(unsafe { device.GetId()? })?,
@@ -143,7 +143,7 @@ fn find() -> Result<(Control, IAudioMute)> {
         return Ok((current, mute));
     }
     bail!(
-        "未发现可核对的原厂PC Beep控制组{}",
+        "未发现可核对的原厂蜂鸣提示音控制组{}",
         if errors.is_empty() {
             String::new()
         } else {
@@ -160,18 +160,18 @@ pub(crate) fn capture() -> Result<Control> {
 pub(crate) fn set_muted(expected: &Control, muted: bool) -> Result<Control> {
     let _apartment = Apartment::enter()?;
     let (before, control) = find()?;
-    ensure!(&before == expected, "原厂PC Beep控件或静音状态已变化");
+    ensure!(&before == expected, "原厂蜂鸣提示音控件或静音状态已变化");
     unsafe {
         control.SetMute(muted, None)?;
     }
     ensure!(
         unsafe { control.GetMute()?.as_bool() } == muted,
-        "原厂PC Beep静音回读不一致"
+        "原厂蜂鸣提示音静音回读不一致"
     );
     let (after, _) = find()?;
     ensure!(
         after.same_device(expected) && after.muted == muted,
-        "原厂PC Beep写后身份或状态已变化"
+        "原厂蜂鸣提示音写后身份或状态已变化"
     );
     Ok(after)
 }

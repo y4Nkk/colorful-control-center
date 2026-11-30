@@ -19,6 +19,9 @@ async function choose(page, name) {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: MOCK_IPC });
+  await page.addInitScript(({ high, ultimate }) => {
+    window.__uiFixture.usb.plans = [{ id: high, ac: true, dc: true }, { id: ultimate, ac: false, dc: false }];
+  }, { high: HIGH, ultimate: ULTIMATE });
   await page.goto("/");
   await openPowerArea(page, "电源设置");
   await expect(picker(page)).toHaveText("高性能");
@@ -32,6 +35,20 @@ test("从系统列表选择、预览并应用计划", async ({ page }) => {
   await page.getByRole("option", { name: "办公自定义", exact: true }).click();
 
   await expect(picker(page)).toHaveText("办公自定义");
+  await expect(section(page)).toContainText("当前启用 · 高性能");
+  await expect(section(page)).toContainText("待应用 · 办公自定义");
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [field, action] = await Promise.all([picker(page).boundingBox(), applyButton(page).boundingBox()]);
+    if (width === 1440 || Math.abs(action.y - field.y) <= 1) {
+      expect(action.x).toBeGreaterThan(field.x + field.width);
+      expect(Math.abs(action.y - field.y)).toBeLessThanOrEqual(1);
+    } else {
+      expect(action.y).toBeGreaterThan(field.y + field.height);
+      expect(Math.abs(action.x + action.width - (field.x + field.width))).toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(action.height - field.height)).toBeLessThanOrEqual(1);
+  }
   expect(await writes(page)).toEqual([]);
   const usbReads = () => page.evaluate(() => window.__uiFixture.calls.filter(call => call.command === "read_usb_policy").length);
   const before = await usbReads();
@@ -55,11 +72,10 @@ test("窗口重新聚焦后同步外部计划和 USB 读数，过时预览保持
   await page.setViewportSize({ width: 610, height: 700 });
   await choose(page, "办公自定义");
   await expect(applyButton(page)).toBeVisible();
-  const usb = page.getByRole("region", { name: "USB 选择性暂停", exact: true });
+  const usb = page.getByRole("region", { name: "外设接口按需休眠", exact: true });
   await expect(usb.locator("dd")).toHaveText(["开启", "开启"]);
   await page.evaluate(id => {
     window.__uiFixture.windowsPlans.activeId = id;
-    window.__uiFixture.usb.activeValues = { ac: false, dc: false };
     window.dispatchEvent(new Event("focus"));
   }, ULTIMATE);
   await expect(picker(page)).toHaveText("卓越性能");

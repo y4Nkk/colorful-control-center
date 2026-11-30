@@ -30,6 +30,7 @@ test("独立范围预览与应用，绝对亮度保留真实目标", async ({ pa
   await finishHotkeyEdit(editor);
   const details = await openHotkeyDetails(page);
   await expect(facts(page)).toBeVisible();
+  await expect(facts(page)).toContainText("蜂鸣提示音");
   await expect(brightness(page)).toContainText("事件指定亮度");
   await expect(brightness(page).getByRole("meter")).toHaveCount(2);
   await details.getByRole("button", { name: "关闭弹窗", exact: true }).click();
@@ -58,7 +59,7 @@ test("设备变化保留原控件恢复信息并禁止覆盖", async ({ page }) 
   const details = await applied(page);
   await page.evaluate(() => {
     const h = window.__uiFixture.hotkeys, alert = h.facts.batteryAlert;
-    alert.identity = null; alert.error = "PC Beep设备已变化";
+    alert.identity = null; alert.error = "蜂鸣提示音设备已变化";
     alert.codec.restoreRevision = null; alert.codec.restoreError = "保留原设备恢复值";
     const cap = h.facts.capabilities.find(c => c.scope === "batteryAlert"); cap.identity = null; cap.reason = alert.error;
     h.revision = "alert-replaced"; window.__uiEmit("hardware-controls-changed", null);

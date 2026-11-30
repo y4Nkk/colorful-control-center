@@ -3,6 +3,7 @@ import { CUSTOM_FAN_MODE, FAN_MODES, FAN_MODE_NOISELESS, NOISELESS_FAN_LABEL, PE
   fanModeLabel, type FanProfile } from "../../api/client";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
+import { GroupHeading, SettingRow } from "../GroupCard";
 import { RestoreSettings } from "../RestoreSettings";
 import { SegmentedControl } from "../SegmentedControl";
 import { Surface } from "../Surface";
@@ -50,13 +51,16 @@ export function CoolingStrategy({ model, profile, active, revision, curveAction 
     else if (options) void model.apply(options.revision, pending.choice.change);
   };
   return <Surface as="section" variant="inset" className="ccc-cooling-pane ccc-cooling-strategy" aria-label="整机策略">
-    <div className="ccc-cooling-strategy-head">
-      <h3>整机策略</h3>
-      {control && <span className="ccc-cooling-state" role="status" aria-label="当前控制">{control}</span>}
-    </div>
+    <GroupHeading title="整机策略" level="h3" description={control &&
+      <span className="ccc-cooling-state" role="status" aria-label="当前控制">{control}</span>} />
     <div className="ccc-cooling-controls">
-      <div className="ccc-cooling-field">
-        <h4>风扇模式</h4>
+      <SettingRow label="风扇模式" detail={(software && !disabled || profile.customBlockedReason || options?.currentMode === 2 &&
+        options.quietFan && !options.quietFan.remembered) && <>
+          {software && !disabled && <p className="ccc-control-caption">选择「自动」可停止当前的软件风扇曲线。</p>}
+          {profile.customBlockedReason && <p className="ccc-control-caption">{profile.customBlockedReason}</p>}
+          {options?.currentMode === 2 && options.quietFan && !options.quietFan.remembered &&
+            <p className="ccc-control-caption">切换预设后，此设备会重置性能档的寂静设置。</p>}
+        </>}>
         <SegmentedControl label="风扇模式" balancedWrap value={software ? "" : String(profile.currentMode)} disabled={disabled}
           busy={model.busy} onChange={value => selectMode(Number(value))}
           onReselect={value => { if (Number(value) === CUSTOM_FAN_MODE && profile.custom?.pending) selectMode(CUSTOM_FAN_MODE); }}
@@ -66,17 +70,13 @@ export function CoolingStrategy({ model, profile, active, revision, curveAction 
             disabled: mode.id === CUSTOM_FAN_MODE && (!profile.custom || !!profile.customBlockedReason) ||
               mode.id === FAN_MODE_NOISELESS && quietDisabled,
           }))} />
-        {software && !disabled && <p className="ccc-control-caption">选择「自动」可停止当前的软件风扇曲线。</p>}
-        {profile.customBlockedReason && <p className="ccc-control-caption">{profile.customBlockedReason}</p>}
-        {options?.currentMode === 2 && options.quietFan && !options.quietFan.remembered &&
-          <p className="ccc-control-caption">切换预设后，此设备会重置性能档的寂静设置。</p>}
-      </div>
+      </SettingRow>
       <FanOffset model={model} profile={profile} disabled={disabled} />
     </div>
     {profile.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
     {options && <CoolingOptions options={options} busy={model.busy} disabled={optionsDisabled}
       custom={custom} software={software} onChoice={choose} />}
-    <div className="ccc-actions"><FanRecovery profile={profile} model={model} />{curveAction}</div>
+    <div className="ccc-setting-control"><FanRecovery profile={profile} model={model} />{curveAction}</div>
     {pending && active && pending.source === source && !disabled && <CoolingConfirmation pending={pending} custom={custom}
       busy={model.busy} onCancel={() => setPending(null)} onConfirm={confirm} />}
   </Surface>;

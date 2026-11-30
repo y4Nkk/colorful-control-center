@@ -5,8 +5,8 @@ import { readFile } from "node:fs/promises";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 
 const panel = page => page.getByRole("region", { name: "档案预览", exact: true });
-const pd = page => panel(page).getByRole("region", { name: "档案PD档位", exact: true });
-const usb = page => panel(page).getByRole("region", { name: "档案 USB 选择性暂停", exact: true });
+const pd = page => panel(page).getByRole("region", { name: "档案适配器供电档位", exact: true });
+const usb = page => panel(page).getByRole("region", { name: "档案外设接口按需休眠", exact: true });
 const apply = page => panel(page).getByRole("button", { name: "应用档案", exact: true });
 const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(call => /^(apply_|save_|import_|set_startup)/.test(call.command)));
 async function select(page) {
@@ -20,21 +20,23 @@ test.beforeEach(async ({ page }) => {
     const data = window.__uiFixture;
     data.platform = { deepS5: true, warnings: [], powerDelivery: { revision: "pd-0", encoding: "adapterV1", currentLevel: 1, currentValid: true,
       availableLevels: [1, 2, 4], zeroBased: false, adapterWatts: 100, initial: null, restoreBlockedReason: null, blockedReason: null } };
-    data.usb = { revision: "usb-0", recommendation: true, supported: true, activePlan: null, activeValues: { ac: true, dc: false }, plans: [
-      { id: "balanced", ac: true, dc: false }, { id: "highPerformance", ac: false, dc: true }, { id: "powerSaver", ac: false, dc: null }],
-      initial: [], missing: [], blockedReason: null, restoreBlockedReason: null, warnings: [] };
+    data.usb = { revision: "usb-0", plans: [
+      { id: "381b4222-f694-41f0-9685-ff5bb260df2e", ac: true, dc: false },
+      { id: "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", ac: false, dc: true },
+      { id: "55555555-5555-5555-5555-555555555555", ac: false, dc: null },
+    ], initial: [], acBlockedReason: null, dcBlockedReason: null, restoreBlockedReason: null };
     data.profile.settings.powerDelivery = { level: 4, encoding: "adapterV1", adapterWatts: 100, availableLevels: [1, 2, 4] };
     data.profile.settings.usbPolicy = { plans: structuredClone(data.usb.plans) };
   });
   await page.goto("/"); await openPowerArea(page, "电源设置");
 });
 
-test("平台档案逐计划只读预览，确认提交完整PD绑定和异构USB目标", async ({ page }) => {
+test("平台档案逐计划只读预览，确认提交完整PD绑定和异构外设接口休眠设置", async ({ page }) => {
   await select(page);
   await expect(pd(page)).toContainText("100 W");
   await expect(pd(page).getByRole("listitem")).toHaveCount(3);
   await expect(pd(page).getByText("等级 4 · 目标", { exact: true })).toBeVisible();
-  await expect(usb(page)).toContainText("3 个标准计划");
+  await expect(usb(page)).toContainText("3 个计划");
   await expect(usb(page)).toContainText("插电：开启；电池：关闭");
   await expect(usb(page)).toContainText("插电：关闭；电池：开启");
   await expect(usb(page)).toContainText("插电：关闭；电池：保留现值");
@@ -43,9 +45,9 @@ test("平台档案逐计划只读预览，确认提交完整PD绑定和异构USB
   await apply(page).click();
   const calls = await writes(page); expect(calls).toHaveLength(1);
   expect(calls[0].args.expected.settings.powerDelivery).toEqual({ level: 4, encoding: "adapterV1", adapterWatts: 100, availableLevels: [1, 2, 4] });
-  expect(calls[0].args.expected.settings.usbPolicy.plans[1]).toEqual({ id: "highPerformance", ac: false, dc: true });
+  expect(calls[0].args.expected.settings.usbPolicy.plans[1]).toEqual({ id: "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", ac: false, dc: true });
   const results = await openProfileResults(page);
-  await expect(results).toContainText("USB 选择性暂停");
+  await expect(results).toContainText("外设接口按需休眠");
 });
 
 test("捕获导出使用当前PD和各计划原值，未知USB字段保留null", async ({ page }) => {
@@ -80,8 +82,8 @@ test("启动选择共享完整平台预览，保存选择不写平台", async ({
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();
   const parameters = await openStartupParameters(page);
-  await expect(parameters.getByLabel("档案PD档位")).toContainText("等级 4");
-  await expect(parameters.getByLabel("档案 USB 选择性暂停")).toContainText("保留现值");
+  await expect(parameters.getByLabel("档案适配器供电档位")).toContainText("等级 4");
+  await expect(parameters.getByLabel("档案外设接口按需休眠")).toContainText("保留现值");
   await page.keyboard.press("Escape");
   await startup.getByRole("button", { name: "授权启动应用档案", exact: true }).click();
   const calls = await writes(page); expect(calls.map(call => call.command)).toEqual(["set_startup_profile"]);
@@ -95,8 +97,8 @@ test("档案变化撤销旧确认，平台失败和恢复失败保留明确步�
   await page.evaluate(() => { window.__uiFixture.profile.settings.powerDelivery.adapterWatts = 65; });
   await apply(page).click();
   await expect(page.getByRole("alert")).toContainText("档案已变化");
-  await page.evaluate(() => { window.__uiFixture.profileSteps = [{ step: "USB 选择性暂停", ok: false, message: "隔离字段写入失败" },
-    { step: "恢复 USB 选择性暂停", ok: false, message: "初始快照保留，可重试" }, { step: "恢复PD档位", ok: true, message: "已确认" }]; });
+  await page.evaluate(() => { window.__uiFixture.profileSteps = [{ step: "外设接口按需休眠", ok: false, message: "隔离字段写入失败" },
+    { step: "恢复外设接口按需休眠", ok: false, message: "初始快照保留，可重试" }, { step: "恢复适配器供电档位", ok: true, message: "已确认" }]; });
   await page.getByRole("region", { name: "档案列表" }).getByRole("button", { name: /隔离档案/ }).click();
   await showProfileSettings(page);
   await apply(page).click();
@@ -109,14 +111,14 @@ test("无法确认的PD或全部未知USB阻止捕获，不保存虚构目标", 
   await page.evaluate(() => { window.__uiFixture.platform.powerDelivery.currentValid = false; });
   await openProfileSave(page, "未知平台", ["充电与供电"]);
   await expect(saveProfileButton(page)).toBeDisabled();
-  await expect(page.getByRole("alert")).toContainText("当前PD档位无法捕获");
+  await expect(page.getByRole("alert")).toContainText("当前适配器供电档位无法捕获");
   await page.evaluate(() => {
     window.__uiFixture.platform.powerDelivery.currentValid = true;
     window.__uiFixture.usb.plans.forEach(plan => { plan.ac = null; plan.dc = null; });
   });
   await page.getByRole("dialog").getByRole("button", { name: "重试读取" }).click();
   await expect(saveProfileButton(page)).toBeDisabled();
-  await expect(page.getByRole("alert")).toContainText("USB档案没有已知目标字段");
+  await expect(page.getByRole("alert")).toContainText("外设接口休眠档案没有已知目标字段");
   expect(await writes(page)).toEqual([]);
 });
 

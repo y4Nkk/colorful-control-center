@@ -24,7 +24,6 @@ pub(crate) struct Memory {
     pub writes: AtomicUsize,
     pub failures: Mutex<Vec<usize>>,
     pub refused: Mutex<Vec<usize>>,
-    pub owner: AtomicBool,
     pub deny: AtomicBool,
     pub fail_finish: AtomicBool,
     path: PathBuf,
@@ -35,56 +34,50 @@ impl transaction::Io for Io {
     fn inspect(&self, instance: &str) -> Result<Device> {
         Ok(self.0.frame.lock().unwrap().device(instance)?.clone())
     }
-    fn prepare(&self, _: &Device, _: &Change) -> Result<()> {
-        bail!("必须先持久记录");
-    }
-    fn write(&self, identity: &Identity, field: Field, value: &Option<Value>) -> Result<()> {
-        let record = store::read(&self.0.path)?;
-        if !record
-            .devices
-            .iter()
-            .any(|device| device.identity == *identity && device.fields.contains_key(&field))
-        {
-            bail!("隔离写入之前尚未持久记录字段");
-        }
-        let number = self.0.writes.fetch_add(1, Ordering::SeqCst) + 1;
-        if self.0.refused.lock().unwrap().contains(&number) {
-            bail!("隔离写入被拒绝");
-        }
-        {
-            let mut frame = self.0.frame.lock().unwrap();
-            let device = frame
-                .devices
-                .iter_mut()
-                .find(|device| device.identity == *identity)
-                .context("隔离设备身份变化")?;
-            device.values.insert(field, value.clone());
-        }
-        let hook = self.0.after_write.lock().unwrap().take();
-        if let Some(hook) = hook {
-            hook();
-        }
-        if self.0.failures.lock().unwrap().contains(&number) {
-            bail!("隔离写入后故障");
+    fn write(&self, identity: &Identity, changes: &[Change]) -> Result<()> {
+        for change in changes {
+            let record = store::read(&self.0.path)?;
+            if !record.devices.iter().any(|device| {
+                device.identity == *identity && device.fields.contains_key(&change.field)
+            }) {
+                bail!("隔离写入之前尚未持久记录字段");
+            }
+            let number = self.0.writes.fetch_add(1, Ordering::SeqCst) + 1;
+            if self.0.refused.lock().unwrap().contains(&number) {
+                bail!("隔离写入被拒绝");
+            }
+            {
+                let mut frame = self.0.frame.lock().unwrap();
+                let device = frame
+                    .devices
+                    .iter_mut()
+                    .find(|device| device.identity == *identity)
+                    .context("隔离设备身份变化")?;
+                if device.values[&change.field] != Some(change.before) {
+                    bail!("隔离网卡现值已变化");
+                }
+                device.values.insert(change.field, Some(change.target));
+            }
+            let hook = self.0.after_write.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
+            if self.0.failures.lock().unwrap().contains(&number) {
+                bail!("隔离写入后故障");
+            }
         }
         Ok(())
     }
 }
 struct Env(Arc<Memory>);
 impl Environment for Env {
-    fn frame(&self, hal: &Hal, _: bool) -> Result<Frame> {
+    fn frame(&self, hal: &Hal) -> Result<Frame> {
         self.0
             .gate
             .lock()
             .unwrap()
             .get_or_insert_with(|| hal.control_gate());
         Ok(self.0.frame.lock().unwrap().clone())
-    }
-    fn ensure_owner_absent(&self) -> Result<()> {
-        if self.0.owner.load(Ordering::SeqCst) {
-            bail!("隔离原厂控制者出现");
-        }
-        Ok(())
     }
     fn authorize(&self, operation: Operation) -> Result<Box<dyn Authorized>> {
         let gate = self
@@ -178,13 +171,9 @@ pub(crate) struct Fixture {
 impl Fixture {
     pub fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("lan-recovery.json");
+        let path = directory.path().join(RECORD_NAME);
         let io = Arc::new(Memory {
-            frame: Mutex::new(Frame {
-                capabilities: Capabilities::default(),
-                recommendation: None,
-                devices: Vec::new(),
-            }),
+            frame: Mutex::new(Frame::default()),
             gate: Mutex::new(None),
             on_authorize: Mutex::new(None),
             before_execute: Mutex::new(None),
@@ -197,7 +186,6 @@ impl Fixture {
             writes: AtomicUsize::new(0),
             failures: Mutex::new(Vec::new()),
             refused: Mutex::new(Vec::new()),
-            owner: AtomicBool::new(false),
             deny: AtomicBool::new(false),
             fail_finish: AtomicBool::new(false),
             path: path.clone(),
@@ -210,15 +198,10 @@ impl Fixture {
         }
     }
     pub fn path(&self) -> PathBuf {
-        self.directory.path().join("lan-recovery.json")
+        self.directory.path().join(RECORD_NAME)
     }
     pub fn enable(&self) {
         *self.io.frame.lock().unwrap() = Frame {
-            capabilities: Capabilities {
-                power_saving: true,
-                wake_patch: true,
-            },
-            recommendation: Some(true),
             devices: vec![device()],
         };
     }
@@ -228,17 +211,21 @@ pub(crate) fn device() -> Device {
         .into_iter()
         .map(|field| (field, None))
         .collect::<std::collections::BTreeMap<_, _>>();
-    values.insert(Field::PowerSavingMode, Some(Value::string("0")));
-    values.insert(Field::WakeOnSlot, Some(Value::string("1")));
+    for field in [
+        Field::SelectiveSuspend,
+        Field::WakeOnMagicPacket,
+        Field::WakeOnPattern,
+    ] {
+        values.insert(field, Some(false));
+    }
     Device {
         identity: Identity {
-            instance: "PCI\\VEN_ABCD&DEV_1234\\1".into(),
-            driver: format!("{CLASS}\\0001"),
-            net_cfg_id: Some(Value::string("isolated-id")),
-            driver_version: Some(Value::string("1.0")),
-            matching_id: None,
+            instance: "00000000-0000-0000-0000-000000000001".into(),
+            pnp_id: "PCI\\VEN_ABCD&DEV_1234\\1".into(),
+            driver: "隔离驱动 1.0".into(),
         },
         name: "隔离网卡".into(),
         values,
+        read_issue: None,
     }
 }

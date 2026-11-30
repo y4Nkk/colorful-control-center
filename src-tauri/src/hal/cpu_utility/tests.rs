@@ -277,10 +277,14 @@ fn display_sampling_is_separate_from_fan_and_safety_snapshots() {
     assert_eq!(io.0.lock().unwrap().calls, 0);
     let mut display = crate::hal::DisplaySampling::default();
     assert_eq!(
-        hal.display_snapshot(&mut display, Instant::now())
-            .cpu_utility
-            .unwrap()
-            .value_pct,
+        hal.display_snapshot(
+            &mut display,
+            Instant::now(),
+            crate::hal::DisplayScope::Window
+        )
+        .cpu_utility
+        .unwrap()
+        .value_pct,
         42.0
     );
     assert_eq!(io.0.lock().unwrap().calls, 1);

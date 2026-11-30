@@ -28,6 +28,9 @@ impl PowerAccess for Memory {
     fn set_battery_level(&self, _: u128, _: BatteryLevel, _: bool, _: u32) -> Result<()> {
         bail!("未注入电池阈值")
     }
+    fn check_usb_write(&self, _: bool) -> Result<()> {
+        anyhow::bail!("此隔离提供者未注入外设接口休眠权限")
+    }
     fn usb(&self, _: u128) -> Result<[u32; 2]> {
         bail!("未注入 USB 设置")
     }

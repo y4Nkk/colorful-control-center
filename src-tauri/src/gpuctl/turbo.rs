@@ -20,7 +20,7 @@ fn ensure_turbo(state: &mut ControllerState) -> Result<Arc<dyn TurboIo>> {
     state
         .turbo_io
         .clone()
-        .context("GPU Turbo 接口不可用；隔离环境必须显式注入")
+        .context("显卡加速接口不可用。隔离环境必须显式注入")
 }
 pub(super) fn current_device(
     state: &mut ControllerState,

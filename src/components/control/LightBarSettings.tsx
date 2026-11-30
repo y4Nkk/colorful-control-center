@@ -4,6 +4,7 @@ import { Button } from "../Button";
 import { DetailsDialog } from "../DetailsDialog";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { OemConflictAction } from "../OemConflictAction";
+import { GroupCard } from "../GroupCard";
 import { Surface } from "../Surface";
 import { X170LightBarEditor, X58LightBarEditor } from "./LightBarEditor";
 import { lightBarSummary, lightBarDraftValid } from "./lightbar-values";
@@ -19,13 +20,13 @@ export function LightBarSettings({ model }: { model: ReturnType<typeof useLightB
     if (!profile || !sameKind || blocked || !lightBarDraftValid(target)) return;
     void run(() => applyLightBar(profile.revision, target), "独立灯条已回读", false);
   };
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="独立灯条">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="lighting" />独立灯条</h2>
-      <div className="ccc-module-tools">{profile && <DetailsDialog title="灯条诊断" label="详情">
+  return <GroupCard title="独立灯条" icon="lighting"
+    actions={<>
+      {profile && <DetailsDialog title="灯条诊断" label="详情">
         <p className="ccc-control-caption">灯条型号 {profile.kind.toUpperCase()}</p>{profile.warnings.map(warning => <p key={warning} className="ccc-control-caption is-warn"><Icon name="warning" size={16} />{warning}</p>)}
       </DetailsDialog>}
-      <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取独立灯条" disabled={busy} onClick={model.reread} /></div>
-    </div>
+      <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取独立灯条" disabled={busy} onClick={model.reread} />
+    </>}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     <OemConflictAction issues={[error, profile?.blockedReason]} disabled={busy} onClosed={model.reread} />
     {profile ? <div className="ccc-light-bar-columns">
@@ -56,5 +57,5 @@ export function LightBarSettings({ model }: { model: ReturnType<typeof useLightB
         </> : <p className="ccc-control-caption">保存值未知，未开放新设置。已有有效初始快照时仍可确认恢复。</p>}
       </Surface>
     </div> : <p className="ccc-control-caption">无法读取，请重试。</p>}
-  </Surface>;
+  </GroupCard>;
 }

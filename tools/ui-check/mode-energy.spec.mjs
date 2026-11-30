@@ -25,7 +25,7 @@ async function select(page, name = "省电") {
   await expect(availableAction(page, "预设模式")).toHaveCount(0);
 }
 async function enableTurbo(page) {
-  await options(page).getByRole("switch", { name: "Turbo 风扇", exact: true }).click();
+  await options(page).getByRole("switch", { name: "风扇加速", exact: true }).click();
   await page.getByRole("dialog", { name: "确认散热策略", exact: true }).getByRole("button", { name: "确认应用", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__uiFixture.performanceOptions.current.turboFan)).toBe(true);
 }

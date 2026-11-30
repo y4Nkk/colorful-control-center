@@ -6,6 +6,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const DCHU_RETRY: Duration = Duration::from_secs(5);
 const FAN_CHANNEL_TTL: Duration = Duration::from_secs(30);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DisplayScope {
+    Window,
+    Tray,
+}
+
 #[derive(Default)]
 pub(crate) struct DisplaySampling {
     sensors: DisplaySensors,
@@ -48,6 +54,7 @@ impl DisplaySampling {
         hal: &Hal,
         now: Instant,
         snapshot: &mut HardwareSnapshot,
+        scope: DisplayScope,
     ) -> Result<()> {
         let may_load = self.retry_after.is_none_or(|at| now >= at);
         let mut connected = false;
@@ -56,14 +63,18 @@ impl DisplaySampling {
             if self.retry_after.take().is_some() {
                 self.sensors = DisplaySensors::default();
             }
-            sample_mode(io, snapshot);
+            if scope == DisplayScope::Window {
+                sample_mode(io, snapshot);
+            }
             let package = io.read_package(12)?;
             let channels = self
                 .sensors
                 .channels
                 .read(now, FAN_CHANNEL_TTL, || read_channels(io));
             record_fans(snapshot, &package, channels);
-            snapshot.oem_memory = self.sensors.memory.read(io, now, &mut snapshot.warnings);
+            if scope == DisplayScope::Window {
+                snapshot.oem_memory = self.sensors.memory.read(io, now, &mut snapshot.warnings);
+            }
             Ok(())
         });
         if result.is_err() {
@@ -115,11 +126,16 @@ impl Hal {
         &self,
         sampling: &mut DisplaySampling,
         now: Instant,
+        scope: DisplayScope,
     ) -> HardwareSnapshot {
         let mut snapshot = new_snapshot();
-        let dchu = sampling.sample_dchu(self, now, &mut snapshot);
+        let dchu = sampling.sample_dchu(self, now, &mut snapshot, scope);
         record_transport(&mut snapshot, dchu);
-        self.sample_snapshot_gpu(&mut snapshot);
+        let read_gpu = match scope {
+            DisplayScope::Window => Nvidia::sample,
+            DisplayScope::Tray => Nvidia::sample_trend,
+        };
+        self.sample_snapshot_gpu(&mut snapshot, read_gpu);
         let reading = self
             .cpu_utility
             .lock()
@@ -143,7 +159,7 @@ impl Hal {
             Ok(())
         });
         record_transport(&mut snapshot, dchu);
-        self.sample_snapshot_gpu(&mut snapshot);
+        self.sample_snapshot_gpu(&mut snapshot, Nvidia::sample);
         snapshot
     }
 
@@ -156,8 +172,12 @@ impl Hal {
         }
     }
 
-    fn sample_snapshot_gpu(&self, snapshot: &mut HardwareSnapshot) {
-        match self.read_gpu_snapshot() {
+    fn sample_snapshot_gpu(
+        &self,
+        snapshot: &mut HardwareSnapshot,
+        read: fn(&mut Nvidia) -> Result<super::NvidiaSnapshot>,
+    ) {
+        match self.read_gpu_snapshot(read) {
             Ok(value) => snapshot.nvidia = value,
             Err(error) => snapshot
                 .warnings
@@ -169,14 +189,17 @@ impl Hal {
         }
     }
 
-    fn read_gpu_snapshot(&self) -> Result<Option<super::NvidiaSnapshot>> {
+    fn read_gpu_snapshot(
+        &self,
+        read: fn(&mut Nvidia) -> Result<super::NvidiaSnapshot>,
+    ) -> Result<Option<super::NvidiaSnapshot>> {
         #[cfg(test)]
         if !self.gpu_suspended()
             && let Some(source) = &self.test_nvidia
         {
             return source();
         }
-        self.sample_nvidia(true, Nvidia::sample)
+        self.sample_nvidia(true, read)
     }
 }
 

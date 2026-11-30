@@ -1,4 +1,4 @@
-/** 主窗口按需采样，通过 hardware-snapshot 接收事件。 */
+/** 原生监控的历史回放和增量更新。 */
 import { invoke, listenEvent } from "./client";
 import type { FanId } from "./fans";
 
@@ -75,14 +75,24 @@ export interface HardwareSnapshot {
 
 export const updateHardwareMonitoring = (active: boolean): Promise<void> => invoke("update_hardware_monitoring", { active });
 
-export function onHardwareSnapshot(handler: (snapshot: HardwareSnapshot) => void): Promise<() => void> {
-  return listenEvent<HardwareSnapshot>("hardware-snapshot", handler);
+export function onHardwareMonitoring(handler: (update: HardwareMonitoringUpdate) => void): Promise<() => void> {
+  return listenEvent<HardwareMonitoringUpdate>("hardware-monitoring", handler);
 }
 
 export interface HardwareCapacity {
   totalBytes: number;
   availableBytes: number;
 }
+
+export interface MemorySample {
+  sampledAtMs: number;
+  capacity: HardwareCapacity | null;
+}
+
+export type HardwareMonitoringUpdate =
+  | { kind: "history"; hardware: HardwareSnapshot[]; memory: MemorySample[] }
+  | { kind: "hardware"; sample: HardwareSnapshot; oldestSampledAtMs: number }
+  | { kind: "memory"; sample: MemorySample; oldestSampledAtMs: number };
 
 export interface MemoryModule {
   locator: string | null;
@@ -106,7 +116,6 @@ export interface SystemInventory {
   warnings: string[];
 }
 
-export const readMemoryCapacity = (): Promise<HardwareCapacity> => invoke("read_memory_capacity");
 export const readSystemInventory = (refreshVolumeMetadata: boolean): Promise<SystemInventory> =>
   invoke("read_system_inventory", { refreshVolumeMetadata });
 export const readGpuDetails = (connectionId: number): Promise<GpuDetails | null> =>

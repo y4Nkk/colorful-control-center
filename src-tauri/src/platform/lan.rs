@@ -29,7 +29,7 @@ pub use target::Target;
 #[path = "lan/scope.rs"]
 mod scope;
 pub(crate) use scope::{Plan, Scope};
-pub const RECORD_NAME: &str = "lan-recovery.json";
+pub const RECORD_NAME: &str = "network-power-recovery.json";
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -69,14 +69,12 @@ impl Controller {
         #[cfg(not(test))]
         Ok(&environment::Native)
     }
-    pub fn read(&self, hal: &Hal) -> Result<Option<Profile>> {
+    pub fn read(&self, hal: &Hal) -> Result<Profile> {
         let scope = self.scope()?;
-        let _gate = hal.begin_write()?;
         scope.read(hal)
     }
     pub fn preview(&self, hal: &Hal, request: &Request) -> Result<Vec<Change>> {
         let scope = self.scope()?;
-        let _gate = hal.begin_write()?;
         scope.preview(hal, request)
     }
     pub fn apply(&self, hal: &Hal, request: &Request) -> Result<()> {
@@ -88,8 +86,7 @@ impl Controller {
             &Request {
                 expected_revision: expected.into(),
                 device_id: device.into(),
-                power_saving: None,
-                apply_wake_patch: false,
+                values: Default::default(),
             },
             true,
         )

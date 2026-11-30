@@ -8,7 +8,7 @@ Status: implemented
 
 ## 决定
 
-`src/styles/tokens.css` 的 `--ccc-action-fill` 由 `#0066cc` 改为 `#3a83f7`。浅色主题的操作文字沿用 `--ccc-action-ink: var(--ccc-action-fill)`，链接、选中图标、次操作描边与文字随之变浅。深色主题的操作文字 `#2997FF`、键盘焦点 `#0071E3` 与图表系列蓝不变。安装向导的画刷由 `scripts/prepare-installer.mjs` 在构建时读取同一令牌生成，无需另改。
+`src/styles/tokens.css` 的 `--ccc-action-fill` 由 `#0066cc` 改为 `#3a83f7`。浅色主题的操作文字沿用 `--ccc-action-ink: var(--ccc-action-fill)`，链接、选中图标、次操作描边与文字随之变浅。深色主题的操作文字 `#2997FF`、键盘焦点 `#0071E3` 与图表系列蓝不变。自 2026-11-30 起，Windows 安装向导从同一文件读取配合全幅背景的安装器令牌。
 
 `#3A83F7` 不在 Apple 设计参考的色板内，`scripts/check-apple-design.mjs` 将 `--ccc-action-fill` 列入产品自定配色，不再按参考色板校验。主按钮白字对比度由 5.57∶1 降为 3.64∶1，`DESIGN.md` 与 `tools/ui-check/control-alignment.spec.mjs` 同步改为不低于 3∶1。
 

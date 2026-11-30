@@ -86,7 +86,7 @@ impl Io for Memory {
         match self.deep.get() {
             0 => Ok(false),
             1 => Ok(true),
-            _ => bail!("隔离Deep S5未知状态"),
+            _ => bail!("隔离设备的关机深度节能状态未知"),
         }
     }
 }

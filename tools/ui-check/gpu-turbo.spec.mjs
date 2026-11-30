@@ -2,11 +2,11 @@ import { openHotkeyDetails, openWorkspace, previewHotkeyRestore } from "./worksp
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 const panel = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
-const facts = page => page.getByRole("region", { name: "原厂 GPU Turbo 事实与预览", exact: true });
+const facts = page => page.getByRole("region", { name: "原厂显卡加速预览", exact: true });
 const value = (page, group, label) => facts(page).locator(`dl[aria-label='${group}'] > div`)
   .filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
 const editor = page => page.getByRole("dialog", { name: "配置热键与屏显", exact: true });
-const scope = page => editor(page).getByRole("checkbox", { name: "原厂 GPU Turbo", exact: true });
+const scope = page => editor(page).getByRole("checkbox", { name: "原厂显卡加速", exact: true });
 const edit = page => panel(page).getByRole("button", { name: "配置热键", exact: true }).click();
 const done = page => editor(page).getByRole("button", { name: "完成编辑", exact: true }).click();
 const details = page => panel(page).getByRole("button", { name: "详情", exact: true }).click();
@@ -35,16 +35,16 @@ test("授权前展示当前显卡与全部模式目标，选择范围不写入",
   await done(page);
   await details(page);
   await expect(value(page, "当前显卡参数", "图形锁频").locator("strong")).toHaveText("1700 MHz");
-  await expect(value(page, "各模式的 GPU Turbo 目标", "关闭")).toHaveText("锁频 650 MHz · 偏移保持");
-  await expect(value(page, "各模式的 GPU Turbo 目标", "性能 · 电池")).toHaveText("锁频保持 · GPU 1 核心 0 / 显存 0 MHz");
-  await expect(value(page, "各模式的 GPU Turbo 目标", "安静")).toContainText("锁频 700 MHz");
+  await expect(value(page, "各模式的显卡加速目标", "关闭")).toHaveText("锁频 650 MHz · 偏移保持");
+  await expect(value(page, "各模式的显卡加速目标", "性能 · 电池")).toHaveText("锁频保持 · 显卡 1 核心 0 / 显存 0 MHz");
+  await expect(value(page, "各模式的显卡加速目标", "安静")).toContainText("锁频 700 MHz");
   await facts(page).getByRole("button", { name: "锁频与恢复说明", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "锁频与恢复说明", exact: true })).toContainText("会同时解除第二个频率域");
   expect(await calls(page, "apply_hotkeys")).toEqual([]);
   expect(await calls(page, "restore_gpu_turbo")).toEqual([]);
 });
 
-test("GPU Turbo 独立预览并授权，不继承风扇或电源模式范围", async ({ page }) => {
+test("显卡加速独立预览并授权，不继承风扇或电源模式范围", async ({ page }) => {
   await edit(page);
   await editor(page).getByRole("switch", { name: "启用原厂热键接管", exact: true }).check();
   for (const label of ["风扇模式", "电源模式循环"]) {
@@ -54,7 +54,7 @@ test("GPU Turbo 独立预览并授权，不继承风扇或电源模式范围", a
   await scope(page).check();
   await done(page);
   const review = panel(page).getByRole("region", { name: "原厂热键与屏显 · 保存热键接管范围", exact: true });
-  await expect(review).toContainText("原厂 GPU Turbo");
+  await expect(review).toContainText("原厂显卡加速");
   expect(await calls(page, "apply_hotkeys")).toEqual([]);
   await review.getByRole("button", { name: "保存热键接管范围", exact: true }).click();
   expect((await calls(page, "apply_hotkeys"))[0].args.request.settings.actions).toEqual(["gpuTurbo"]);
@@ -79,7 +79,7 @@ test("初始锁频和偏移预览后独立恢复，停止监听并保留策略",
   await initial(page);
   await expect(value(page, "恢复锁频与偏移", "图形锁频")).toHaveText("1700 MHz → 900 MHz");
   await expect(facts(page)).toContainText("核心 100 MHz → 10 MHz · 显存 -1 MHz → 20 MHz");
-  const restore = await previewHotkeyRestore(page, "初始 GPU 状态");
+  const restore = await previewHotkeyRestore(page, "初始显卡频率设置");
   expect(await calls(page, "restore_gpu_turbo")).toEqual([]);
   await restore.getByRole("button", { name: "确认恢复", exact: true }).click();
   expect((await calls(page, "restore_gpu_turbo"))[0].args).toEqual({ expectedRevision: "gpu-restore-0" });
@@ -102,7 +102,7 @@ test("来源失效仍可恢复已知基线；恢复失败保留目标并允许�
   });
   await expect(facts(page)).toContainText("固件目标不可读");
   for (let attempt = 0; attempt < 2; attempt++) {
-    const restore = await previewHotkeyRestore(page, "初始 GPU 状态");
+    const restore = await previewHotkeyRestore(page, "初始显卡频率设置");
     await restore.getByRole("button", { name: "确认恢复", exact: true }).click();
     if (!attempt) await expect(await openHotkeyDetails(page)).toContainText("锁频恢复失败");
   }

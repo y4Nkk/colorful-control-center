@@ -14,26 +14,25 @@ async function selectProfile(page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: MOCK_IPC });
   await page.addInitScript(() => {
-    const string = text => ({ kind: 1, bytes: [...text, "\0"].flatMap(letter => [letter.charCodeAt(0), 0]) });
-    const device = number => ({ identity: { instance: `PCI\\ISOLATED\\${number}`, driver: `{4d36e972-e325-11ce-bfc1-08002be10318}\\000${number}`,
-      netCfgId: string(`isolated-${number}`), driverVersion: string("1"), matchingId: null }, name: `隔离网卡 ${number}`,
-      values: { powerSavingMode: string("0"), pnpCapabilities: null, wakeOnLink: null, s5WakeOnLan: null, shutdownWake: null, wakeOnSlot: string("1") } });
     const data = window.__uiFixture;
-    data.lan = { revision: "lan-0", frame: { capabilities: { powerSaving: true, wakePatch: true }, recommendation: true,
-      devices: [device(1), device(2)] }, initial: [], lastError: null, blockedReason: null };
-    data.lan.frame.devices[1].values.pnpCapabilities = { kind: 4, bytes: [9, 0, 0, 0] };
-    data.profile.settings.lanPolicy = { capabilities: structuredClone(data.lan.frame.capabilities), devices: data.lan.frame.devices.map(device => ({
-      identity: structuredClone(device.identity), name: device.name, values: { powerSavingMode: string("1"),
-        pnpCapabilities: structuredClone(device.values.pnpCapabilities), wakeOnLink: null } })) };
+    const device = number => ({
+      identity: { instance: "00000000-0000-0000-0000-00000000000" + number, pnpId: "PCI-ISOLATED-" + number, driver: "隔离驱动" },
+      name: "隔离网卡 " + number, values: { selectiveSuspend: false, wakeOnMagicPacket: number === 2 ? false : null,
+        wakeOnPattern: null, deviceSleepOnDisconnect: null, arpOffload: null, nsOffload: null, rsnRekeyOffload: null, d0PacketCoalescing: null },
+    });
+    data.lan.frame.devices = [device(1), device(2)];
+    data.profile.settings.lanPolicy = { devices: data.lan.frame.devices.map(device => ({
+      identity: structuredClone(device.identity), name: device.name, values: { selectiveSuspend: true },
+    })) };
   });
   await page.goto("/"); await openPowerArea(page, "电源设置");
 });
 
-test("逐设备预览使用语义与缺失状态，应用携带完整目标", async ({ page }) => {
+test("逐设备预览绑定驱动信息，应用携带真实布尔目标", async ({ page }) => {
   await selectProfile(page);
-  const card = panel(page).getByRole("region", { name: "档案网络策略 · 隔离网卡 1", exact: true });
-  await expect(card).toContainText("需系统授权");
-  await expect(card).toContainText("恢复为未设置");
+  const card = panel(page).getByRole("region", { name: "网络驱动策略", exact: true });
+  await expect(card).toContainText("需要系统授权");
+  await expect(card).toContainText("网卡按需休眠");
   await expect(card).toContainText("开启");
   expect(await writes(page)).toEqual([]);
   await previewConfiguration(page);
@@ -44,17 +43,17 @@ test("逐设备预览使用语义与缺失状态，应用携带完整目标", as
   const calls = await writes(page);
   expect(calls.map(call => call.command)).toEqual(["apply_profile"]);
   expect(calls[0].args.expected.settings.lanPolicy.devices).toHaveLength(2);
-  expect(calls[0].args.expected.settings.lanPolicy.devices[0].values.wakeOnLink).toBeNull();
+  expect(calls[0].args.expected.settings.lanPolicy.devices[0].values.wakeOnPattern).toBeUndefined();
 });
 
-test("捕获与导出保留当前驱动身份、原始类型及缺失字段", async ({ page }) => {
+test("捕获与导出保留当前驱动及已报告字段", async ({ page }) => {
   await selectProfile(page);
   await openProfileSave(page, "网络快照", ["充电与供电"]);
   await saveProfileButton(page).click();
   await expect(panel(page).getByRole("heading", { name: "网络快照" })).toBeVisible();
   const saved = (await writes(page)).find(call => call.command === "save_profile");
-  expect(saved.args.args.settings.lanPolicy.devices[1].values.pnpCapabilities).toEqual({ kind: 4, bytes: [9, 0, 0, 0] });
-  expect(saved.args.args.settings.lanPolicy.devices[0].values.wakeOnLink).toBeNull();
+  expect(saved.args.args.settings.lanPolicy.devices[1].values.wakeOnMagicPacket).toBe(false);
+  expect(saved.args.args.settings.lanPolicy.devices[0].values.wakeOnPattern).toBeUndefined();
   const download = page.waitForEvent("download");
   await (await showProfileMenu(page)).getByRole("button", { name: "导出档案", exact: true }).click();
   const file = await download;
@@ -63,31 +62,31 @@ test("捕获与导出保留当前驱动身份、原始类型及缺失字段", as
   expect((await writes(page)).map(call => call.command)).toEqual(["save_profile"]);
 });
 
-test("导入只保存档案，字段删除含义保持明确", async ({ page }) => {
+test("导入保存网卡设置而不写入设备", async ({ page }) => {
   await selectProfile(page);
   const file = await page.evaluate(() => ({ ...structuredClone(window.__uiFixture.profile), name: "导入网络" }));
   await page.locator('input[type="file"]').setInputFiles({ name: "网络.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await showProfileSettings(page);
-  await expect(panel(page)).toContainText("未设置项会清除现有配置");
+  await expect(panel(page)).toContainText("网卡按需休眠");
   await panel(page).getByRole("button", { name: "导入档案", exact: true }).click();
   await expect(panel(page).getByRole("button", { name: "应用档案", exact: true })).toBeVisible();
   await showProfileSettings(page);
-  const card = panel(page).getByRole("region", { name: "档案网络策略 · 隔离网卡 2", exact: true });
-  await expect(card).toContainText("保存的驱动配置");
+  const card = panel(page).getByRole("region", { name: "网络驱动策略", exact: true });
+  await expect(card).toContainText("开启");
   expect((await writes(page)).map(call => call.command)).toEqual(["save_profile"]);
 });
 
 test("驱动变化拒绝旧目标，同名文件变化仍需重新确认", async ({ page }) => {
   await selectProfile(page);
   await previewConfiguration(page);
-  await page.evaluate(() => window.__uiFixture.lan.frame.devices[0].identity.driverVersion.bytes = [50, 0, 0, 0]);
+  await page.evaluate(() => window.__uiFixture.lan.frame.devices[0].identity.driver = "已更新的驱动");
   await configurationView(page).getByRole("button", { name: "应用档案", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("LAN档案驱动身份已变化");
+  await expect(page.getByRole("alert")).toContainText("网卡档案驱动身份已变化");
   expect(await writes(page)).toHaveLength(1);
   await expect(panel(page).getByRole("button", { name: "应用档案", exact: true })).toHaveCount(0);
   await page.evaluate(() => {
     const data = window.__uiFixture;
-    data.lan.frame.devices[0].identity.driverVersion = structuredClone(data.profile.settings.lanPolicy.devices[0].identity.driverVersion);
+    data.lan.frame.devices[0].identity.driver = structuredClone(data.profile.settings.lanPolicy.devices[0].identity.driver);
   });
   await panel(page).getByRole("button", { name: "重新预览", exact: true }).click();
   await previewConfiguration(page);
@@ -115,7 +114,7 @@ test("启动选择共享网络预览，保存选择不申请网络写入", async
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();
   const parameters = await openStartupParameters(page);
-  await expect(parameters.getByRole("region", { name: "档案网络策略 · 隔离网卡 1", exact: true })).toContainText("需系统授权");
+  await expect(parameters.getByRole("region", { name: "网络驱动策略", exact: true })).toContainText("需要系统授权");
   await page.keyboard.press("Escape");
   await configurationView(page).getByRole("button", { name: "授权启动应用档案", exact: true }).click();
   const calls = await writes(page);
@@ -123,23 +122,17 @@ test("启动选择共享网络预览，保存选择不申请网络写入", async
   expect(calls[0].args.expected.settings.lanPolicy.devices).toHaveLength(2);
 });
 
-test("未知节能值拒绝捕获，无能力时省略网络目标", async ({ page }) => {
+test("没有受支持网卡属性时省略档案目标", async ({ page }) => {
   await selectProfile(page);
-  await page.evaluate(() => window.__uiFixture.lan.frame.devices[0].values.powerSavingMode = { kind: 4, bytes: [1, 0, 0, 0] });
+  await page.evaluate(() => { window.__uiFixture.lan.frame.devices = []; });
   await openProfileSave(page, "未知网络", ["充电与供电"]);
-  await expect(saveProfileButton(page)).toBeDisabled();
-  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("LAN节能字段未知");
-  expect(await writes(page)).toEqual([]);
-  await page.evaluate(() => window.__uiFixture.lan.frame.capabilities = { powerSaving: false, wakePatch: false });
-  await page.getByRole("dialog").getByRole("button", { name: "重试读取" }).click();
   await saveProfileButton(page).click();
   await expect(panel(page).getByRole("heading", { name: "未知网络" })).toBeVisible();
   expect((await writes(page))[0].args.args.settings.lanPolicy).toBeNull();
 });
-
 test("逐设备卡片深浅宽窄布局有边框间隔", async ({ page }) => {
   await selectProfile(page);
-  const card = panel(page).getByRole("region", { name: "档案网络策略 · 隔离网卡 1", exact: true });
+  const card = panel(page).getByRole("region", { name: "网络驱动策略", exact: true });
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     for (const width of [360, 1440]) {

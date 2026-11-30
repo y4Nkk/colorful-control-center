@@ -8,6 +8,7 @@ import { DetailsDialog } from "../DetailsDialog";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { FactList } from "../FactList";
 import { Tabs } from "../Tabs";
+import { GroupCard } from "../GroupCard";
 import { Surface } from "../Surface";
 import { KeymapPreview } from "./KeymapPreview";
 import { KeymapActionEditor } from "./KeymapActionEditor";
@@ -27,10 +28,9 @@ export function KeymapSettings({ active, model }: { active: boolean; model: Retu
   const target = profile && draft ? changedDevices(profile, draft) : null;
   const conflictIssues = [profile?.blockedReason, error];
   const conflictMessage = findOemConflict(conflictIssues);
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="按键映射与宏">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="keyboard" />按键映射与宏</h2>
-      <div className="ccc-module-tools">
-        <DetailsDialog title="映射详情" label="详情">
+  return <GroupCard title="按键映射与宏" icon="keyboard"
+    actions={<>
+      <DetailsDialog title="映射详情" label="详情">
           {profile && <FactList compact facts={[
             { label: "映射来源", value: profile.sourceName },
             { label: "键盘映射", value: profile.enabledFlags[0] ? "开启" : "关闭" },
@@ -42,8 +42,7 @@ export function KeymapSettings({ active, model }: { active: boolean; model: Retu
           {error && <p className="ccc-control-error"><Icon name="error" size={16} />{error}</p>}
         </DetailsDialog>
         <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取映射" disabled={busy || recording} onClick={model.reread} />
-      </div>
-    </div>
+    </>}>
     <div className="ccc-keyboard-summary">
       <div className="ccc-module-summary" role="status">
         <strong>{error ? "操作失败 · 查看详情" : !hasDraft ? "缺少可恢复的原配置"
@@ -69,7 +68,7 @@ export function KeymapSettings({ active, model }: { active: boolean; model: Retu
       <p>恢复最初接管前的映射。</p>
       {profile.baselineName && <p className="ccc-control-caption">{profile.baselineName}</p>}
     </ConfigurationAction>}
-  </Surface>;
+  </GroupCard>;
 }
 
 function KeymapEditor({ model, active, locked, recording, onRecordingChange }: {

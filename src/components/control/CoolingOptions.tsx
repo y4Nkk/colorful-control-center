@@ -4,6 +4,8 @@ import { PERFORMANCE_OPTION_LABELS, type OemPerformanceOptions } from "../../api
 import type { CoolingChoice } from "./cooling-choice";
 import { choiceDisabled, optionChoice } from "./cooling-choice";
 
+const { turboFan, dtt } = PERFORMANCE_OPTION_LABELS;
+
 export function CoolingOptions({ options, busy, disabled, custom, software, onChoice }: {
   options: OemPerformanceOptions; busy: boolean; disabled: boolean; custom: boolean; software: boolean;
   onChoice: (choice: CoolingChoice) => void;
@@ -32,15 +34,15 @@ export function CoolingOptions({ options, busy, disabled, custom, software, onCh
         checked={quiet.enabled} disabled={disabled || disallowed(quietChoice)} busy={busy}
         onChange={() => onChoice(quietChoice)} />}
     </div>
-    {!editable && <p className="ccc-control-caption">在娱乐或性能模式下可修改 Turbo 风扇和动态调校 DTT。</p>}
+    {!editable && <p className="ccc-control-caption">在娱乐或性能模式下可修改{turboFan}和{dtt}。</p>}
     {editable && !applies && choices.some(choice => choice.saved !== null) &&
-      <p className="ccc-control-caption">此设备可在娱乐档保存 Turbo 风扇和 DTT 偏好，切换到性能档后应用。</p>}
+      <p className="ccc-control-caption">此设备可在娱乐档保存{turboFan}和{dtt}偏好，切换到性能档后应用。</p>}
     {applies && driver !== true && current.dtt !== null && <p className="ccc-control-caption">
-      {driver === false ? "Dynamic Tuning 驱动未就绪，不能启用 DTT。" : "驱动状态未确认，不能启用 DTT。"}
-      {options.dttActive && " 更改关联的风扇选项前，请确认驱动或关闭 DTT。"}
+      {driver === false ? `${dtt}驱动未就绪，暂时无法开启。` : `驱动状态未确认，暂时无法开启${dtt}。`}
+      {options.dttActive && `更改关联的风扇选项前，请确认驱动或关闭${dtt}。`}
     </p>}
     {applies && currentMode === 2 && custom && current.turboFan !== null &&
-      <p className="ccc-control-caption">退出自定义固件风扇曲线后可修改 Turbo 风扇。</p>}
+      <p className="ccc-control-caption">退出自定义固件风扇曲线后可修改{turboFan}。</p>}
     {software && (applies || quiet) && <p className="ccc-control-caption">在「风扇模式」选择「自动」后，可应用这些选项。</p>}
     {options.blockedReason && <p className="ccc-control-caption">{options.blockedReason}</p>}
   </div>;

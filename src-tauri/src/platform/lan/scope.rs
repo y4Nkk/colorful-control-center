@@ -39,7 +39,7 @@ impl Scope<'_> {
     fn source(&self, hal: &Hal) -> Result<(Frame, Record, String)> {
         let environment = self.environment()?;
         let record = store::read(&self.owner.path)?;
-        let frame = environment.frame(hal, !record.devices.is_empty())?;
+        let frame = environment.frame(hal)?;
         frame.validate()?;
         let revision = model::revision(&frame, &record)?;
         Ok((frame, record, revision))
@@ -49,14 +49,11 @@ impl Scope<'_> {
         if !allow_software && crate::fanctl::software::active(hal)? {
             bail!("请先确认风扇已退出软件调速，再请求网络策略系统授权");
         }
-        self.environment()?.ensure_owner_absent()
+        Ok(())
     }
-    pub fn read(&self, hal: &Hal) -> Result<Option<Profile>> {
+    pub fn read(&self, hal: &Hal) -> Result<Profile> {
         let (frame, record, revision) = self.source(hal)?;
-        if !frame.capabilities.any() && record.devices.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(Profile {
+        Ok(Profile {
             revision,
             frame,
             initial: record.devices,
@@ -65,7 +62,7 @@ impl Scope<'_> {
                 .available(hal, false)
                 .err()
                 .map(|error| format!("{error:#}")),
-        }))
+        })
     }
     pub fn capture(&self, hal: &Hal) -> Result<Option<Target>> {
         Target::capture(&self.source(hal)?.0)
@@ -206,7 +203,7 @@ impl Scope<'_> {
                     || target
                         .changes
                         .iter()
-                        .any(|change| device.values[&change.field] != change.target)
+                        .any(|change| device.values[&change.field] != Some(change.target))
                 {
                     bail!("LAN授权后回读不一致，请恢复初始字段");
                 }

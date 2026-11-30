@@ -1,6 +1,6 @@
 import type { PreferencesModel } from "../../app/useAppPreferences";
 import { PreferenceCards } from "./PreferenceCards";
-import { SettingRow, SettingsSection } from "./SettingsSection";
+import { GroupCard, SettingRow } from "../GroupCard";
 import { FontPicker } from "./FontPicker";
 import { ThemePreview } from "./SettingsPreviews";
 import { SegmentedControl } from "../SegmentedControl";
@@ -14,7 +14,7 @@ export function AppearanceSettings({ model }: { model: PreferencesModel }) {
   const { snapshot, busy, patch } = model;
   if (!snapshot) return null;
   const settings = snapshot.settings;
-  return <SettingsSection title="外观" icon="appearance">
+  return <GroupCard title="外观" icon="appearance" level="h3" className="ccc-settings-group">
     <PreferenceCards label="界面主题" value={settings.theme} busy={busy}
       options={[{ value: "light", label: "浅色" },
         { value: "system", label: "跟随系统" },
@@ -33,5 +33,5 @@ export function AppearanceSettings({ model }: { model: PreferencesModel }) {
     </SettingRow>
     <SettingRow label={MOTION_LABEL} detail="关闭后跟随系统动画设置。"><Switch label={MOTION_LABEL} checked={settings.motion === "reduce"} disabled={busy}
       onChange={reduce => void patch({ motion: reduce ? "reduce" : "system" })} /></SettingRow>
-  </SettingsSection>;
+  </GroupCard>;
 }

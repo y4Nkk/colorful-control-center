@@ -93,8 +93,8 @@ fn collect(
         lighting_options, "灯光策略", lighting_options.as_ref();
         perkey_lighting, "逐键灯光", perkey.as_mut();
         keymap, "键位与宏", keymap.as_ref();
-        power_delivery, "PD 供电", pd.as_ref();
-        usb_policy, "USB 供电", usb.as_ref();
+        power_delivery, "适配器供电档位", pd.as_ref();
+        usb_policy, "外设接口按需休眠", usb.as_ref();
         lan_policy, "有线网卡", lan.as_ref();
         graphics_mode, "显卡模式", graphics.as_ref();
     }

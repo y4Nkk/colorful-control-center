@@ -7,7 +7,7 @@ import { ConfigurationAction } from "../ConfigurationAction";
 import { ConfirmButton } from "../ConfirmButton";
 import { DetailsDialog } from "../DetailsDialog";
 import { OemConflictAction } from "../OemConflictAction";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { Switch } from "../Switch";
 import type { useHotkeySettings } from "./useHotkeySettings";
 import { HotkeyCurrent } from "./HotkeyCurrent";
@@ -86,10 +86,9 @@ export function HotkeySettings({ model }: { model: HotkeyModel }) {
   const savedCount = profile?.current?.actions.length ?? 0;
   const conflictIssues = [profile?.facts.blockedReason, error];
   const conflictMessage = findOemConflict(conflictIssues);
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="原厂热键与屏显">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="keyboard" />原厂热键与屏显</h2>
-      <div className="ccc-module-tools">
-        <DetailsDialog title="热键状态与诊断" label="详情" wide>
+  return <GroupCard title="原厂热键与屏显" icon="keyboard"
+    actions={<>
+      <DetailsDialog title="热键状态与诊断" label="详情" wide>
           {error && <p className="ccc-control-error">{error}</p>}
           {profile?.recordError && <p className="ccc-control-error">{profile.recordError}</p>}
           <HotkeyCurrent profile={profile} busy={busy} run={run} screenSelected={selected.has("screenBrightness")} panelSelected={selected.has("panelHotkey")} />
@@ -100,8 +99,7 @@ export function HotkeySettings({ model }: { model: HotkeyModel }) {
           </section>}
         </DetailsDialog>
         <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取热键" disabled={busy} onClick={model.reread} />
-      </div>
-    </div>
+    </>}>
     <div className="ccc-keyboard-summary">
       <div className="ccc-module-summary" role="status">
         {reading ? <Loading embedded label="正在读取…" /> : status && <strong>{status}</strong>}
@@ -125,5 +123,5 @@ export function HotkeySettings({ model }: { model: HotkeyModel }) {
     <OemConflictAction issues={conflictIssues} disabled={busy} onClosed={model.reread} />
     <HotkeyChanges model={model} />
     {profile && <HotkeyRecovery profile={profile} busy={busy} run={run} />}
-  </Surface>;
+  </GroupCard>;
 }

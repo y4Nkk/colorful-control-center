@@ -303,7 +303,7 @@ impl Preview {
             && (preferences != self.core.preferences || command != self.core.command)
             && self.driver != Some(true)
         {
-            bail!("未确认Dynamic Tuning驱动，不能启用DTT");
+            bail!("未确认动态调校驱动，不能启用动态调校");
         }
         let core = CoreSnapshot {
             preferences,
@@ -325,7 +325,7 @@ impl Preview {
             }
             let enabled = wanted != QuietTarget::EntertainmentOff;
             if enabled && turbo {
-                bail!("Turbo 风扇与{NOISELESS_FAN_LABEL}不能同时开启");
+                bail!("风扇加速与{NOISELESS_FAN_LABEL}不能同时开启");
             }
             let preference_changed = wanted != QuietTarget::Current && enabled != current.enabled;
             if preference_changed || turbo_changed || (enabled && !current.active) {
@@ -387,14 +387,14 @@ fn driver_status(hal: &Hal) -> Result<(Option<bool>, Vec<String>)> {
     };
     Ok(match installed(hal, reviewed) {
         Ok(found) => (Some(found), vec![]),
-        Err(error) => (None, vec![format!("DTT驱动核对失败：{error:#}")]),
+        Err(error) => (None, vec![format!("动态调校驱动检查失败：{error:#}")]),
     })
 }
 pub(super) fn require_driver(hal: &Hal) -> Result<()> {
     let (available, warnings) = driver_status(hal)?;
     if available != Some(true) {
         bail!(
-            "未确认Dynamic Tuning驱动，不能激活DTT{}",
+            "未确认动态调校驱动，不能激活动态调校{}",
             if warnings.is_empty() {
                 String::new()
             } else {

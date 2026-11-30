@@ -3,7 +3,7 @@ import { pageTitle } from "../../app/navigation";
 import { AutostartSetting } from "./AutostartSetting";
 import { Switch } from "../Switch";
 import { PreferenceCards } from "./PreferenceCards";
-import { SettingRow, SettingsSection } from "./SettingsSection";
+import { GroupCard, SettingRow } from "../GroupCard";
 import { ClosePreview } from "./SettingsPreviews";
 import { SegmentedControl } from "../SegmentedControl";
 import { ShortcutSetting } from "./ShortcutSetting";
@@ -18,7 +18,7 @@ export function WindowSettings({ model, active }: { model: PreferencesModel; act
   if (!snapshot) return null;
   const settings = snapshot.settings;
   return <>
-    <SettingsSection title="窗口与托盘" icon="window">
+    <GroupCard title="窗口与托盘" icon="window" level="h3" className="ccc-settings-group">
       <PreferenceCards label="点击关闭按钮时" value={settings.closeBehavior} busy={busy}
         options={[{ value: "hideToTray", label: "最小化到托盘" },
           { value: "exit", label: "退出应用" }]}
@@ -27,8 +27,8 @@ export function WindowSettings({ model, active }: { model: PreferencesModel; act
         onChange={alwaysOnTop => void patch({ alwaysOnTop })} /></SettingRow>
       <ShortcutSetting value={settings.globalShortcut} busy={busy || !active} active={active}
         onChange={globalShortcut => patch({ globalShortcut })} />
-    </SettingsSection>
-    <SettingsSection title="启动">
+    </GroupCard>
+    <GroupCard title="启动" level="h3" className="ccc-settings-group">
       <AutostartSetting active={active} busy={busy} />
       <SettingRow label={STARTUP_VISIBILITY_LABEL} detail="适用于登录自启和手动启动。">
         <SegmentedControl label={STARTUP_VISIBILITY_LABEL} value={settings.startMinimized ? "tray" : "window"} disabled={busy}
@@ -41,6 +41,6 @@ export function WindowSettings({ model, active }: { model: PreferencesModel; act
         options={[{ value: "dashboard", label: pageTitle("dashboard") },
           { value: "lastVisited", label: "上次访问页面" }]}
         onChange={value => void patch({ startupPage: value === "lastVisited" ? value : "dashboard" })} /></SettingRow>
-    </SettingsSection>
+    </GroupCard>
   </>;
 }

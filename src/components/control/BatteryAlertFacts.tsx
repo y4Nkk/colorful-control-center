@@ -1,6 +1,7 @@
 import type { BatteryAlertProfile } from "../../api/client";
 import { Icon } from "../Icon";
 import { Surface } from "../Surface";
+import { BEEP_LABEL } from "./hotkey-actions";
 
 export function BatteryAlertFacts({ profile }: { profile: BatteryAlertProfile }) {
   const { codec, binding } = profile;
@@ -14,7 +15,7 @@ export function BatteryAlertFacts({ profile }: { profile: BatteryAlertProfile })
         {profile.error && <p className="ccc-control-error">{profile.error}</p>}
       </Surface>
       <Surface variant="inset" className="ccc-battery-low-part">
-        <strong className="ccc-icon-title"><Icon name={codec.current?.muted ? "volume-off" : "volume"} />PC 提示音（Beep）</strong>
+        <strong className="ccc-icon-title"><Icon name={codec.current?.muted ? "volume-off" : "volume"} />{BEEP_LABEL}</strong>
         <output>{codec.current ? codec.current.muted ? "静音" : "未静音" : binding?.pcBeep === false ? "电脑不支持" : "状态不可用"}</output>
         {codec.error && <p className="ccc-control-error">{codec.error}</p>}
         <BatteryAudioRestorePreview codec={codec} />

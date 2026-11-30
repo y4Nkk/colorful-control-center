@@ -6,6 +6,7 @@ import { ConfigurationAction } from "../ConfigurationAction";
 import { ConfirmButton } from "../ConfirmButton";
 import { DetailsDialog } from "../DetailsDialog";
 import { FactList } from "../FactList";
+import { GroupCard } from "../GroupCard";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { OemConflictAction } from "../OemConflictAction";
@@ -28,23 +29,18 @@ export function ProfilePreviewPane({ id, heading, model, onDismiss, onPersist, .
   const visible = !!(target || imported);
   const builtinName = target?.kind === "builtin" ? model.builtin.catalog?.profiles.find(item => item.id === target.id)?.name : null;
   const title = imported?.name.trim() ?? (target?.kind === "saved" ? target.name : builtinName ?? "档案预览");
-  return <section id={id} className="ccc-profile-preview-pane" aria-label="档案预览" hidden={!visible}>
+  return <GroupCard id={id} className="ccc-profile-preview-pane" aria-label="档案预览" hidden={!visible}
+    title={title} titleRef={heading} description={imported && "待导入"}
+    actions={visible && <Button variant="ghost" size="compact" icon="close" disabled={model.busy || !imported && model.pending}
+      onClick={onDismiss}>{imported ? "取消导入" : "收起预览"}</Button>}>
     {visible && <>
-      <header className="ccc-profile-section-head">
-        <div className="ccc-profile-title-copy">
-          {imported && <span className="ccc-control-caption">待导入</span>}
-          <h2 ref={heading} tabIndex={-1} className="ccc-panel-title ccc-profile-preview-title">{title}</h2>
-        </div>
-        <Button variant="ghost" size="compact" icon="close" disabled={model.busy || !imported && model.pending}
-          onClick={onDismiss}>{imported ? "取消导入" : "收起预览"}</Button>
-      </header>
-      <Surface variant="group" className="ccc-profile-detail">
+      <div className="ccc-profile-detail">
         {imported ? <ProfileImport model={model} file={imported} onPersist={onPersist} />
           : <ProfileDetail model={model} {...actions} />}
-      </Surface>
+      </div>
       {!imported && model.report && <ProfileReport report={model.report} />}
     </>}
-  </section>;
+  </GroupCard>;
 }
 
 function ProfileDetail({ model, onUpdate, onOpenRules, onCopy }: DetailActions & { model: Model }) {

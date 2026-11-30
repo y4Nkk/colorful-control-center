@@ -19,13 +19,13 @@ fn wanted(f: &Fixture) -> ProfileSettings {
     for device in &mut target.devices {
         device
             .values
-            .insert(Field::PowerSavingMode, Some(Value::string("1")));
+            .insert(Field::SelectiveSuspend, true);
         device
             .values
-            .insert(Field::PnpCapabilities, Some(Value::dword(256)));
+            .insert(Field::WakeOnMagicPacket, true);
         device
             .values
-            .insert(Field::WakeOnLink, Some(Value::string("2")));
+            .insert(Field::WakeOnPattern, true);
     }
     ProfileSettings {
         lan_policy: Some(target),
@@ -53,36 +53,17 @@ fn unchanged(f: &Fixture) {
 }
 
 #[test]
-fn capture_and_file_roundtrip_keep_driver_identity_raw_type_and_missing_values_without_authorization()
- {
+fn capture_roundtrip_keeps_the_real_driver_and_only_supported_fields() {
     let f = setup();
-    f.lan.io.frame.lock().unwrap().devices[0].values.insert(
-        Field::PnpCapabilities,
-        Some(Value {
-            kind: 3,
-            bytes: vec![1, 9],
-        }),
-    );
     let settings = crate::profiles::capture_current(&f.hal, &f.gpu, f.devices(), &crate::profiles::ProfileGroup::ALL).unwrap();
     let target = settings.lan_policy.as_ref().unwrap();
-    assert_eq!(target.devices[0].values[&Field::WakeOnLink], None);
-    assert_eq!(
-        target.devices[0].values[&Field::PnpCapabilities]
-            .as_ref()
-            .unwrap()
-            .kind,
-        3
-    );
+    assert_eq!(target.devices[0].identity, lan::test_fixture::device().identity);
+    assert!(!target.devices[0].values.contains_key(&Field::DeviceSleepOnDisconnect));
+    assert_eq!(target.devices[0].values[&Field::WakeOnMagicPacket], false);
     let directory = tempfile::tempdir().unwrap();
     crate::profiles::save_in(directory.path(), settings.clone(), "网络快照", None).unwrap();
-    assert!(
-        crate::profiles::load_from(directory.path(), "网络快照")
-            .unwrap()
-            .settings
-            == settings
-    );
+    assert!(crate::profiles::load_from(directory.path(), "网络快照").unwrap().settings == settings);
     assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 0);
-    assert!(!f.lan.path().exists());
 }
 #[test]
 fn applying_and_noop_reusing_the_profile_share_one_initial_record_and_do_not_reauthorize() {
@@ -92,7 +73,7 @@ fn applying_and_noop_reusing_the_profile_share_one_initial_record_and_do_not_rea
     assert_eq!(f.lan.io.writes.load(Ordering::SeqCst), 3);
     let before = initial(&f);
     assert_eq!(before.devices[0].fields.len(), 3);
-    assert_eq!(before.devices[0].fields[&Field::WakeOnLink], None);
+    assert_eq!(before.devices[0].fields[&Field::WakeOnPattern], false);
     assert!(
         apply(&f, &settings)
             .iter()
@@ -134,7 +115,7 @@ fn every_partial_failure_restores_only_attempted_fields_and_does_not_repeat_succ
         );
         assert!(!steps.iter().any(|step| step.step == "恢复网络驱动策略"));
         unchanged(&f);
-        assert_eq!(initial(&f).devices[0].fields.len(), failure);
+        assert_eq!(initial(&f).devices[0].fields.len(), 3);
         assert_eq!(f.lan.io.writes.load(Ordering::SeqCst), failure * 2);
         assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 1);
     }
@@ -154,8 +135,8 @@ fn later_gpu_failure_rolls_back_network_with_the_same_authorization_and_keeps_in
     assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 1);
     assert_eq!(f.lan.io.rollbacks.load(Ordering::SeqCst), 1);
     assert_eq!(
-        initial(&f).devices[0].fields[&Field::PowerSavingMode],
-        Some(Value::string("0"))
+        initial(&f).devices[0].fields[&Field::SelectiveSuspend],
+        false
     );
 }
 #[test]
@@ -171,7 +152,7 @@ fn failed_rollback_retains_initial_record_and_independent_restore_can_retry() {
             .any(|step| step.step == "恢复网络驱动策略" && !step.ok)
     );
     assert!(initial(&f).last_error.is_some());
-    let profile = f.lan.controller.read(&f.hal).unwrap().unwrap();
+    let profile = f.lan.controller.read(&f.hal).unwrap();
     f.lan
         .controller
         .restore(
@@ -186,7 +167,7 @@ fn failed_rollback_retains_initial_record_and_independent_restore_can_retry() {
 #[test]
 fn single_and_profile_actions_keep_the_earliest_baseline_but_undo_only_the_current_profile() {
     let f = setup();
-    let profile = f.lan.controller.read(&f.hal).unwrap().unwrap();
+    let profile = f.lan.controller.read(&f.hal).unwrap();
     f.lan
         .controller
         .apply(
@@ -194,26 +175,25 @@ fn single_and_profile_actions_keep_the_earliest_baseline_but_undo_only_the_curre
             &Request {
                 expected_revision: profile.revision,
                 device_id: profile.frame.devices[0].identity.instance.clone(),
-                power_saving: Some(true),
-                apply_wake_patch: false,
+                values: std::collections::BTreeMap::from([(Field::SelectiveSuspend, true)]),
             },
         )
         .unwrap();
     let mut settings = wanted(&f);
     settings.lan_policy.as_mut().unwrap().devices[0]
         .values
-        .insert(Field::PowerSavingMode, Some(Value::string("0")));
+        .insert(Field::SelectiveSuspend, false);
     fail_gpu(&f, &mut settings);
     apply(&f, &settings);
     assert_eq!(
-        f.lan.io.frame.lock().unwrap().devices[0].power_saving(),
+        f.lan.io.frame.lock().unwrap().devices[0].values[&Field::SelectiveSuspend],
         Some(true)
     );
     assert_eq!(
-        initial(&f).devices[0].fields[&Field::PowerSavingMode],
-        Some(Value::string("0"))
+        initial(&f).devices[0].fields[&Field::SelectiveSuspend],
+        false
     );
-    let profile = f.lan.controller.read(&f.hal).unwrap().unwrap();
+    let profile = f.lan.controller.read(&f.hal).unwrap();
     f.lan
         .controller
         .restore(
@@ -225,28 +205,15 @@ fn single_and_profile_actions_keep_the_earliest_baseline_but_undo_only_the_curre
     unchanged(&f);
 }
 #[test]
-fn captured_missing_wake_values_are_restored_as_absence_instead_of_kept() {
+fn a_setting_absent_when_captured_stays_outside_the_profile_write_set() {
     let f = setup();
     let target = captured(&f);
-    {
-        let mut frame = f.lan.io.frame.lock().unwrap();
-        frame.devices[0]
-            .values
-            .insert(Field::PnpCapabilities, Some(Value::dword(256)));
-        frame.devices[0]
-            .values
-            .insert(Field::WakeOnLink, Some(Value::string("2")));
-    }
-    let settings = ProfileSettings {
-        lan_policy: Some(target),
-        ..Default::default()
-    };
+    let untouched = Field::DeviceSleepOnDisconnect;
+    f.lan.io.frame.lock().unwrap().devices[0].values.insert(untouched, Some(true));
+    let settings = ProfileSettings { lan_policy: Some(target), ..Default::default() };
     assert!(apply(&f, &settings).iter().all(|step| step.ok));
-    unchanged(&f);
-    assert_eq!(
-        initial(&f).devices[0].fields[&Field::PnpCapabilities],
-        Some(Value::dword(256))
-    );
+    assert_eq!(f.lan.io.frame.lock().unwrap().devices[0].values[&untouched], Some(true));
+    assert!(!f.lan.path().exists());
 }
 #[test]
 fn a_later_device_failure_restores_previous_devices_in_one_authorized_batch() {
@@ -254,8 +221,8 @@ fn a_later_device_failure_restores_previous_devices_in_one_authorized_batch() {
     {
         let mut frame = f.lan.io.frame.lock().unwrap();
         let mut second = frame.devices[0].clone();
-        second.identity.instance.push('2');
-        second.identity.driver = format!("{CLASS}\\0002");
+        second.identity.instance = "00000000-0000-0000-0000-000000000002".into();
+        second.identity.pnp_id.push('2');
         frame.devices.push(second);
     }
     let before = f.lan.io.frame.lock().unwrap().devices.clone();
@@ -266,7 +233,7 @@ fn a_later_device_failure_restores_previous_devices_in_one_authorized_batch() {
     let record = initial(&f);
     assert_eq!(record.devices.len(), 2);
     assert_eq!(record.devices[0].fields.len(), 3);
-    assert_eq!(record.devices[1].fields.len(), 1);
+    assert_eq!(record.devices[1].fields.len(), 3);
     assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 1);
 }
 #[test]
@@ -293,23 +260,23 @@ fn changed_recovery_ownership_refuses_old_writes_and_preserves_external_file() {
     assert_eq!(f.lan.io.writes.load(Ordering::SeqCst), 1);
 }
 #[test]
-fn unattempted_fields_changed_externally_are_not_owned_or_overwritten() {
+fn an_unavailable_field_discovered_in_a_partial_batch_is_not_overwritten() {
     let f = setup();
     let settings = wanted(&f);
     let memory = f.lan.io.clone();
     *f.lan.io.after_write.lock().unwrap() = Some(Box::new(move || {
         memory.frame.lock().unwrap().devices[0]
             .values
-            .insert(Field::WakeOnLink, Some(Value::string("external")));
+            .insert(Field::WakeOnPattern, None);
     }));
     assert!(apply(&f, &settings).iter().any(|step| !step.ok));
     assert_eq!(
-        f.lan.io.frame.lock().unwrap().devices[0].values[&Field::WakeOnLink],
-        Some(Value::string("external"))
+        f.lan.io.frame.lock().unwrap().devices[0].values[&Field::WakeOnPattern],
+        None
     );
     assert!(
-        !initial(&f).devices[0]
+        initial(&f).devices[0]
             .fields
-            .contains_key(&Field::WakeOnLink)
+            .contains_key(&Field::WakeOnPattern)
     );
 }

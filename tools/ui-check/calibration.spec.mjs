@@ -90,7 +90,7 @@ test("未满足开始条件和不支持机型保留明确边界", async ({ page 
   await expect(panel.getByRole("button", { name: "开始电池校准", exact: true })).toBeDisabled();
   await page.evaluate(() => { window.__uiFixture.calibrationSupported = false; });
   await panel.getByRole("button", { name: "重新读取校准", exact: true }).click();
-  await expect(panel.getByRole("status")).toHaveText("当前设备未提供电池校准。");
+  await expect(panel.getByRole("button", { name: "查看校准指引" })).toBeVisible();
   await expect(panel.getByRole("button", { name: "开始电池校准", exact: true })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "限制充电范围", exact: true })).not.toHaveAttribute("aria-disabled", "true");
   expect(await writes(page)).toHaveLength(0);
@@ -120,12 +120,12 @@ test("校准取得和释放控制时，同步锁定模式与性能选项", async
   await openWorkspace(page, "性能与散热");
   await expect(modes).toContainText("电池校准正在接管或尚需恢复");
   await expect(modes.getByRole("radio").first()).toBeDisabled();
-  await expect(options.getByRole("switch", { name: "Turbo 风扇", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(options.getByRole("switch", { name: "风扇加速", exact: true })).toHaveAttribute("aria-disabled", "true");
   await openPowerArea(page, "电源设置");
   await panel.getByRole("button", { name: "停止校准", exact: true }).click();
   await panel.getByRole("button", { name: "停止并恢复", exact: true }).click();
   await openWorkspace(page, "性能与散热");
   await expect(modes.getByRole("radio").first()).toBeEnabled();
-  await expect(options.getByRole("switch", { name: "Turbo 风扇", exact: true })).not.toHaveAttribute("aria-disabled", "true");
+  await expect(options.getByRole("switch", { name: "风扇加速", exact: true })).not.toHaveAttribute("aria-disabled", "true");
   expect(await page.evaluate(() => window.__uiFixture.faults)).toEqual([]);
 });

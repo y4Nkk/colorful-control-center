@@ -4,7 +4,7 @@ import {
   Check, CircleCheck, Info, TriangleAlert, CircleX, RotateCcw, RefreshCw, Save, Download,
   Upload, Plus, Trash2, Play, Pause, SquarePen, Search, ShieldCheck, ShieldOff, LoaderCircle,
   Cpu, Gpu, Fan, HardDrive, Keyboard, MousePointer2, Mic, Monitor, Battery, BatteryCharging, Activity, MemoryStick,
-  PlugZap, Usb, Network, Palette, Thermometer, Gauge, Zap, Power, Sparkles, Moon,
+  PlugZap, Usb, Bluetooth, Network, Palette, Thermometer, Gauge, Zap, Power, Sparkles, Moon,
   SunMoon, PanelsTopLeft, ScrollText, Volume2, VolumeX, Plane, ArrowRight, ArrowUpToLine, Tag,
   type LucideIcon,
 } from "lucide-react";
@@ -13,6 +13,7 @@ import { GaugeIcon } from "@phosphor-icons/react/dist/csr/Gauge";
 import { KeyboardIcon } from "@phosphor-icons/react/dist/csr/Keyboard";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MonitorIcon } from "@phosphor-icons/react/dist/csr/Monitor";
+import { BatteryMediumIcon } from "@phosphor-icons/react/dist/csr/BatteryMedium";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { ChatCircleDotsIcon } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
 
@@ -32,7 +33,7 @@ const ICONS = {
   cpu: Cpu, gpu: Gpu, fan: Fan, storage: HardDrive, keyboard: Keyboard, touchpad: MousePointer2,
   activity: Activity, memory: MemoryStick,
   microphone: Mic, display: Monitor, battery: Battery, charging: BatteryCharging,
-  plug: PlugZap, usb: Usb, network: Network, lighting: Palette,
+  plug: PlugZap, usb: Usb, bluetooth: Bluetooth, network: Network, lighting: Palette,
   temperature: Thermometer, performance: Gauge, power: Zap, shutdown: Power,
   effects: Sparkles, sleep: Moon,
   appearance: SunMoon, window: PanelsTopLeft, logs: ScrollText, tag: Tag,
@@ -44,6 +45,7 @@ const NAVIGATION_ICONS = {
   keyboard: KeyboardIcon,
   power: LightningIcon,
   display: MonitorIcon,
+  battery: BatteryMediumIcon,
   settings: GearSixIcon,
   feedback: ChatCircleDotsIcon,
 };

@@ -13,7 +13,7 @@ macro_rules! resolve {
     ($api:expr, $id:expr, $ty:ty) => {{
         let pointer = unsafe { ($api.query)($id) };
         if pointer.is_null() {
-            bail!("NVIDIA 驱动未提供 GPU Turbo 接口 0x{:08X}", $id);
+            bail!("NVIDIA 驱动未提供显卡加速接口 0x{:08X}", $id);
         }
         unsafe { std::mem::transmute::<*mut c_void, $ty>(pointer) }
     }};

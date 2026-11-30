@@ -3,11 +3,12 @@ import { Surface } from "../Surface";
 import { DetailsDialog } from "../DetailsDialog";
 import { FactList, type Fact } from "../FactList";
 import { gpuLock, gpuOffsets, gpuRestoredOffset, gpuTarget } from "./gpu-values";
+import { GPU_TURBO_LABEL } from "./hotkey-actions";
 
 export function GpuTurboFacts({ profile }: { profile: GpuTurboProfile }) {
   const { current, initial } = profile;
-  return <section className="ccc-gpu-turbo-facts" aria-label="原厂 GPU Turbo 事实与预览">
-    <strong>原厂 GPU Turbo</strong>
+  return <section className="ccc-gpu-turbo-facts" aria-label={`${GPU_TURBO_LABEL}预览`}>
+    <strong>{GPU_TURBO_LABEL}</strong>
     <div className="ccc-gpu-turbo-columns">
       <Surface variant="inset" className="ccc-gpu-turbo-part">
         <strong>当前显卡</strong>
@@ -17,7 +18,7 @@ export function GpuTurboFacts({ profile }: { profile: GpuTurboProfile }) {
           <FactList label="当前显卡参数" compact facts={[
             { label: "图形锁频", icon: "activity", format: current.locks[0].mode === 2 ? "number" : undefined, value: gpuLock(current.locks[0]) },
             { label: "第二锁频域", icon: "activity", value: gpuLock(current.locks[1]) },
-            ...current.devices.map<Fact>((gpu, index) => ({ label: `GPU ${index + 1}`, icon: "gpu", value: gpuOffsets(gpu.offsets) })),
+            ...current.devices.map<Fact>((gpu, index) => ({ label: `显卡 ${index + 1}`, icon: "gpu", value: gpuOffsets(gpu.offsets) })),
           ]} />
           {current.otherDevices.length > 0 && <p className="ccc-control-caption">另有 {current.otherDevices.length} 张显卡不在原厂偏移目标内。</p>}
         </> : <p className="ccc-control-caption">读取不到当前显卡的状态。</p>}
@@ -31,7 +32,7 @@ export function GpuTurboFacts({ profile }: { profile: GpuTurboProfile }) {
         <strong>接管后会设置的目标</strong>
         {current ? <>
           {!current.currentOn && <p className="ccc-control-caption">当前模式的供电状态未知，不会执行任何目标。</p>}
-          <FactList label="各模式的 GPU Turbo 目标" compact facts={[
+          <FactList label="各模式的显卡加速目标" compact facts={[
             { label: "关闭", value: <>{gpuTarget(current.off)}
               {current.offError && <div className="ccc-control-error">关闭事件不可执行：{current.offError}</div>}</> },
             ...current.onTargets.filter(item => item.onAc || item.mode === 2).map(item => ({
@@ -41,7 +42,7 @@ export function GpuTurboFacts({ profile }: { profile: GpuTurboProfile }) {
             })),
           ]} />
           <DetailsDialog title="锁频与恢复说明">
-            <p>打开 GPU Turbo 时，会按当前预设模式和供电状态选用对应设置。</p>
+            <p>开启显卡加速时，会按当前预设模式和供电状态选用对应设置。</p>
             <p>「锁频」是把显卡核心频率固定在指定数值。执行锁频时，会同时解除第二个频率域的锁定。恢复时，两项锁频设置都会回到接管前的值。</p>
             <p>显卡、驱动支持的范围或保存的目标发生变化后，需要重新确认接管。</p>
           </DetailsDialog>
@@ -60,7 +61,7 @@ export function GpuTurboRestorePreview({ profile }: { profile: GpuTurboProfile }
       { label: "图形锁频", value: initial.locks ? `${before ? gpuLock(before[0]) : "未知"} → ${gpuLock(initial.locks[0])}` : "未接管" },
       ...(initial.locks ? [{ label: "第二锁频域", value: `${before ? gpuLock(before[1]) : "未知"} → ${gpuLock(initial.locks[1])}` }] : []),
       ...initial.offsets.map((value, index) => ({
-        label: `GPU ${index + 1}`,
+        label: `显卡 ${index + 1}`,
         value: `核心 ${gpuRestoredOffset(restoreCurrent?.offsets[index]?.coreKhz, value.coreKhz)} · 显存 ${gpuRestoredOffset(restoreCurrent?.offsets[index]?.memKhz, value.memKhz)}`,
       })),
     ]} />

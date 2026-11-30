@@ -52,7 +52,7 @@ pub(super) fn preview(io: &impl Io, store: &Store) -> Profile {
         .or_else(|| {
             initial.as_ref().and_then(|initial| match &current {
                 Ok(current) if current.same_device(initial) => None,
-                Ok(_) => Some("原厂PC Beep控件已变化，保留原设备恢复值".into()),
+                Ok(_) => Some("原厂蜂鸣提示音控件已变化，保留原设备恢复值".into()),
                 Err(error) => Some(format!("{error:#}")),
             })
         });
@@ -82,7 +82,7 @@ fn guard(
     store.check(record)?;
     ensure!(
         io.capture()? == *expected,
-        "原厂PC Beep控件或静音状态已变化"
+        "原厂蜂鸣提示音控件或静音状态已变化"
     );
     Ok(())
 }
@@ -97,12 +97,12 @@ pub(super) fn change(
     expected.validate()?;
     permit()?;
     io.ensure_available()?;
-    ensure!(io.capture()? == *expected, "原厂PC Beep预览已变化");
+    ensure!(io.capture()? == *expected, "原厂蜂鸣提示音预览已变化");
     let loaded = store.load()?;
     if let Some(record) = &loaded {
         ensure!(
             record.initial.same_device(expected),
-            "存在另一PC Beep控件的恢复值，请先恢复原设备"
+            "存在另一蜂鸣提示音控件的恢复值，请先恢复原设备"
         );
     }
     if expected.muted == muted {
@@ -131,9 +131,9 @@ pub(super) fn change(
         after.validate()?;
         ensure!(
             after.same_device(expected) && after.muted == muted,
-            "原厂PC Beep写后身份或回读不一致"
+            "原厂蜂鸣提示音写后身份或回读不一致"
         );
-        ensure!(io.capture()? == after, "原厂PC Beep写后状态已变化");
+        ensure!(io.capture()? == after, "原厂蜂鸣提示音写后状态已变化");
         store.check(&record)?;
         permit()?;
         Ok(after)
@@ -143,7 +143,7 @@ pub(super) fn change(
         Err(error) => {
             let recovery = compensate(io, expected);
             anyhow::bail!(ccc_core::msr::with_recovery(
-                format!("原厂PC Beep设置失败：{error:#}"),
+                format!("原厂蜂鸣提示音设置失败：{error:#}"),
                 recovery.map_err(|error| format!("{error:#}"))
             ))
         }
@@ -155,12 +155,12 @@ fn compensate(io: &impl Io, before: &Control) -> Result<()> {
     let current = io.capture()?;
     ensure!(
         current.same_device(before),
-        "PC Beep设备已变化，未恢复其他设备"
+        "蜂鸣提示音设备已变化，未恢复其他设备"
     );
     if current.muted != before.muted {
         io.write(&current, before.muted)?;
     }
-    ensure!(io.capture()? == *before, "原厂PC Beep补偿回读不一致");
+    ensure!(io.capture()? == *before, "原厂蜂鸣提示音补偿回读不一致");
     Ok(())
 }
 
@@ -174,18 +174,18 @@ pub(super) fn restore(
     io.ensure_available()?;
     ensure!(
         preview(io, store).restore_revision.as_deref() == Some(expected),
-        "原厂PC Beep恢复预览已变化"
+        "原厂蜂鸣提示音恢复预览已变化"
     );
-    let record = store.load()?.context("没有原厂PC Beep恢复记录")?;
+    let record = store.load()?.context("没有原厂蜂鸣提示音恢复记录")?;
     let current = io.capture()?;
     ensure!(
         record.initial.same_device(&current),
-        "原厂PC Beep恢复设备已变化"
+        "原厂蜂鸣提示音恢复设备已变化"
     );
     guard(io, store, &record, &current, permit)?;
     if current.muted != record.initial.muted {
         io.write(&current, record.initial.muted)?;
     }
-    ensure!(io.capture()? == record.initial, "原厂PC Beep恢复回读不一致");
+    ensure!(io.capture()? == record.initial, "原厂蜂鸣提示音恢复回读不一致");
     store.clear(&record)
 }

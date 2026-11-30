@@ -1,4 +1,5 @@
 import { Button } from "../Button";
+import { FieldActions, SettingRow } from "../GroupCard";
 import { ProfileModeAuthorization, ProfileModeExecutionNotes } from "../profiles/ProfileModeAuthorization";
 import { Select } from "../Select";
 import { ConfigurationAction } from "../ConfigurationAction";
@@ -16,23 +17,19 @@ export function StartupProfilePicker({ active }: { active: boolean }) {
   const settings = preview?.settings;
   return (
     <section aria-label="启动档案">
-      <div className="ccc-power-setting">
-        <div>
-          <div className="ccc-power-setting-label">
-            <label htmlFor="startup-profile">启动档案</label>
-            <Tooltip content="重新读取启动档案">
-              <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取启动档案" disabled={!ready || busy} onClick={reread} />
-            </Tooltip>
-          </div>
+      <SettingRow className="ccc-power-setting" label={<label htmlFor="startup-profile">启动档案</label>}
+        detail={(saved !== null && selected !== saved || lastRun) && <>
           {saved !== null && selected !== saved && <p className="ccc-control-caption">已保存 · {saved || "不应用档案"}</p>}
           {lastRun && <p className="ccc-control-caption" role="status">{lastRun}</p>}
-        </div>
-        <div className="ccc-power-setting-picker">
-          <Select id="startup-profile" label="启动档案" size="compact" value={!selected && saved === null ? "\u0000" : selected}
-            placeholder="选择启动档案" disabled={!ready || busy} onChange={choose}
-            options={[{ value: "", label: "不应用档案" }, ...profiles.map(p => ({ value: p.name, label: p.name }))]} />
-        </div>
-      </div>
+        </>}>
+        <FieldActions className="ccc-power-setting-picker" field={<Select id="startup-profile" label="启动档案"
+          size="compact" value={!selected && saved === null ? "\u0000" : selected} placeholder="选择启动档案" disabled={!ready || busy}
+          onChange={choose} options={[{ value: "", label: "不应用档案" }, ...profiles.map(p => ({ value: p.name, label: p.name }))]} />}>
+          <Tooltip content="重新读取启动档案">
+            <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取启动档案" disabled={!ready || busy} onClick={reread} />
+          </Tooltip>
+        </FieldActions>
+      </SettingRow>
       {error && <p role="alert" className="ccc-control-error">{error}</p>}
       {[modeError, graphicsModeError, gpuPowerError, displayError].filter(Boolean).map(issue => <p role="alert" className="ccc-control-error" key={issue}>{issue}</p>)}
       <OemConflictAction issues={[error, modeError, graphicsModeError, gpuPowerError, displayError]} disabled={busy} onClosed={reread} />

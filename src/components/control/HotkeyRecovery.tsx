@@ -10,7 +10,8 @@ import { BatteryThresholdRestorePreview } from "./BatteryThresholdFacts";
 import { GpuTurboRestorePreview } from "./GpuTurboFacts";
 import { PdEventRestorePreview } from "./PdEventFacts";
 import { ScreenBrightnessRestorePreview } from "./ScreenBrightnessFacts";
-import { summary } from "./hotkey-actions";
+import { BEEP_LABEL, summary } from "./hotkey-actions";
+import { PD_LEVEL_LABEL } from "./platform-values";
 import type { useHotkeySettings } from "./useHotkeySettings";
 
 const TITLE = "原厂热键与屏显";
@@ -32,11 +33,11 @@ function recoveryOptions(profile: HotkeyProfile) {
     preview: <ScreenBrightnessRestorePreview profile={screenBrightness} />, commit: restoreScreenBrightness });
   if (low?.recovery) options.push({ label: "低电量前亮度", revision: low.restoreRevision, exclusiveGroup,
     preview: <LowBatteryBrightnessRestorePreview profile={low} />, commit: restoreLowBatteryBrightness });
-  if (gpuTurbo?.initial) options.push({ label: "初始 GPU 状态", revision: gpuTurbo.restoreRevision,
+  if (gpuTurbo?.initial) options.push({ label: "初始显卡频率设置", revision: gpuTurbo.restoreRevision,
     preview: <GpuTurboRestorePreview profile={gpuTurbo} />, commit: restoreGpuTurbo });
   if (batteryThresholds?.recovery) options.push({ label: "初始电池阈值", revision: batteryThresholds.restoreRevision,
     preview: <BatteryThresholdRestorePreview profile={batteryThresholds} />, commit: restoreBatteryThresholds });
-  if (pd?.initial) options.push({ label: "初始 PD 档位", revision: pd.blockedReason || pd.restoreBlockedReason ? null : pd.revision,
+  if (pd?.initial) options.push({ label: `初始${PD_LEVEL_LABEL}`, revision: pd.blockedReason || pd.restoreBlockedReason ? null : pd.revision,
     preview: <PdEventRestorePreview profile={pd} />, commit: restorePdEvent });
   if (initial && profile.restoreRevision) options.push({ label: "初始热键策略", revision: profile.restoreRevision, policy: true,
     preview: <p>恢复初始策略 · {initial.enabled ? "启用" : "关闭"} · {summary(initial)}</p>, commit: restoreHotkeys });
@@ -67,7 +68,7 @@ export function HotkeyRecovery({ profile, busy, run }: { profile: HotkeyProfile;
   return <RestoreSettings label={TITLE} options={options} blocked={busy}
     note={<>
       {options.some(option => !option.policy) && <p>恢复设备设置会停止本次热键监听。</p>}
-      {profile.facts.batteryAlert?.codec.initial && <p>停止监听会结束静音循环，并还原本次接管的 PC 提示音。</p>}
+      {profile.facts.batteryAlert?.codec.initial && <p>停止监听会结束静音循环，并还原{BEEP_LABEL}设置。</p>}
       {overlaps && <p>两个亮度目标涉及同一个电源计划，请选择其中一项。</p>}
     </>}
     onRestore={selected => run(() => restoreSelected(selected), `已恢复 ${selected.length} 项热键设置`, selected.some(option => option.policy))} />;

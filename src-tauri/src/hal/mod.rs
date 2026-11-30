@@ -41,7 +41,7 @@ mod wmi;
 
 pub use cpu_utility::Reading as CpuUtilityReading;
 pub use memory::OemMemoryReading;
-pub(crate) use monitor::DisplaySampling;
+pub(crate) use monitor::{DisplaySampling, DisplayScope};
 
 use anyhow::{Result, anyhow};
 use ccc_core::{fan_sensors::FanReadings, settings::Patch};
@@ -99,6 +99,7 @@ pub struct Recovery {
 pub struct Hal {
     calibration_record: Option<std::path::PathBuf>,
     automatic_mode_record: Option<std::path::PathBuf>,
+    windows_rules_record: Option<std::path::PathBuf>,
     cpu_utility: Mutex<cpu_utility::Sampler>,
     #[cfg(test)]
     pub(crate) test_manufacturer: Option<String>,
@@ -145,6 +146,7 @@ impl Hal {
         Self {
             calibration_record: None,
             automatic_mode_record: None,
+            windows_rules_record: None,
             cpu_utility: Mutex::new(cpu_utility::Sampler::default()),
             #[cfg(test)]
             test_manufacturer: None,
@@ -200,8 +202,21 @@ impl Hal {
         self.automatic_mode_record = Some(path);
     }
     pub(crate) fn ensure_automatic_profile_allowed(&self) -> Result<()> {
+        self.ensure_oem_supply_inactive()?;
+        self.ensure_windows_rules_inactive()
+    }
+    pub(crate) fn ensure_oem_supply_inactive(&self) -> Result<()> {
         if let Some(path) = &self.automatic_mode_record {
             crate::powerctl::mode::supply::ensure_inactive(path)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn bind_windows_rules_record(&mut self, path: std::path::PathBuf) {
+        self.windows_rules_record = Some(path);
+    }
+    pub(crate) fn ensure_windows_rules_inactive(&self) -> Result<()> {
+        if let Some(path) = &self.windows_rules_record {
+            crate::powerctl::windows_rules::ensure_inactive(path)?;
         }
         Ok(())
     }
@@ -225,6 +240,7 @@ impl Hal {
         Self {
             calibration_record: None,
             automatic_mode_record: None,
+            windows_rules_record: None,
             cpu_utility: Mutex::new(cpu_utility::Sampler::default()),
             #[cfg(test)]
             test_manufacturer: None,

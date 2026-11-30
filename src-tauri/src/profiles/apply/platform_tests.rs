@@ -10,14 +10,15 @@ fn setup(f: &Fixture) {
     table[..3].copy_from_slice(&[1, 0, 100]);
     table[16..20].fill(15);
     state.policy_tables.insert(61, table);
+    state.usb_values.insert(SCHEMES[0], [0, 1]);
     state.usb_values.insert(SCHEMES[1], [1, 0]);
     state.usb_values.insert(SCHEMES[2], [0, 0]);
 }
 fn wanted() -> ProfileSettings {
     serde_json::from_value(json!({
         "powerDelivery":{"level":4,"encoding":"adapterV1","adapterWatts":100,"availableLevels":[1,2,3,4]},
-        "usbPolicy":{"plans":[{"id":"balanced","ac":true,"dc":false},
-            {"id":"highPerformance","ac":false,"dc":true},{"id":"powerSaver","ac":true,"dc":null}]}
+        "usbPolicy":{"plans":[{"id":"381b4222-f694-41f0-9685-ff5bb260df2e","ac":true,"dc":false},
+            {"id":"8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c","ac":false,"dc":true},{"id":"a1841308-3541-4fab-bc81-f71556f20b4a","ac":true,"dc":null}]}
     })).unwrap()
 }
 fn apply(f: &Fixture, settings: &ProfileSettings) -> Vec<ApplyStep> {
@@ -74,7 +75,7 @@ fn profile_platform_success_uses_distinct_plans_and_keeps_unselected_fields() {
             .iter()
             .map(|step| step.step.as_str())
             .collect::<Vec<_>>(),
-        ["PD档位", "USB 选择性暂停"]
+        ["适配器供电档位", "外设接口按需休眠"]
     );
     let state = f.device.0.lock().unwrap();
     assert_eq!(state.pd_level[0], 4);
@@ -100,12 +101,12 @@ fn later_gpu_failure_restores_pd_and_only_attempted_usb_fields() {
     assert!(
         steps
             .iter()
-            .any(|step| step.step == "恢复 USB 选择性暂停" && step.ok)
+            .any(|step| step.step == "恢复外设接口按需休眠" && step.ok)
     );
     assert!(
         steps
             .iter()
-            .any(|step| step.step == "恢复PD档位" && step.ok)
+            .any(|step| step.step == "恢复适配器供电档位" && step.ok)
     );
     let state = f.device.0.lock().unwrap();
     assert_eq!(state.pd_level[0], 1);
@@ -218,7 +219,7 @@ fn mode_authorized_plan_switch_precedes_usb_and_failure_restores_original_mode_p
         assert!(
             steps
                 .iter()
-                .any(|step| step.step == "USB 选择性暂停" && step.ok)
+                .any(|step| step.step == "外设接口按需休眠" && step.ok)
         );
         let state = f.device.0.lock().unwrap();
         assert_eq!(state.active_plan, SCHEMES[if fail_gpu { 0 } else { 2 }]);
@@ -300,9 +301,9 @@ fn partial_platform_failure_compensates_locally_without_duplicate_outer_writes()
         assert!(steps.iter().any(|step| !step.ok));
         assert!(!steps.iter().any(|step| step.step
             == if pd {
-                "恢复PD档位"
+                "恢复适配器供电档位"
             } else {
-                "恢复 USB 选择性暂停"
+                "恢复外设接口按需休眠"
             }));
         let state = f.device.0.lock().unwrap();
         assert_eq!(state.pd_level[0], 1);
@@ -320,7 +321,7 @@ fn usb_failed_local_compensation_is_retried_by_profile_and_initial_restore_remai
     assert!(
         steps
             .iter()
-            .any(|step| step.step == "恢复 USB 选择性暂停" && step.ok)
+            .any(|step| step.step == "恢复外设接口按需休眠" && step.ok)
     );
     assert_eq!(f.device.0.lock().unwrap().usb_values, original);
     assert!(!f.usb.read(&f.hal).unwrap().initial.is_empty());
@@ -358,14 +359,19 @@ fn platform_contract_rejects_duplicate_unknown_or_empty_targets_and_keeps_unknow
 #[test]
 fn usb_controller_without_explicit_test_io_refuses_before_any_native_access() {
     let f = Fixture::new();
-    let controller = domain::usb::Controller::default();
+    let controller = domain::usb::Controller::new(
+        tempfile::tempdir()
+            .unwrap()
+            .path()
+            .join("usb-recovery.json"),
+    );
     assert!(
         controller
             .read(&f.hal)
             .err()
             .unwrap()
             .to_string()
-            .contains("未注入IO")
+            .contains("未注入系统接口")
     );
     assert!(f.device.0.lock().unwrap().events.is_empty());
 }

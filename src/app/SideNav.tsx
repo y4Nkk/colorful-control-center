@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { openExternalUrl, toCommandError } from "../api/client";
 import { Button } from "../components/Button";
+import { Dialog } from "../components/Dialog";
 import { Icon, NavigationIcon } from "../components/Icon";
 import { ScrollArea } from "../components/ScrollArea";
 import { Tooltip } from "../components/Tooltip";
@@ -68,16 +69,29 @@ function SideNavList({ pages, current, collapsed, onPageChange, footer }: {
 }
 
 function SidebarFeedback({ collapsed }: { collapsed: boolean }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const openFeedback = () => {
+    close();
     void openExternalUrl(FEEDBACK_URL).catch(error =>
       toast({ kind: "error", title: "无法打开反馈页面", description: toCommandError(error).message }));
   };
-  return <Tooltip content={collapsed ? "反馈" : undefined} side="right">
-    <Button variant="navigation" className="ccc-nav-item" aria-label="反馈" onClick={openFeedback}>
-      <span className="ccc-nav-glyph" aria-hidden="true"><NavigationIcon name="feedback" weight="regular" /></span>
-      <span className="ccc-nav-label" aria-hidden="true">反馈</span>
-    </Button>
-  </Tooltip>;
+  return <>
+    <Tooltip content={collapsed && !open ? "反馈" : undefined} side="right">
+      <Button variant="navigation" className="ccc-nav-item" aria-label="反馈"
+        aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <span className="ccc-nav-glyph" aria-hidden="true"><NavigationIcon name="feedback" weight="regular" /></span>
+        <span className="ccc-nav-label" aria-hidden="true">反馈</span>
+      </Button>
+    </Tooltip>
+    <Dialog title="前往 GitHub 反馈" layout="confirmation" open={open} onClose={close} dismissOnBackdrop
+      actions={<>
+        <Button variant="neutral" onClick={close}>取消</Button>
+        <Button onClick={openFeedback}>打开 GitHub</Button>
+      </>}>
+      <p>将使用默认浏览器打开项目的反馈页面，你可以报告问题或提出功能建议。</p>
+    </Dialog>
+  </>;
 }
 
 const UPDATE_STATUS = {

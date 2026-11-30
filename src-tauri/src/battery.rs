@@ -3,6 +3,8 @@
 pub(crate) mod calibration;
 #[path = "battery/charge.rs"]
 mod charge;
+#[path = "battery/health.rs"]
+pub(crate) mod health;
 #[path = "battery/energy.rs"]
 pub mod energy;
 #[path = "battery/model.rs"]

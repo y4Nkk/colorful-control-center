@@ -47,8 +47,8 @@ test("适用行为在授权前可见，读取和选择范围不会启动会话",
   await expect(preview).toContainText("按键启动空白屏保，正常输入退出");
   await openHotkeyDetails(page);
   await showExplanation();
-  await expect(explanation).toContainText("符合原厂的 OLED 条件");
-  await expect(explanation).toContainText("屏幕并没有真正断电");
+  await expect(explanation).toContainText("符合原厂条件的有机发光屏幕");
+  await expect(explanation).toContainText("屏幕仍通电");
   expect(await calls(page, "apply_hotkeys")).toEqual([]);
   expect(await calls(page, "end_panel_hotkey")).toEqual([]);
 });

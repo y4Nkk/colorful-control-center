@@ -12,7 +12,7 @@ pub(super) fn run(args: &[String]) -> Option<u32> {
                 startup::login::remove(args.get(1).map(String::as_str))
             }
         }
-        "--oem-lan-policy" => return Some(platform::lan::run_child(args)),
+        "--windows-network-policy" => return Some(platform::lan::run_child(args)),
         "--oem-gpu-power" => return Some(gpu_power::run_child(args)),
         "--battery-calibration" => battery::calibration::run_child(),
         "--display-watchdog" => display::run_child(),

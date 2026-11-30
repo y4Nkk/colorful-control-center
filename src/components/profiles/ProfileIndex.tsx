@@ -3,9 +3,9 @@ import type { ProfileMeta } from "../../api/client";
 import type { ProfileTarget } from "../../app/useProfilePreview";
 import type { useProfiles } from "../../app/useProfiles";
 import { Button } from "../Button";
+import { GroupCard } from "../GroupCard";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
-import { Surface } from "../Surface";
 import { PROFILE_GROUP_LABELS } from "./profile-groups";
 
 type Model = ReturnType<typeof useProfiles>;
@@ -17,22 +17,17 @@ export function ProfileIndex({ model, actions, previewId, selectedRow, onSelect 
   const { builtin, target, imported, busy, pending } = model;
   const rowProps = { disabled: busy || pending, previewId, selectedRow };
   return <div className="ccc-profile-index">
-    <section className="ccc-profile-section" aria-label="内置档案">
-      <h2 className="ccc-panel-title">内置档案</h2>
-      <Surface variant="group" className="ccc-profile-list">
+    <GroupCard title="内置档案" className="ccc-profile-section">
+      <div className="ccc-profile-list">
         {!builtin.catalog && builtin.loading && <Loading className="ccc-profile-message" label="正在读取内置档案…" />}
         {builtin.error && <ListError error={builtin.error} label="重新读取内置档案" onRetry={builtin.reload} />}
         {builtin.catalog?.profiles.map(profile => <ProfileRow key={profile.id} {...rowProps} title={profile.name}
           description={profile.description} selected={!imported && target?.kind === "builtin" && target.id === profile.id}
           onSelect={() => onSelect({ kind: "builtin", id: profile.id })} />)}
-      </Surface>
-    </section>
-    <section className="ccc-profile-section" aria-label="档案列表">
-      <header className="ccc-profile-section-head">
-        <h2 className="ccc-panel-title">我的档案</h2>
-        <div className="ccc-actions">{actions}</div>
-      </header>
-      <Surface variant="group" className="ccc-profile-list">
+      </div>
+    </GroupCard>
+    <GroupCard title="我的档案" className="ccc-profile-section" aria-label="档案列表" actions={actions}>
+      <div className="ccc-profile-list">
         {model.status === "ready" && !model.profiles.length && <p className="ccc-profile-message ccc-control-caption">还没有个人档案</p>}
         {model.status === "loading" && <Loading className="ccc-profile-message" label="正在读取档案…" />}
         {model.listError && model.status === "error" && <ListError error={model.listError} label="重新读取档案" onRetry={model.reload} />}
@@ -42,8 +37,8 @@ export function ProfileIndex({ model, actions, previewId, selectedRow, onSelect 
           ruleLabels={<ProfileRuleLabels profile={profile} rules={model.rules} />}
           selected={!imported && target?.kind === "saved" && target.name === profile.name}
           onSelect={() => onSelect({ kind: "saved", name: profile.name })} />)}
-      </Surface>
-    </section>
+      </div>
+    </GroupCard>
   </div>;
 }
 
@@ -78,7 +73,8 @@ function ProfileRuleLabels({ profile, rules }: { profile: ProfileMeta; rules: Mo
 
 function ListError({ error, label, onRetry }: { error: string; label: string; onRetry: () => Promise<void> }) {
   return <div className="ccc-setting-row ccc-profile-message">
-    <p className="ccc-control-error" role="alert">{error}</p>
-    <Button icon="refresh" variant="ghost" size="compact" onClick={() => void onRetry()}>{label}</Button>
+    <p className="ccc-setting-copy ccc-control-error" role="alert">{error}</p>
+    <div className="ccc-setting-control"><Button icon="refresh" variant="ghost" size="compact"
+      onClick={() => void onRetry()}>{label}</Button></div>
   </div>;
 }

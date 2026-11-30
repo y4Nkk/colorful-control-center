@@ -12,7 +12,20 @@ use crate::{
 use powerctl::{
     mode::{manual, selection},
     windows_plan,
+    windows_rules,
 };
+
+#[tauri::command]
+pub(crate) async fn read_windows_power_rules(app: tauri::AppHandle) -> Result<windows_rules::View, String> {
+    crate::shutdown::blocking(move || app.state::<windows_rules::Controller>().read(&app.state::<Hal>()))
+        .await.map_err(|error| error.to_string())?.map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+pub(crate) async fn save_windows_power_rules(app: tauri::AppHandle, request: windows_rules::Request) -> Result<(), String> {
+    crate::shutdown::blocking(move || app.state::<windows_rules::Controller>().apply(&app.state::<Hal>(), &request))
+        .await.map_err(|error| error.to_string())?.map_err(|error| format!("{error:#}"))
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

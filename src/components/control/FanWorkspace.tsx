@@ -1,6 +1,7 @@
 import { useId, useState, type Ref } from "react";
 import type { FanCurveChanges, FanId, FanProfile } from "../../api/client";
 import { Button } from "../Button";
+import { GroupHeading } from "../GroupCard";
 import { Surface } from "../Surface";
 import { Tooltip } from "../Tooltip";
 import { FanCurveEditor } from "./FanCurveEditor";
@@ -63,7 +64,7 @@ function FanCurveConfiguration({ model, profile, active, headingRef, onClose }: 
   };
 
   return <>
-    <h3 ref={headingRef} tabIndex={-1}>风扇曲线</h3>
+    <GroupHeading title="风扇曲线" level="h3" titleRef={headingRef} />
     <FanLiveReadings active={active} ids={fans.map(fan => fan.id)} ratedFans={profile.rpmFans} selection={selection} />
     <FanCurveSection rpm={rpm} minTemp={minTemp} fanCount={fans.length} selection={selection} onActivate={setFrontFan}>
       {layout => fans.map(fan => {

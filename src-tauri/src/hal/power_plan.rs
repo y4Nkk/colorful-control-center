@@ -62,6 +62,7 @@ pub trait PowerAccess: Send + Sync {
     fn schemes(&self) -> Result<Vec<u128>>;
     fn scheme_name(&self, scheme: u128) -> Result<String>;
     fn check_active_scheme_write(&self) -> Result<()>;
+    fn check_usb_write(&self, ac: bool) -> Result<()>;
     fn usb(&self, scheme: u128) -> Result<[u32; 2]>;
     fn set_usb(&self, scheme: u128, ac: bool, value: u32) -> Result<()>;
     fn aspm(&self, scheme: u128) -> Result<[u32; 2]>;
@@ -79,6 +80,26 @@ pub trait PowerAccess: Send + Sync {
     ) -> Result<()>;
 }
 pub struct NativePower;
+
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(try_from = "String", into = "String")]
+pub(crate) struct SchemeId(pub u128);
+
+impl TryFrom<String> for SchemeId {
+    type Error = anyhow::Error;
+
+    fn try_from(value: String) -> Result<Self> {
+        Ok(Self(parse_guid(&value)?))
+    }
+}
+
+impl From<SchemeId> for String {
+    fn from(id: SchemeId) -> Self {
+        format_guid(id.0)
+    }
+}
 
 pub(crate) fn format_guid(id: u128) -> String {
     let hex = format!("{id:032x}");
@@ -254,8 +275,19 @@ impl PowerAccess for NativePower {
             "Windows 电源计划切换权限检查",
         )
     }
+    fn check_usb_write(&self, ac: bool) -> Result<()> {
+        let access = if ac {
+            ACCESS_AC_POWER_SETTING_INDEX
+        } else {
+            ACCESS_DC_POWER_SETTING_INDEX
+        };
+        checked(
+            unsafe { PowerSettingAccessCheckEx(access, &SELECTIVE_SUSPEND, KEY_WRITE) },
+            "Windows 外设接口休眠设置权限检查",
+        )
+    }
     fn usb(&self, scheme: u128) -> Result<[u32; 2]> {
-        read_setting(scheme, &USB, &SELECTIVE_SUSPEND, "读取USB 选择性暂停")
+        read_setting(scheme, &USB, &SELECTIVE_SUSPEND, "读取外设接口按需休眠")
     }
     fn set_usb(&self, scheme: u128, ac: bool, value: u32) -> Result<()> {
         write_setting(
@@ -264,7 +296,7 @@ impl PowerAccess for NativePower {
             &SELECTIVE_SUSPEND,
             ac,
             value,
-            "写入USB 选择性暂停",
+            "写入外设接口按需休眠",
         )
     }
     fn active(&self) -> Result<u128> {
@@ -389,6 +421,10 @@ fn write_setting(
 pub struct UnavailablePower;
 #[cfg(test)]
 impl PowerAccess for UnavailablePower {
+    fn check_usb_write(&self, _: bool) -> Result<()> {
+        bail!("系统电源接口不可用")
+    }
+
     fn lid_action(&self, _: u128) -> Result<[u32; 2]> {
         Err(anyhow!("隔离测试未注入合盖计划动作"))
     }

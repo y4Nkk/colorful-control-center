@@ -1,21 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { readGpuDetails, readMemoryCapacity, readSystemInventory, type GpuDetails, type HardwareCapacity, type SystemInventory } from "../api/client";
+import { readGpuDetails, readSystemInventory, type GpuDetails, type SystemInventory } from "../api/client";
 
-const MEMORY_INTERVAL_MS = 5_000;
 const INVENTORY_INTERVAL_MS = 30_000;
 const GPU_DETAILS_INTERVAL_MS = 5_000;
-export const MEMORY_HISTORY_MS = 5 * 60_000;
-export const MEMORY_MAX_GAP_MS = 2 * MEMORY_INTERVAL_MS;
-
-export interface MemorySample {
-  atMs: number;
-  capacity: HardwareCapacity | null;
-}
-
-export interface SystemOverview {
-  inventory: SystemInventory | null;
-  memory: HardwareCapacity | null;
-}
 
 function subscribeToVisibility(notify: () => void) {
   document.addEventListener("visibilitychange", notify);
@@ -65,21 +52,6 @@ export function useSystemInventory(overview: boolean, tuning: boolean) {
   const needsInventory = overview || (tuning && !inventory?.cpu.name);
   useOverviewPolling(visible && needsInventory, overview ? INVENTORY_INTERVAL_MS : null, readInventory, setInventory);
   return inventory;
-}
-
-export function useSystemOverview(active: boolean, inventory: SystemInventory | null) {
-  const visible = useOverviewVisible();
-  const [memoryHistory, setMemoryHistory] = useState<MemorySample[]>([]);
-  const recordMemory = useCallback((capacity: HardwareCapacity | null) => {
-    const atMs = Date.now();
-    setMemoryHistory(history => [
-      ...history.filter(sample => sample.atMs >= atMs - MEMORY_HISTORY_MS && sample.atMs < atMs),
-      { atMs, capacity },
-    ]);
-  }, []);
-  useOverviewPolling(active && visible, MEMORY_INTERVAL_MS, readMemoryCapacity, recordMemory);
-  const overview: SystemOverview = { inventory, memory: memoryHistory[memoryHistory.length - 1]?.capacity ?? null };
-  return { overview, memoryHistory };
 }
 
 export function useGpuDetails(connectionId: number) {

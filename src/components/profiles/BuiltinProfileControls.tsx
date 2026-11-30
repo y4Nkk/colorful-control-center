@@ -3,6 +3,7 @@ import type { ProfileFile, ProfileMeta } from "../../api/client";
 import type { useBuiltinProfiles } from "../../app/useBuiltinProfiles";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
+import { SettingRow } from "../GroupCard";
 import { Input } from "../Input";
 import { Select } from "../Select";
 import { Switch } from "../Switch";
@@ -14,27 +15,21 @@ export function BuiltinRefreshControls({ model, disabled }: { model: ReturnType<
   const issue = catalog?.refreshIssue;
   const stale = choice && refresh && choice.revision !== refresh.revision;
   return <div className="ccc-builtin-refresh">
-    <div className="ccc-setting-row">
-      <div className="ccc-setting-copy">
-        <span className="ccc-settings-label">内屏刷新率</span>
-        <p id={id}>{issue ?? "随内置档案切换"}</p>
-      </div>
+    <SettingRow label="内屏刷新率" detail={<span id={id}>{issue ?? "随内置档案切换"}</span>}>
       <Switch label="随内置档案切换内屏刷新率" checked={!!choice} describedBy={id}
         disabled={disabled || !choice && (!refresh || model.loading)}
         onChange={enabled => setChoice(enabled && refresh ? { revision: refresh.revision, officeHz: refresh.current } : null)} />
-    </div>
-    {choice && refresh && <div className="ccc-setting-row">
-      <div className="ccc-setting-copy">
-        <label className="ccc-settings-label" htmlFor={`${id}-office`}>办公刷新率</label>
-        <p>续航 {refresh.low} Hz · 游戏 {refresh.high} Hz</p>
+    </SettingRow>
+    {choice && refresh && <SettingRow label={<label htmlFor={`${id}-office`}>办公刷新率</label>} detail={<>
+        <p className="ccc-control-caption">续航 {refresh.low} Hz · 游戏 {refresh.high} Hz</p>
         {stale && <p className="ccc-control-caption is-warn">内屏候选已变化，请重新选择办公刷新率。</p>}
-      </div>
+      </>}>
       <div className="ccc-builtin-refresh-select">
         <Select id={`${id}-office`} label="办公刷新率" size="compact" value={stale ? "" : String(choice.officeHz)}
           disabled={disabled || model.loading} options={refresh.candidates.map(hz => ({ value: String(hz), label: `${hz} Hz` }))}
           onChange={value => setChoice({ revision: refresh.revision, officeHz: Number(value) })} />
       </div>
-    </div>}
+    </SettingRow>}
   </div>;
 }
 

@@ -9,7 +9,7 @@
 <p align="center"><sup><a href="README.md">简体中文</a> · English</sup></p>
 
 <p align="center">
-  <a href="https://github.com/y4Nkk/colorful-control-center/releases">Download</a> · <a href="CHANGELOG.md#200">2.0.0 release notes</a> · <a href="docs/development.md">Build from source</a>
+  <a href="https://github.com/y4Nkk/colorful-control-center/releases">Download</a> · <a href="CHANGELOG.md#201---2026-11-30">2.0.1 release notes</a> · <a href="docs/development.md">Build from source</a>
 </p>
 
 ## About the project
@@ -20,7 +20,7 @@ Built-in profiles cover quiet office work, battery life, and plugged-in gaming. 
 
 ## Download and install
 
-1. Choose a release and download its Windows x64 installer. The 2.0.0 installer is named `ColorfulControlCenter_2.0.0_x64-setup.exe`. Verify the download with `SHA256SUMS.txt` from the same release. [Downloads](https://github.com/y4Nkk/colorful-control-center/releases)
+1. Choose a release and download its Windows x64 installer. The 2.0.1 installer is named `ColorfulControlCenter_2.0.1_x64-setup.exe`. Verify the download with `SHA256SUMS.txt` from the same release. [Downloads](https://github.com/y4Nkk/colorful-control-center/releases)
 2. Run the installer for your current Windows account. It requires .NET Framework 4.8.1 and can prepare WebView2 online when needed. [System requirements](https://learn.microsoft.com/dotnet/framework/get-started/system-requirements)
 3. Open Overview to see the hardware readings available on your device. Versions with in-app updates can check for updates at the bottom of the sidebar or under Settings → About.
 
@@ -30,6 +30,8 @@ The project targets Colorful laptops based on Clevo or LCFC chassis. The referen
 
 Manage OEM process handling under Settings → Runtime and Diagnostics. By default, the app closes recognized OEM Control Center, Flexikey, and FnKey processes at startup and while running to prevent competing writes to the same hardware settings.
 
+The app checks its WebView2 disk cache at startup and every five minutes while running. It clears the cache when usage exceeds 64 MiB. To view usage or clear the cache manually, open Settings → Runtime and Diagnostics → Clear Cache. Cleanup is limited to rebuildable interface cache.
+
 ## Features
 
 | Workspace | Main features |
@@ -37,8 +39,9 @@ Manage OEM process handling under Settings → Runtime and Diagnostics. By defau
 | **Overview** | Current preset, CPU and GPU temperatures and utilization, memory trends, and disk usage. Open details for additional GPU and memory readings. |
 | **Performance and cooling** | Switch supported presets, monitor fan speeds, and tune fan modes, speed offsets, curves, CPU power and voltage, and GPU frequencies. |
 | **Keyboard and lighting** | Adjust zone or per-key RGB, peripheral lighting, and idle shutoff. Manage key mappings, macros, and authorized OEM hotkeys and on-screen displays. |
-| **Power and profiles** | Manage Windows power plans, charging limits, energy schedules, power delivery, and USB selective suspend. Create, import, and export profiles, compare current and target values, and set automation rules. |
+| **Power and profiles** | Manage Windows power plans, energy schedules, source-based switching, platform power, battery health, USB selective suspend, and adapter power settings. Supported models also offer charging limits and automatic calibration. Create, import, and export profiles, compare current and target values, and set automation rules. |
 | **Device configuration** | Manage refresh rate, primary display orientation, graphics mode, discrete GPU power, touchpad, microphone, and airplane mode. Refresh-rate and primary-display rotation changes have a 15-second trial. |
+| **Peripheral battery** | View battery levels and charging status for compatible Bluetooth, 2.4 GHz receiver, and USB peripherals. Refresh manually or leave the page open for automatic updates. |
 | **Settings and tray** | Manage theme, fonts, scaling, motion, window behavior, and launch at sign-in. Use the tray to change supported presets, control fans, or open a profile. |
 
 ## Screenshots
@@ -93,7 +96,7 @@ Settings are grouped in a single column for appearance, fonts, scaling, and wind
 
 ### Windows setup
 
-![The 2.0.0 setup wizard showing the installation scope and location](docs/screenshots/installer.png)
+![The single-column Windows setup wizard showing the target version and installation location](docs/screenshots/installer.png)
 
 ## Documentation
 

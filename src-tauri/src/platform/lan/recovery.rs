@@ -1,46 +1,65 @@
 use super::{
     model::*,
     store::{self, Record},
-    transaction::{Io, Plan},
+    transaction,
 };
-use anyhow::{Result, bail};
+use anyhow::{Result, ensure};
 use std::{cell::RefCell, path::Path};
 
-pub struct Prepared<'a, T> {
+pub(super) struct Prepared<'a, T> {
     pub io: &'a T,
     pub path: &'a Path,
     pub record: &'a RefCell<Record>,
 }
-impl<T: Io> Prepared<'_, T> {
+
+impl<T: transaction::Io> Prepared<'_, T> {
+    pub fn execute(
+        &self,
+        plan: &transaction::Plan,
+        touched: &mut transaction::Touched,
+        restoring: bool,
+    ) -> Result<()> {
+        transaction::execute(self, plan, touched, || {
+            if !restoring {
+                let mut old = self.record.borrow_mut();
+                let mut next = old.clone();
+                next.remember(plan)?;
+                store::write(self.path, &old, &next)?;
+                *old = next;
+            }
+            Ok(())
+        })
+    }
+
     pub fn report(&self, error: Option<String>) -> Result<()> {
-        let mut current = self.record.borrow_mut();
-        let mut next = current.clone();
+        let mut old = self.record.borrow_mut();
+        let mut next = old.clone();
         next.last_error = error;
-        store::write(self.path, &current, &next)?;
-        *current = next;
+        if *old != next {
+            store::write(self.path, &old, &next)?;
+            *old = next;
+        } else {
+            self.check_owner(&old)?;
+        }
+        Ok(())
+    }
+
+    fn check_owner(&self, expected: &Record) -> Result<()> {
+        ensure!(
+            store::read(self.path)? == *expected,
+            "网卡恢复记录已被其他程序修改"
+        );
         Ok(())
     }
 }
-impl<T: Io> Io for Prepared<'_, T> {
+
+impl<T: transaction::Io> transaction::Io for Prepared<'_, T> {
     fn inspect(&self, instance: &str) -> Result<Device> {
         self.io.inspect(instance)
     }
-    fn prepare(&self, expected: &Device, change: &Change) -> Result<()> {
-        let mut current = self.record.borrow_mut();
-        let mut next = current.clone();
-        next.remember(&Plan {
-            expected: expected.clone(),
-            changes: vec![change.clone()],
-        })?;
-        next.last_error = None;
-        store::write(self.path, &current, &next)?;
-        *current = next;
-        Ok(())
-    }
-    fn write(&self, identity: &Identity, field: Field, value: &Option<Value>) -> Result<()> {
-        if store::read(self.path)? != *self.record.borrow() {
-            bail!("LAN恢复文件已被外部修改，未继续写入系统");
-        }
-        self.io.write(identity, field, value)
+
+    fn write(&self, identity: &Identity, changes: &[Change]) -> Result<()> {
+        self.check_owner(&self.record.borrow())?;
+        self.io.write(identity, changes)
     }
 }

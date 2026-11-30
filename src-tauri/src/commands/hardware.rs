@@ -5,7 +5,7 @@ use tauri::{Manager, State, WebviewWindow};
 use crate::hal::{
     Hal,
     nvidia::GpuDetails,
-    overview::{self, Capacity, SystemInventory},
+    overview::{self, SystemInventory},
 };
 use crate::monitoring::Controller;
 
@@ -20,11 +20,6 @@ pub(crate) fn update_hardware_monitoring(
     }
     controller.set_active(active);
     Ok(())
-}
-
-#[tauri::command]
-pub(crate) fn read_memory_capacity() -> Result<Capacity, String> {
-    overview::read_memory().map_err(|error| format!("内存容量读取失败：{error}"))
 }
 
 #[tauri::command]

@@ -1,119 +1,111 @@
 use super::*;
-use model::{Baseline, Change, Frame, Request};
 
-fn active_matches(power: &dyn PowerAccess, expected: u128) -> Result<()> {
-    if power.active()? != expected {
-        bail!("活动电源计划已变化，未切回旧计划");
-    }
+pub(super) fn active_matches(power: &dyn PowerAccess, expected: SchemeId) -> Result<()> {
+    ensure!(
+        power.active()? == expected.0,
+        "活动电源计划已变化，请重新读取"
+    );
     Ok(())
 }
-fn set(power: &dyn PowerAccess, change: &Change, value: u32) -> Result<()> {
-    power.set_usb(change.id.guid(), change.ac, value)?;
-    if power.usb(change.id.guid())?[usize::from(!change.ac)] != value {
-        bail!("USB 选择性暂停写后回读不一致");
+
+pub(super) fn preflight(io: &dyn Io, before: &Frame, changes: &[Change]) -> Result<()> {
+    if changes.is_empty() {
+        return Ok(());
     }
-    Ok(())
-}
-fn refresh_current(power: &dyn PowerAccess) -> Result<()> {
-    let current = power.active()?;
-    active_matches(power, current)?;
-    power.activate(current)
-}
-pub(super) fn compensate(power: &dyn PowerAccess, attempted: &[Change]) -> Result<()> {
-    let mut errors = Vec::new();
-    for change in attempted.iter().rev() {
-        if let Err(error) = set(power, change, change.before) {
-            errors.push(format!("{:?}恢复：{error:#}", change.id));
+    io.ensure_write()?;
+    let power = io.power();
+    for ac in [true, false] {
+        if changes.iter().any(|change| change.ac == ac) {
+            power.check_usb_write(ac)?;
         }
     }
-    if let Err(error) = refresh_current(power) {
-        errors.push(format!("重载当前计划：{error:#}"));
-    }
-    if !errors.is_empty() {
-        bail!(errors.join("；"));
+    if changes.iter().any(|change| change.id == before.active) {
+        power.check_active_scheme_write()?;
     }
     Ok(())
 }
-pub(super) fn apply(
-    io: &(impl Io + ?Sized),
-    baseline: &mut Baseline,
-    before: Frame,
-    request: &Request,
-) -> Result<()> {
-    before.review(&request.expected_revision)?;
-    let changes = before.changes(&request.values)?;
-    execute(io, baseline, &before, &changes, &mut Vec::new())
+
+fn set(power: &dyn PowerAccess, change: &Change, value: u32) -> Result<()> {
+    power.set_usb(change.id.0, change.ac, value)?;
+    ensure!(
+        power.usb(change.id.0)?[usize::from(!change.ac)] == value,
+        "外设接口按需休眠写后回读不一致"
+    );
+    Ok(())
 }
+
+fn reload(power: &dyn PowerAccess, active: SchemeId, changes: &[Change]) -> Result<()> {
+    active_matches(power, active)?;
+    if changes.iter().any(|change| change.id == active) {
+        power.activate(active.0)?;
+        active_matches(power, active)?;
+    }
+    Ok(())
+}
+
+pub(super) fn compensate(power: &dyn PowerAccess, attempted: &[Change]) -> Result<()> {
+    if attempted.is_empty() {
+        return Ok(());
+    }
+    let mut errors = Vec::new();
+    for change in attempted.iter().rev() {
+        let result = (|| {
+            let actual = power.usb(change.id.0)?[usize::from(!change.ac)];
+            if actual != change.before {
+                ensure!(actual == change.target, "设置已被其他程序修改，保留新的值");
+                set(power, change, change.before)?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            errors.push(format!("电源计划 {}：{error:#}", String::from(change.id)));
+        }
+    }
+    if let Err(error) = power
+        .active()
+        .and_then(|id| reload(power, SchemeId(id), attempted))
+    {
+        errors.push(format!("重载活动计划：{error:#}"));
+    }
+    ensure!(errors.is_empty(), "{}", errors.join("；"));
+    Ok(())
+}
+
 pub(super) fn execute(
-    io: &(impl Io + ?Sized),
-    baseline: &mut Baseline,
+    io: &dyn Io,
     before: &Frame,
     changes: &[Change],
     attempted: &mut Vec<Change>,
 ) -> Result<()> {
-    io.ensure_write()?;
+    preflight(io, before, changes)?;
     if changes.is_empty() {
         return Ok(());
     }
     let power = io.power();
-    let result = (|| -> Result<()> {
+    let result: Result<()> = (|| {
         for change in changes {
             active_matches(power, before.active)?;
-            if power.usb(change.id.guid())?[usize::from(!change.ac)] != change.before {
-                bail!("目标USB字段被外部修改");
-            }
-            baseline.entry(change.id).or_insert([None; 2])[usize::from(!change.ac)]
-                .get_or_insert(change.before);
+            ensure!(
+                power.usb(change.id.0)?[usize::from(!change.ac)] == change.before,
+                "外设接口休眠设置已被其他程序修改"
+            );
             attempted.push(*change);
-            set(power, &change, change.target)?;
+            set(power, change, change.target)?;
         }
-        active_matches(power, before.active)?;
-        power.activate(before.active)
+        reload(power, before.active, changes)
     })();
     if let Err(error) = result {
-        let recovery = if attempted.is_empty() {
-            Ok(())
-        } else {
-            compensate(power, attempted)
-        };
+        let recovery = compensate(power, attempted);
         if recovery.is_ok() {
             attempted.clear();
         }
-        bail!(
+        return Err(anyhow!(
             "{}",
             ccc_core::msr::with_recovery(
-                format!("USB 选择性暂停应用失败：{error:#}"),
-                recovery.map_err(|e| format!("{e:#}"))
+                format!("外设接口按需休眠应用失败：{error:#}"),
+                recovery.map_err(|error| format!("{error:#}"))
             )
-        );
-    }
-    Ok(())
-}
-pub(super) fn restore(
-    io: &(impl Io + ?Sized),
-    baseline: &Baseline,
-    before: Frame,
-    expected: &str,
-) -> Result<()> {
-    before.review(expected)?;
-    let changes = before.initial_changes(baseline)?;
-    io.ensure_write()?;
-    if changes.is_empty() {
-        return Ok(());
-    }
-    let power = io.power();
-    active_matches(power, before.active)?;
-    let mut errors = Vec::new();
-    for change in changes {
-        if let Err(error) = set(power, &change, change.target) {
-            errors.push(format!("{:?}初始恢复：{error:#}", change.id));
-        }
-    }
-    if let Err(error) = refresh_current(power) {
-        errors.push(format!("重载当前计划：{error:#}"));
-    }
-    if !errors.is_empty() {
-        bail!(errors.join("；"));
+        ));
     }
     Ok(())
 }

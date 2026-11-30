@@ -47,10 +47,10 @@ impl Snapshot {
                     .filter(|level| table[bucket] & (1 << (level - 1)) != 0)
                     .collect()
             }
-            _ => bail!("未知PD等级协议版本"),
+            _ => bail!("未知供电档位协议版本"),
         };
         if levels.is_empty() {
-            bail!("当前适配器未声明可用PD档位");
+            bail!("当前适配器未报告可选供电档位");
         }
         if version == 0 {
             table.fill(0);
@@ -78,7 +78,7 @@ impl Snapshot {
     }
     pub fn validate_current(&self) -> Result<()> {
         if !self.levels.contains(&self.level()) {
-            bail!("当前PD档位不在已声明范围，不能保证初始恢复");
+            bail!("当前适配器供电档位不在已声明范围，不能保证初始恢复");
         }
         Ok(())
     }
@@ -90,7 +90,7 @@ impl Snapshot {
     }
     pub fn target(&self, level: u8) -> Result<Self> {
         if !self.levels.contains(&level) {
-            bail!("固件未声明此PD档位");
+            bail!("固件未声明此适配器供电档位");
         }
         let mut result = self.clone();
         result.level[0] = level;
@@ -99,13 +99,13 @@ impl Snapshot {
     pub fn restorable(&self, initial: &Self) -> Result<()> {
         self.same_encoding(initial)?;
         if !self.levels.contains(&initial.level()) {
-            bail!("当前适配器不支持初始PD档位，请接回原适配器后恢复");
+            bail!("当前适配器不支持初始供电档位，请接回原适配器后恢复");
         }
         Ok(())
     }
     pub fn same_encoding(&self, initial: &Self) -> Result<()> {
         if self.table[..2] != initial.table[..2] || self.zero_based() != initial.zero_based() {
-            bail!("PD等级编号语义已变化，拒绝旧快照");
+            bail!("供电档位编号语义已变化，拒绝旧快照");
         }
         Ok(())
     }

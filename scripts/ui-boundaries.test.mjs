@@ -131,6 +131,9 @@ test("模块根节点保持静态，普通表面继续使用本地布局", () =>
   assert.equal(source('<Surface className="ccc-panel" style={{ width: 320 }} />').violations.length, 1);
   assert.equal(source('<Surface className="ccc-panel" {...props} />').violations.length, 1);
   assert.equal(source('<Surface as="section" variant="card" aria-label="模块" className={computed} />').violations.length, 1);
+  assert.equal(source('<GroupCard title="模块" className={computed} />').violations.length, 1);
+  const group = source('<GroupCard title="模块" className="ccc-test-group" />');
+  assert.equal(styles('.ccc-test-group { inline-size: 80%; }', group).length, 1);
   const scope = source('<Surface as="section" variant="inset" className="ccc-detail" aria-label="内嵌详情" />');
   assert.deepEqual(styles('.ccc-detail { grid-column: 1 / -1; }', scope), []);
 });

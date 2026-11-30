@@ -3,20 +3,19 @@ use crate::hal::Hal;
 use anyhow::Result;
 
 pub(crate) trait Environment: Send + Sync {
-    fn frame(&self, hal: &Hal, recovering: bool) -> Result<Frame>;
-    fn ensure_owner_absent(&self) -> Result<()>;
+    fn frame(&self, hal: &Hal) -> Result<Frame>;
     fn authorize(&self, operation: Operation) -> Result<Box<dyn Authorized>>;
 }
+
 #[cfg(not(test))]
 pub(super) struct Native;
+
 #[cfg(not(test))]
 impl Environment for Native {
-    fn frame(&self, hal: &Hal, recovering: bool) -> Result<Frame> {
-        hal.with_dchu(|io| super::native::frame(io, recovering))
+    fn frame(&self, _: &Hal) -> Result<Frame> {
+        super::native::frame()
     }
-    fn ensure_owner_absent(&self) -> Result<()> {
-        crate::hal::oem_owner::ensure_owner_absent()
-    }
+
     fn authorize(&self, operation: Operation) -> Result<Box<dyn Authorized>> {
         super::authorization::prepare(operation)
     }

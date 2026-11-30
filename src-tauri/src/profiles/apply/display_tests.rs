@@ -62,7 +62,7 @@ impl Harness {
     fn enable_lan(&mut self) {
         use crate::platform::lan::{
             Target,
-            model::{Field, Value},
+            model::Field,
         };
         self.f.lan.enable();
         *self.f.lan.io.gate.lock().unwrap() = Some(self.f.hal.control_gate());
@@ -72,7 +72,7 @@ impl Harness {
         for device in &mut target.devices {
             device
                 .values
-                .insert(Field::PowerSavingMode, Some(Value::string("1")));
+                .insert(Field::SelectiveSuspend, true);
         }
         self.file.settings.lan_policy = Some(target);
         self.save();

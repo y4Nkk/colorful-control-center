@@ -312,7 +312,7 @@ impl Controller {
         let hal = app.state::<crate::hal::Hal>();
         let preview = gpu.read_turbo(&hal)?;
         if preview.restore_revision.as_deref() != Some(expected) {
-            anyhow::bail!("GPU Turbo 初始恢复预览已变化，请重新查看");
+            anyhow::bail!("显卡加速初始恢复预览已变化，请重新查看");
         }
         self.stop_runtime(app)?;
         gpu.restore_turbo(&hal, expected)
@@ -338,7 +338,7 @@ impl Controller {
         let hal = app.state::<crate::hal::Hal>();
         let controller = app.state::<crate::platform::Controller>();
         let profile = controller.read_pd_event(&hal)?;
-        let current = profile.current.context("PD恢复状态不可用")?;
+        let current = profile.current.context("供电档位恢复状态不可用")?;
         if current.revision != expected
             || current.initial.is_none()
             || current.blocked_reason.is_some()

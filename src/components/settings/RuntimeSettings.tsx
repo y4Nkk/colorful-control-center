@@ -1,8 +1,9 @@
 import { ConfirmButton } from "../ConfirmButton";
 import type { PreferencesModel } from "../../app/useAppPreferences";
 import { Switch } from "../Switch";
-import { SettingRow, SettingsSection } from "./SettingsSection";
+import { GroupCard, SettingRow } from "../GroupCard";
 import { Select } from "../Select";
+import { WebviewCacheSetting } from "./WebviewCacheSetting";
 
 const ACCELERATION_LABEL = "硬件加速";
 const OEM_CLOSE_LABEL = "自动关闭原厂软件";
@@ -14,20 +15,24 @@ const LEVELS = [
 ] as const;
 
 export function RuntimeSettings({ model }: { model: PreferencesModel }) {
+  return <GroupCard title="运行与诊断" icon="performance" level="h3" className="ccc-settings-group">
+    <RuntimePreferences model={model} />
+    <WebviewCacheSetting />
+  </GroupCard>;
+}
+
+function RuntimePreferences({ model }: { model: PreferencesModel }) {
   const { snapshot, busy, patch, restart } = model;
   if (!snapshot) return null;
   const settings = snapshot.settings;
-  return <SettingsSection title="运行与诊断" icon="performance">
-    <SettingRow label={ACCELERATION_LABEL}>
+  return <>
+    <SettingRow label={ACCELERATION_LABEL} detail={snapshot.restartRequired && <span role="status">重启应用后生效</span>}>
       <Switch label={ACCELERATION_LABEL} checked={settings.hardwareAcceleration} disabled={busy}
         onChange={hardwareAcceleration => void patch({ hardwareAcceleration })} />
-    </SettingRow>
-    {snapshot.restartRequired && <div className="ccc-settings-item ccc-settings-feedback">
-      <p className="ccc-settings-detail" role="status">重启应用后生效</p>
-      <ConfirmButton label="立即重启" confirmLabel="重启应用" disabled={busy} onConfirm={restart}>
+      {snapshot.restartRequired && <ConfirmButton label="立即重启" confirmLabel="重启应用" disabled={busy} onConfirm={restart}>
         <p>重启后应用硬件加速设置。尚未应用的草稿会丢失。</p>
-      </ConfirmButton>
-    </div>}
+      </ConfirmButton>}
+    </SettingRow>
     <SettingRow label={OEM_CLOSE_LABEL}
       detail="启动和运行时关闭已核验的原厂控制中心、Flexikey 与 FnKey，最小化到托盘时也生效。关闭 FnKey 会停用原厂热键和屏显。">
       <Switch label={OEM_CLOSE_LABEL} checked={settings.closeOemOnStartup} disabled={busy}
@@ -42,5 +47,5 @@ export function RuntimeSettings({ model }: { model: PreferencesModel }) {
           }} />
       </div>
     </SettingRow>
-  </SettingsSection>;
+  </>;
 }

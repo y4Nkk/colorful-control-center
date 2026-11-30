@@ -4,14 +4,14 @@ import { Button } from "../Button";
 import { DetailsDialog } from "../DetailsDialog";
 import { useApplicationUpdate } from "../../app/useApplicationUpdate";
 import { ChangelogHistory } from "./ChangelogHistory";
-import { SettingRow, SettingsSection } from "./SettingsSection";
+import { GroupCard, SettingRow } from "../GroupCard";
 
 export function AboutSettings() {
   const { version, retryVersion, state, checkOnEntry, activate } = useApplicationUpdate();
   const checking = state.phase === "checking";
   const currentVersion = version.status === "ready" ? version.version : undefined;
   return (
-    <SettingsSection title="关于" icon="info">
+    <GroupCard title="关于" icon="info" level="h3" className="ccc-settings-group">
       <div className="ccc-settings-item ccc-setting-row">
         <div className="ccc-about-product">
           <BrandLogo className="ccc-about-logo" />
@@ -35,6 +35,6 @@ export function AboutSettings() {
           <ChangelogHistory appVersion={currentVersion} />
         </DetailsDialog>
       </SettingRow>
-    </SettingsSection>
+    </GroupCard>
   );
 }

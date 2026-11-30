@@ -13,7 +13,7 @@ export interface Fact {
 
 type ComparisonFact = Omit<Fact, "format"> & { current: ReactNode };
 type FactListProps = { label?: string; compact?: boolean } & (
-  { facts: readonly Fact[]; layout?: "rows" | "tiles" | "inline" }
+  { facts: readonly Fact[]; layout?: "rows" | "settings" | "tiles" | "inline" }
   | { facts: readonly ComparisonFact[]; layout: "comparison" }
 );
 

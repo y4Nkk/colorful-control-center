@@ -7,9 +7,9 @@ import { previewConfiguration } from "./configuration-review.mjs";
 import { colorButton, setPickerColor } from "./color-picker.mjs";
 const views = [
   { name: "概览", copy: ".ccc-hardware-description > p" },
-  { name: "性能与散热", copy: ".ccc-tuning-meta > p" },
+  { name: "性能与散热", copy: '[aria-label="CPU 功耗与电压"] > .ccc-group-heading .ccc-group-description' },
   { name: "键盘与灯光", copy: ".ccc-lighting-mode > span:first-child" },
-  { name: "电源与档案", area: "电源设置", copy: ".ccc-power-setting > span:first-child" },
+  { name: "电源与档案", area: "电源设置", copy: ".ccc-power-setting .ccc-settings-label" },
   { name: "电源与档案", area: "配置档案", copy: ".ccc-profile-row .ccc-control-caption" },
   { name: "设备配置", copy: ".ccc-config-field" },
   { name: "设置", copy: ".ccc-settings-label" },
@@ -33,7 +33,7 @@ async function ready(page, name) {
   }
   if (name === "设备配置") await expect(page.getByRole("switch", { name: "Fn 锁", exact: true })).toBeVisible();
   if (name === "电源设置") {
-    await expect(page.getByRole("img", { name: "PD 适配器报告功率 · 100 W", exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: "适配器报告功率 · 100 W", exact: true })).toBeVisible();
     await expect(page.getByRole("switch", { name: "启用原厂自动切换", exact: true })).toBeEnabled();
     await expect(page.getByRole("main", { name: "电源与档案", exact: true })).toContainText("保存一条规则后可开启自动档案");
     const power = page.getByRole("main", { name: "电源与档案", exact: true });
@@ -107,8 +107,10 @@ for (const theme of ["light", "dark"]) {
             const module = button.closest("section[aria-label], section[aria-labelledby], [role=region][aria-label]");
             if (module) counts.set(module, (counts.get(module) ?? 0) + 1);
           }
-          return [...counts].filter(([module, count]) => count > 1 + (extra[module.getAttribute("aria-label")] ?? 0))
-            .map(([module]) => module.getAttribute("aria-label") ?? module.getAttribute("aria-labelledby"));
+          return [...counts].flatMap(([module, count]) => {
+            const name = module.getAttribute("aria-label") ?? document.getElementById(module.getAttribute("aria-labelledby"))?.textContent;
+            return count > 1 + (extra[name] ?? 0) ? [name] : [];
+          });
         }, extraInfo);
         expect(duplicateInfo, `${area ?? name} · 重复信息按钮`).toEqual([]);
         expect(await misplacedModules(main), `${area ?? name} · ${width}px 模块边缘`).toEqual([]);
@@ -116,7 +118,7 @@ for (const theme of ["light", "dark"]) {
           .filter(row => row.checkVisibility())
           .flatMap(row => {
             const children = [...row.children].filter(child => child.checkVisibility());
-            const boxes = children.map(child => child.getBoundingClientRect());
+            const boxes = children.map(child => (child.matches(".ccc-group-copy") ? child.querySelector(".ccc-panel-title") : child).getBoundingClientRect());
             return boxes.flatMap((box, index) => boxes.slice(index + 1)
               .filter(next => box.top < next.bottom && next.top < box.bottom)
               .filter(next => Math.abs(box.top + box.height / 2 - next.top - next.height / 2) > 1)
@@ -183,10 +185,10 @@ test("白光SVG区分保存值和草稿，跨页与外部读数更新不混同",
 test("适配器瓦数与除尘状态只取各自报告，未知不冒充零", async ({ page }) => {
   await setup(page); await openPowerArea(page, "电源设置");
   const pd = page.getByRole("region", { name: "平台电源", exact: true });
-  await expect(pd.getByRole("img", { name: "PD 适配器报告功率 · 100 W", exact: true })).toBeVisible();
+  await expect(pd.getByRole("img", { name: "适配器报告功率 · 100 W", exact: true })).toBeVisible();
   await page.evaluate(() => { window.__uiFixture.platform.powerDelivery.adapterWatts = null; });
   await pd.getByRole("button", { name: "重新读取平台电源", exact: true }).click();
-  await expect(pd.getByRole("img", { name: "PD 适配器报告功率 · 未报告功率", exact: true })).toBeVisible();
+  await expect(pd.getByRole("img", { name: "适配器报告功率 · 未报告功率", exact: true })).toBeVisible();
   await expect(pd).toContainText("未报告"); await expect(pd).not.toContainText("0 W"); await expect(pd).not.toContainText("已插电");
   await openWorkspace(page, "性能与散热");
   const dust = page.getByRole("region", { name: "风扇除尘", exact: true });

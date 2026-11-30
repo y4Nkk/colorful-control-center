@@ -80,7 +80,7 @@ impl Plan {
             guard(steps, review)?;
             stage(
                 steps,
-                "PD档位",
+                "适配器供电档位",
                 devices.power_delivery.execute(hal, plan, &mut touched.pd),
             )?;
         }
@@ -88,7 +88,7 @@ impl Plan {
             guard(steps, review)?;
             stage(
                 steps,
-                "USB 选择性暂停",
+                "外设接口按需休眠",
                 devices.usb.execute(hal, plan, &mut touched.usb),
             )?;
         }
@@ -121,14 +121,14 @@ impl Plan {
         if !touched.usb.is_empty() {
             let _ = stage(
                 steps,
-                "恢复 USB 选择性暂停",
+                "恢复外设接口按需休眠",
                 devices.usb.rollback(hal, &touched.usb),
             );
         }
         if let Some(plan) = self.pd.as_ref().filter(|_| touched.pd) {
             let _ = stage(
                 steps,
-                "恢复PD档位",
+                "恢复适配器供电档位",
                 devices.power_delivery.rollback(hal, plan),
             );
         }

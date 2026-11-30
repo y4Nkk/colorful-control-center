@@ -11,6 +11,10 @@ impl Io for Native<'_> {
                 return Ok(None);
             }
             codec::capability(&page, &d.read_package(17)?)
+        }).or_else(|error| {
+            if error.downcast_ref::<crate::hal::oem_dchu::ComponentUnavailable>().is_some() {
+                Ok(None)
+            } else { Err(error) }
         })
     }
     fn charge(&self) -> Result<ChargeState> {

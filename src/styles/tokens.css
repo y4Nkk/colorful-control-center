@@ -89,6 +89,26 @@
   --ccc-brand-surface: #ffffff;
   --ccc-brand-dark-surface: #1d1d1f;
 
+  /* 深色安装向导的前景与控件，背景画面由安装器内嵌资源提供。 */
+  --ccc-installer-surface: #131a29;
+  --ccc-installer-surface-muted: #192335;
+  --ccc-installer-text: #f3f6fc;
+  --ccc-installer-text-muted: #aebbd0;
+  --ccc-installer-hairline: #333e52;
+  --ccc-installer-field-edge: #64738e;
+  --ccc-installer-glass: rgba(198, 218, 255, 0.10);
+  --ccc-installer-glass-hover: rgba(198, 218, 255, 0.18);
+  --ccc-installer-glass-press: rgba(198, 218, 255, 0.24);
+  --ccc-installer-glass-edge: rgba(202, 221, 255, 0.26);
+  --ccc-installer-primary-glass: rgba(117, 170, 255, 0.32);
+  --ccc-installer-primary-hover: rgba(142, 184, 251, 0.43);
+  --ccc-installer-primary-press: rgba(98, 148, 231, 0.42);
+  --ccc-installer-primary-edge: rgba(175, 207, 255, 0.62);
+  --ccc-installer-button-blur: 16px;
+  --ccc-installer-progress-track: #34425c;
+  --ccc-installer-action-fill: #b7d2ff;
+  --ccc-installer-error: #ffb9b9;
+
   /* 模式小图标与预设插画配色。 */
   --ccc-preset-light: light-dark(#bfc9d5, #a4b5cb);
   --ccc-preset-mid: light-dark(#8a99ab, #7286a0);

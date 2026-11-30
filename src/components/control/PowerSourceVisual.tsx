@@ -1,5 +1,5 @@
 export type PowerSource = "ac" | "battery" | "ups" | "unknown" | "adapter";
-const NAMES = { ac: "已插电", battery: "电池供电", ups: "备用电源", unknown: "供电未知", adapter: "PD 适配器" };
+const NAMES = { ac: "已插电", battery: "电池供电", ups: "备用电源", unknown: "供电未知", adapter: "供电适配器" };
 export function PowerSourceVisual({ source, watts, label }: { source: PowerSource; watts?: number | null; label?: string }) {
   return <div className="ccc-power-source-visual" role="img" aria-label={`${label ?? NAMES[source]}${watts != null ? ` · ${watts} W` : source === "adapter" ? " · 未报告功率" : ""}`}>
     <svg viewBox="0 0 120 100" aria-hidden="true" data-power-source={source}>

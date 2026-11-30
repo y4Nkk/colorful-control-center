@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { previewKeymapImport, type KeymapConfiguration } from "../../api/client";
 import { Button } from "../Button";
+import { SettingRow } from "../GroupCard";
 import { Input } from "../Input";
 
 export function KeymapFiles({ draft, disabled, onImport }: { draft: KeymapConfiguration; disabled: boolean; onImport: (draft: KeymapConfiguration) => void }) {
   const [name, setName] = useState("我的映射"), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const nameId = useId();
   const input = useRef<HTMLInputElement>(null), generation = useRef(0), running = useRef(false);
   useEffect(() => { ++generation.current; }, [disabled]);
   useEffect(() => () => { ++generation.current; }, []);
@@ -28,14 +30,14 @@ export function KeymapFiles({ draft, disabled, onImport }: { draft: KeymapConfig
     anchor.click(); URL.revokeObjectURL(url);
   });
   return <div className="ccc-keymap-files">
-    <label className="ccc-keymap-field">配置名称 <Input aria-label="映射配置名称" maxLength={80} value={name} disabled={disabled || busy} onChange={event => setName(event.target.value)} /></label>
-    <div className="ccc-actions">
-      <Button icon="upload" variant="secondary" size="compact" disabled={disabled || busy} onClick={() => input.current?.click()}>导入映射草稿</Button>
-      <Button icon="download" variant="secondary" size="compact" disabled={disabled || busy || !name.trim()} onClick={() => void download()}>导出映射草稿</Button>
+    <SettingRow label={<label htmlFor={nameId}>配置名称</label>} detail="导入更新草稿，点击应用后写入映射。"
+      field={<Input id={nameId} size="compact" aria-label="映射配置名称" maxLength={80} value={name} disabled={disabled || busy}
+        onChange={event => setName(event.target.value)} />}>
+      <Button icon="upload" variant="secondary" size="compact" disabled={disabled || busy} onClick={() => input.current?.click()}>导入草稿</Button>
+      <Button icon="download" variant="secondary" size="compact" disabled={disabled || busy || !name.trim()} onClick={() => void download()}>导出草稿</Button>
       <Input type="file" ref={input} hidden accept=".json,application/json" aria-label="导入映射配置" disabled={disabled || busy}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void stage(file); }} />
-    </div>
-    <p className="ccc-control-caption">导入更新草稿，点击应用后写入映射。</p>
+    </SettingRow>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
   </div>;
 }

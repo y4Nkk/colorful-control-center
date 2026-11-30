@@ -1,4 +1,4 @@
-//! FnKey 7.19.5.0 的 GPU Turbo 目标计算，不访问驱动或固件。
+//! FnKey 7.19.5.0 的显卡加速目标计算，不访问驱动或固件。
 use serde::{Deserialize, Serialize};
 pub mod mode;
 
@@ -133,7 +133,7 @@ pub fn target(
         });
     }
     if event != 97 {
-        return Err("未知原厂 GPU Turbo 事件".into());
+        return Err("未知原厂显卡加速事件".into());
     }
     let (lock, saved_oc) = match mode {
         0 => (Some(limits.quiet_mhz), caps.all_mode_oc),
@@ -141,7 +141,7 @@ pub fn target(
         2 if on_ac.ok_or("当前供电状态不可读")? => (Some(limits.performance_mhz), true),
         2 => (None, false),
         3 => (Some(limits.entertainment_mhz), caps.all_mode_oc),
-        _ => return Err("当前模式不在原厂 GPU Turbo 处理范围".into()),
+        _ => return Err("当前模式不在原厂显卡加速处理范围".into()),
     };
     Ok(Target {
         lock_mhz: lock.map(|mhz| if caps.limit_clock { u32::from(mhz) } else { 0 }),

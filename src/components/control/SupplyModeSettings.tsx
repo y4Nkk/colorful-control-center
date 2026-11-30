@@ -1,11 +1,10 @@
 import { OEM_POWER_MODES } from "../../api/client";
-import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { Button } from "../Button";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { ConfirmButton } from "../ConfirmButton";
 import { OemConflictAction } from "../OemConflictAction";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { Switch } from "../Switch";
 import { SupplyModeRecovery } from "./SupplyModeRecovery";
 import { useSupplyMode } from "./useSupplyMode";
@@ -25,18 +24,15 @@ export function SupplyModeSettings({ active, revision, onSettled }: { active: bo
     if (!enabled && view.active) void p.pause();
     if (enabled && canStart && !view.active) void (view.canResume ? p.resume() : p.enable());
   };
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="原厂供电模式">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="plug" />原厂供电模式</h2>
-      <div className="ccc-module-tools">
-        <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取供电模式" disabled={mutating} onClick={() => void p.reread()} />
-      </div>
-    </div>
+  if (unavailable) return null;
+  return <GroupCard title="原厂供电模式" icon="plug"
+    actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取供电模式" disabled={mutating} onClick={() => void p.reread()} />}>
     {review && <p className="ccc-control-caption">当前模式 · {OEM_POWER_MODES[review.currentMode] ?? "未知"}</p>}
-    {unavailable ? <p className="ccc-control-caption" role="status">当前设备未提供原厂供电模式。</p> : <div className="ccc-keyboard-setting">
+    <div className="ccc-keyboard-setting">
       <div><strong>按供电自动切换</strong>{reading ? <Loading label="正在读取…" /> : status && <p className="ccc-control-caption" role="status">{status}</p>}</div>
       <Switch label="启用原厂自动切换" disabled={mutating || !view?.active && !canStart} checked={!!view?.active} onChange={toggle} />
-    </div>}
-    {view && !unavailable && !view.listenerOnline && <p className="ccc-control-caption">供电监听未就绪</p>}
+    </div>
+    {view && !view.listenerOnline && <p className="ccc-control-caption">供电监听未就绪</p>}
     {issues.map(issue => <p key={issue} className="ccc-control-error" role="alert">{issue}</p>)}
     <OemConflictAction issues={issues} disabled={mutating} onClosed={p.reread} />
     {archiveRevision && <div className="ccc-actions">
@@ -57,5 +53,5 @@ export function SupplyModeSettings({ active, revision, onSettled }: { active: bo
         {view.recovery ? <SupplyModeRecovery value={view.recovery} /> : <p>尚无设备设置需要恢复。</p>}
       </ConfigurationAction>
     )}
-  </Surface>;
+  </GroupCard>;
 }

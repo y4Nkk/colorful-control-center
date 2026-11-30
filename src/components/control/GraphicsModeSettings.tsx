@@ -1,9 +1,8 @@
 import { applyGraphicsMode, readGraphicsMode, rebootForGraphicsMode } from "../../api/client";
 import { Button } from "../Button";
 import { ConfirmButton } from "../ConfirmButton";
-import { Icon } from "../Icon";
 import { Loading } from "../Loading";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { GraphicsModeArtwork } from "./GraphicsModeArtwork";
 import { useDeviceSettings } from "./useDeviceSettings";
 
@@ -30,14 +29,11 @@ export function GraphicsModeSettings({ active, revision }: { active: boolean; re
     }
   };
 
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="显卡模式" aria-busy={busy || undefined}>
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="gpu" />显卡模式</h2>
-      <div className="ccc-module-tools"><Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取显卡模式" disabled={busy} onClick={reread} /></div></div>
+  return <GroupCard title="显卡模式" icon="gpu" aria-busy={busy || undefined}
+    description={showReport ? `固件报告 · ${modeName(current.mode)}` : undefined}
+    actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取显卡模式" disabled={busy} onClick={reread} />}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {profile && current ? <>
-      {showReport && <div className="ccc-module-summary">
-        <span className="ccc-control-caption">固件报告</span><strong>{modeName(current.mode)}</strong>
-      </div>}
       {choices.length > 0 && <div className="ccc-graphics-choices" role="group" aria-label="切换显卡模式">
         {choices.map(({ value, label, route }) => <Button key={value} size="compact" variant="selection" disabled={busy}
           aria-pressed={selected === value} onClick={() => choose(value)}>
@@ -59,5 +55,5 @@ export function GraphicsModeSettings({ active, revision }: { active: boolean; re
       {last?.verification === "confirmed" && <p className="ccc-control-caption" role="status">重启后已确认</p>}
     </> : profile ? <p className="ccc-control-caption">本机未提供模式切换接口。</p>
       : error ? <p className="ccc-control-caption">请重新读取显卡模式。</p> : <Loading label="正在读取显卡模式…" />}
-  </Surface>;
+  </GroupCard>;
 }

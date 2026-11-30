@@ -18,7 +18,8 @@ pub(super) struct Scheduler {
     pub enabled: bool,
     pub rules: [bool; 3],
     pub pending: Option<Pending>,
-    system_sleeping: bool,
+    pub(super) system_sleeping: bool,
+    pub(super) system_resumes: u64,
     display_sleeping: bool,
     display_initialized: bool,
 }
@@ -67,6 +68,9 @@ impl Scheduler {
                 let before = self.sleeping();
                 self.invalidate()?;
                 self.system_sleeping = sleeping;
+                if !sleeping {
+                    self.system_resumes = self.system_resumes.saturating_add(1);
+                }
                 self.sleep_transition(before, now);
             }
             Event::DisplayAwake(awake) => {

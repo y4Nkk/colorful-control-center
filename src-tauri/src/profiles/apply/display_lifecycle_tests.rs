@@ -246,7 +246,7 @@ fn authorization_cleanup_issue_keeps_confirmed_display_and_all_other_profile_tar
         &77i32.to_le_bytes()
     );
     assert_eq!(
-        h.f.lan.io.frame.lock().unwrap().devices[0].power_saving(),
+        h.f.lan.io.frame.lock().unwrap().devices[0].values[&crate::platform::lan::model::Field::SelectiveSuspend],
         Some(true)
     );
 }

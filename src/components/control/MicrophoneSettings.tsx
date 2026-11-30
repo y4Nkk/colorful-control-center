@@ -6,7 +6,7 @@ import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { OemConflictAction } from "../OemConflictAction";
 import { SegmentedControl } from "../SegmentedControl";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { InputDeviceVisual } from "./InputDeviceVisual";
 import { useDeviceSettings } from "./useDeviceSettings";
 
@@ -41,25 +41,25 @@ export function MicrophoneSettings({ active, revision }: { active: boolean; revi
     const request = { expectedRevision: profile.revision, muted: next === "true" };
     void run(() => applyMicrophones(request), "麦克风设置已应用");
   };
-  return <Surface as="section" variant="group" className="ccc-panel" aria-labelledby="microphone-heading" aria-busy={busy || undefined}>
-    <div className="ccc-panel-head"><h2 id="microphone-heading" className="ccc-panel-title"><Icon name="microphone" />{TITLE}</h2>
-      <div className="ccc-module-tools">
-        <DetailsDialog title="麦克风详情" label="详情">
-          {current && <FactList compact facts={microphoneFacts(current)} />}
-          {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
-          {error && <p className="ccc-control-error"><Icon name="error" size={16} />{error}</p>}
-        </DetailsDialog>
-        <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取麦克风" disabled={busy} onClick={reread} />
-      </div>
-    </div>
-    <div className="ccc-device-status" aria-label="当前麦克风状态">
-      <InputDeviceVisual kind="microphone" />
-      <div>{!loaded ? <Loading label="正在读取麦克风状态…" /> : summary && <strong>{summary}</strong>}
-        {endpoints.length > 0 && <p className="ccc-control-caption">{endpoints.length} 个设备</p>}</div>
-    </div>
+  return <GroupCard title={TITLE} icon="microphone" aria-busy={busy || undefined}
+    description={!loaded ? <Loading embedded label="正在读取麦克风状态…" />
+      : [summary, endpoints.length > 0 ? `${endpoints.length} 个设备` : null].filter(Boolean).join(" · ") || undefined}
+    actions={<>
+      <DetailsDialog title="麦克风详情" label="详情">
+        {current && <FactList compact facts={microphoneFacts(current)} />}
+        {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
+        {error && <p className="ccc-control-error"><Icon name="error" size={16} />{error}</p>}
+      </DetailsDialog>
+      <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取麦克风" disabled={busy} onClick={reread} />
+    </>}>
     {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
     <OemConflictAction issues={[error, profile?.blockedReason]} disabled={busy} onClosed={reread} />
     {error && <p role="alert" className="ccc-control-error">{error}</p>}
-    <SegmentedControl className="ccc-module-control-end" label={TITLE} value={value} options={options} disabled={busy || !canChange} onChange={change} />
-  </Surface>;
+    <div className="ccc-device-status ccc-module-control-end">
+      <InputDeviceVisual kind="microphone" />
+      <div className="ccc-setting-control">
+        <SegmentedControl label={TITLE} value={value} options={options} disabled={busy || !canChange} onChange={change} />
+      </div>
+    </div>
+  </GroupCard>;
 }

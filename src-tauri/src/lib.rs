@@ -24,6 +24,7 @@ mod monitoring;
 mod osd;
 #[cfg(not(test))]
 mod owned_process;
+mod peripheral_battery;
 mod platform;
 mod powerctl;
 mod preferences;
@@ -34,6 +35,7 @@ mod storage;
 mod touchpad;
 mod tray;
 mod watchdog;
+mod webview_cache;
 mod worker_entry;
 
 use hal::Hal;
@@ -91,6 +93,7 @@ fn run_desktop(start: startup::DesktopStart) -> anyhow::Result<()> {
             let preparation = app.state::<startup::Preparation>();
             preparation.set_appearance(app.state::<preferences::Controller>().snapshot().ok());
             preferences::create_window(app.handle(), &windows)?;
+            webview_cache::start(app.handle());
             tray::bind_window(app.handle());
             activation.listen(app.handle())?;
             if reveal {

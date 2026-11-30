@@ -11,7 +11,7 @@ impl Controller {
             baseline: self
                 .baseline
                 .lock()
-                .map_err(|_| anyhow!("PD恢复状态异常"))?,
+                .map_err(|_| anyhow!("供电档位恢复状态异常"))?,
         })
     }
 }

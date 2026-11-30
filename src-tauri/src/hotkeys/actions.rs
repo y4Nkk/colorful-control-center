@@ -42,8 +42,8 @@ fn optional_capability(scope: Scope, facts: &Facts) -> Result<String> {
             (&p.identity, &p.error, "屏幕按键不可用")
         }
         Scope::GpuTurbo => {
-            let p = facts.gpu_turbo.as_ref().context("GPU Turbo 能力读取失败")?;
-            (&p.identity, &p.error, "GPU Turbo 不可用")
+            let p = facts.gpu_turbo.as_ref().context("显卡加速能力读取失败")?;
+            (&p.identity, &p.error, "显卡加速不可用")
         }
         Scope::BatteryThresholds => {
             let p = facts
@@ -53,8 +53,8 @@ fn optional_capability(scope: Scope, facts: &Facts) -> Result<String> {
             (&p.identity, &p.error, "电池阈值不可用")
         }
         Scope::PowerDeliveryEvent => {
-            let p = facts.pd_event.as_ref().context("PD事件能力读取失败")?;
-            (&p.identity, &p.error, "PD事件不可用")
+            let p = facts.pd_event.as_ref().context("供电档位切换能力读取失败")?;
+            (&p.identity, &p.error, "供电档位切换不可用")
         }
         Scope::ScreenBrightness => {
             let p = facts
@@ -316,9 +316,9 @@ pub(super) fn execute(app: &AppHandle, action: Action, expected: &str) -> Result
         }
         Action::DisplayBrightness(_) => bail!("屏幕亮度策略缺少可取消事件上下文"),
         Action::PanelHotkey => bail!("屏幕按键缺少可取消事件上下文"),
-        Action::GpuTurbo(_) => bail!("GPU Turbo 缺少可取消事件上下文"),
+        Action::GpuTurbo(_) => bail!("显卡加速缺少可取消事件上下文"),
         Action::BatteryThreshold(_) => bail!("电池阈值缺少可取消事件上下文"),
-        Action::PowerDeliveryEvent => bail!("PD事件缺少可取消事件上下文"),
+        Action::PowerDeliveryEvent => bail!("供电档位切换缺少可取消事件上下文"),
         Action::BatteryColdWarning => bail!("低温提醒缺少可取消事件上下文"),
         Action::BatteryLowBrightness(_) => bail!("低电量亮度缺少可取消事件上下文"),
         Action::BatteryAlert { .. } => bail!("电池音频事件缺少可取消会话"),

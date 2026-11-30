@@ -1,4 +1,4 @@
-//! 平台电源：PD等级事务与Deep S5只读状态。
+//! 平台电源：供电档位事务与关机深度节能只读状态。
 use crate::hal::{Hal, oem_dchu::Dchu};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -54,6 +54,7 @@ pub struct PowerDelivery {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
+    pub system_power: Option<crate::battery::PowerStatus>,
     pub power_delivery: Option<PowerDelivery>,
     pub deep_s5: Option<bool>,
     pub warnings: Vec<String>,
@@ -105,13 +106,13 @@ impl Io for Dchu {
         match query(self, 57)?[0] {
             0 => Ok(false),
             1 => Ok(true),
-            _ => bail!("Deep S5状态未知"),
+            _ => bail!("关机深度节能状态未知"),
         }
     }
 }
 fn capture(io: &impl Io) -> Result<Snapshot> {
     if !io.capabilities()?.pd {
-        bail!("固件未声明PD档位控制");
+        bail!("固件未声明适配器供电档位控制");
     }
     let (level, table) = io.pd_data()?;
     Snapshot::decode(level, table)
@@ -148,7 +149,7 @@ fn read(
                         .map(|e| format!("{e:#}"))
                 }),
             })
-            .map_err(|e| warnings.push(format!("PD档位：{e:#}")))
+            .map_err(|e| warnings.push(format!("适配器供电档位：{e:#}")))
             .ok()
     } else {
         if baseline.is_some() {
@@ -158,12 +159,13 @@ fn read(
     };
     let deep_s5 = if caps.deep_s5 {
         io.deep_s5()
-            .map_err(|e| warnings.push(format!("Deep S5：{e:#}")))
+            .map_err(|e| warnings.push(format!("关机深度节能：{e:#}")))
             .ok()
     } else {
         None
     };
     Ok(Profile {
+        system_power: None,
         power_delivery,
         deep_s5,
         warnings,
@@ -180,7 +182,7 @@ impl Controller {
         let blocked = hal
             .ensure_mode_change_allowed()
             .err()
-            .map(|error| format!("电池校准期间不能更改PD档位：{error:#}"));
+            .map(|error| format!("电池校准期间不能更改适配器供电档位：{error:#}"));
         hal.with_dchu(|io| pd_event::preview(io, &scope.baseline, blocked))
     }
     pub fn run_pd_event(
@@ -192,7 +194,7 @@ impl Controller {
         let mut scope = self.scope()?;
         let _gate = hal.begin_write()?;
         hal.ensure_mode_change_allowed()
-            .context("电池校准期间不能更改PD档位")?;
+            .context("电池校准期间不能更改适配器供电档位")?;
         hal.with_dchu(|io| pd_event::execute(io, &mut scope.baseline, expected, &mut permit))
     }
     pub fn read(&self, hal: &Hal) -> Result<Profile> {
@@ -201,15 +203,25 @@ impl Controller {
         let blocked = hal
             .ensure_mode_change_allowed()
             .err()
-            .map(|e| format!("电池校准期间不能更改PD档位：{e:#}"))
+            .map(|e| format!("电池校准期间不能更改适配器供电档位：{e:#}"))
             .or_else(crate::hal::oem_owner::blocked_reason);
-        hal.with_dchu(|io| read(io, &scope.baseline, blocked))
+        let mut profile = hal.with_dchu(|io| read(io, &scope.baseline, blocked)).unwrap_or_else(|error| {
+            let unavailable = error.downcast_ref::<crate::hal::oem_dchu::ComponentUnavailable>().is_some();
+            let warnings = if unavailable && scope.baseline.is_none() { Vec::new() }
+                else { vec![format!("读取设备供电能力：{error:#}")] };
+            Profile { system_power: None, power_delivery: None, deep_s5: None, warnings }
+        });
+        match crate::battery::system_power() {
+            Ok(power) => profile.system_power = Some(power),
+            Err(error) => profile.warnings.push(format!("读取 Windows 供电状态：{error:#}")),
+        }
+        Ok(profile)
     }
     pub fn apply(&self, hal: &Hal, request: &Request) -> Result<()> {
         let mut scope = self.scope()?;
         let _gate = hal.begin_write()?;
         hal.ensure_mode_change_allowed()
-            .context("电池校准期间不能更改PD档位")?;
+            .context("电池校准期间不能更改适配器供电档位")?;
         crate::hal::oem_owner::ensure_owner_absent()?;
         hal.with_dchu(|io| transaction::apply(io, &mut scope.baseline, request))
     }
@@ -217,7 +229,7 @@ impl Controller {
         let scope = self.scope()?;
         let _gate = hal.begin_write()?;
         hal.ensure_mode_change_allowed()
-            .context("电池校准期间不能恢复PD档位")?;
+            .context("电池校准期间不能恢复适配器供电档位")?;
         crate::hal::oem_owner::ensure_owner_absent()?;
         hal.with_dchu(|io| transaction::restore(io, &scope.baseline, expected_revision))
     }

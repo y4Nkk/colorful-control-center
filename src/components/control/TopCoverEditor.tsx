@@ -1,6 +1,7 @@
 import type { TopCoverValues } from "../../api/client";
 import { hexOf } from "../../lib/color";
 import { ColorPicker } from "../ColorPicker";
+import { SettingRow } from "../GroupCard";
 import { Surface } from "../Surface";
 import { ScaleSlider } from "./ScaleSlider";
 
@@ -19,8 +20,9 @@ export function TopCoverEditor({ current, draft, disabled, onChange }: {
     <div className="ccc-profile-values">
       <ScaleSlider label="顶盖亮度" unit="级" min={0} max={4} current={current.brightness} draft={draft.brightness} disabled={disabled}
         onChange={brightness => onChange({ ...draft, brightness })} />
-      <ColorPicker label="顶盖颜色" value={draft.color} disabled={disabled} onChange={color => onChange({ ...draft, color })} />
-      <span className="ccc-control-caption">亮度0关闭，颜色预设保留。</span>
+      <SettingRow label="顶盖颜色" detail="亮度为 0 时关闭，颜色预设保留。">
+        <ColorPicker label="顶盖颜色" swatchOnly value={draft.color} disabled={disabled} onChange={color => onChange({ ...draft, color })} />
+      </SettingRow>
     </div>
   </Surface>;
 }

@@ -37,8 +37,8 @@ export const GPU_TUNING_HELP: readonly ParameterDescription[] = [
   { name: "恢复初始", description: "把核心和显存偏移恢复成这次打开软件后、第一次修改之前的数值。显卡当前不允许调节，或偏移读数未知时，无法恢复。" },
 ];
 export const FAN_HELP: readonly ParameterDescription[] = [
-  { name: PERFORMANCE_OPTION_LABELS.turboFan, description: "提高风扇转速来加强散热。Turbo 的应用状态改变后，风扇切到自动档。Turbo 与寂静、自定义固件曲线和软件曲线互斥。" },
-  { name: PERFORMANCE_OPTION_LABELS.dtt, description: "由 Intel Dynamic Tuning 驱动自动调节功耗和散热。驱动就绪后才能在支持的预设里应用。" },
+  { name: PERFORMANCE_OPTION_LABELS.turboFan, description: "提高风扇转速，加强散热。在支持即时生效的档位，开启或关闭此项会把风扇切到自动档。此设置不能与寂静模式、自定义固件曲线或软件曲线同时使用。" },
+  { name: PERFORMANCE_OPTION_LABELS.dtt, description: "由英特尔动态调校驱动自动调节功耗和散热。驱动就绪后，可在支持的预设里启用。" },
   { name: "娱乐档寂静偏好", description: "开启时切到寂静，关闭时切到自动。进入娱乐档时，默认风扇策略会应用此偏好。当前档位可在「风扇模式」中单独选择。" },
   { name: "温度阈值 · °C", description: "风扇曲线横轴是温度。不同机型支持的曲线不同，有的可设置两个温度点的风扇强度，有的可为十档温度分别设置目标转速。" },
   { name: "风扇强度与目标转速 · %", description: "风扇强度表示给风扇的控制比例，数值越高，风扇通常转得越快。目标转速按该风扇最高转速的百分比设定。实际转速可在风扇实况中查看。" },
@@ -47,6 +47,6 @@ export const FAN_HELP: readonly ParameterDescription[] = [
 export const MODE_HELP: readonly ParameterDescription[] = [
   { name: "预设模式与风扇、电源", description: "每个预设模式都会一起切换这台电脑保存的风扇和电源设置。具体会改动哪些设置，以预览里列出的内容为准。" },
   { name: `${PERFORMANCE_OPTION_LABELS.turboFan}与${PERFORMANCE_OPTION_LABELS.dtt}`, description: "两项可在「散热控制」分别设置。切换到支持的预设模式时，会应用已保存的选项。" },
-  { name: "链路节能", description: "控制电脑内部设备连接通道（PCIe）的省电程度。省电越多，设备从省电状态恢复时可能略有延迟；插电和用电池时的设置分别预览。" },
+  { name: "链路节能", description: "调节电脑内部设备之间连接的省电程度。节能等级越高，设备从省电状态恢复时可能越慢。预览会分别显示插电和用电池时的设置。" },
   { name: "电源计划", description: "切换 Windows 的电源计划：平衡、高性能或节能。预设模式的名字只表示使用倾向，实际功耗以当前功耗上限和读数为准。" },
 ];

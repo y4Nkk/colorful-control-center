@@ -7,7 +7,7 @@ fn send_checked(io: &impl Io, before: &Snapshot, level: u8) -> Result<()> {
     }
     io.set_pd(level)?;
     if capture(io)? != target {
-        bail!("PD档位或适配器能力回读不一致");
+        bail!("适配器供电档位或适配器能力回读不一致");
     }
     Ok(())
 }
@@ -23,7 +23,7 @@ pub(super) fn apply(
 ) -> Result<()> {
     let before = capture(io)?;
     if before.revision() != request.expected_revision {
-        bail!("PD档位、适配器或能力已变化，请重新预览");
+        bail!("供电档位、适配器或能力已变化，请重新预览");
     }
     Plan::prepare(before, baseline, request.level)?.execute(io, baseline, &mut false)
 }
@@ -64,7 +64,7 @@ impl Plan {
         permit: &mut impl FnMut() -> Result<()>,
     ) -> Result<()> {
         if capture(io)? != self.before {
-            bail!("PD档位、适配器或能力已变化，请重新预览");
+            bail!("供电档位、适配器或能力已变化，请重新预览");
         }
         if self.before.level() == self.level {
             return Ok(());
@@ -76,7 +76,7 @@ impl Plan {
             let recovery = self.rollback(io);
             *touched = recovery.is_err();
             bail!(ccc_core::msr::with_recovery(
-                format!("PD档位写入失败：{error:#}"),
+                format!("适配器供电档位写入失败：{error:#}"),
                 recovery.map_err(|e| format!("{e:#}"))
             ));
         }
@@ -94,7 +94,7 @@ pub(super) fn restore(
 ) -> Result<()> {
     let current = capture(io)?;
     if current.revision() != expected_revision {
-        bail!("PD恢复预览已变化，请重新读取");
+        bail!("供电档位恢复预览已变化，请重新读取");
     }
     let initial = baseline.as_ref().context("没有PD初始快照")?;
     current.restorable(initial)?;

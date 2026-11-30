@@ -1,210 +1,187 @@
-//! 原厂USB 选择性暂停：固件建议与Windows三个标准计划独立表达。
+//! Windows 外设接口按需休眠设置与原值恢复。
 use crate::hal::{
     Hal,
-    power_plan::{PowerAccess, SCHEMES},
+    power_plan::{PowerAccess, SchemeId},
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
     sync::Mutex,
 };
 #[path = "usb/model.rs"]
 mod model;
 #[path = "usb/scope.rs"]
 mod scope;
+#[path = "usb/store.rs"]
+mod store;
 #[cfg(test)]
 #[path = "usb/tests.rs"]
 mod tests;
 #[path = "usb/transaction.rs"]
 mod transaction;
 pub(crate) use model::Change;
-use model::{Baseline, Frame, PLANS, PlanState};
+use model::{Baseline, Frame, Initial, Targets};
 pub use model::{Profile, Request, Target};
 pub(crate) use scope::{Plan, Scope};
 
 pub(crate) trait Io {
-    fn firmware(&self) -> Result<Option<u8>>;
     fn power(&self) -> &dyn PowerAccess;
     fn ensure_write(&self) -> Result<()>;
 }
-fn read_firmware(io: &(impl Io + ?Sized)) -> Result<Option<u8>> {
-    let firmware = io.firmware()?;
-    if firmware.is_some_and(|v| v > 2) {
-        bail!("固件USB建议未知");
-    }
-    Ok(firmware)
-}
-fn read_frame(power: &dyn PowerAccess, firmware: Option<u8>) -> Result<Frame> {
+
+fn read_frame(power: &dyn PowerAccess) -> Result<(Frame, Option<String>)> {
     let schemes = power.schemes()?;
-    if schemes.iter().collect::<BTreeSet<_>>().len() != schemes.len() {
-        bail!("电源计划枚举重复");
+    ensure!(
+        schemes.iter().collect::<BTreeSet<_>>().len() == schemes.len(),
+        "Windows 返回的电源计划重复"
+    );
+    let active = SchemeId(power.active()?);
+    ensure!(
+        schemes.contains(&active.0),
+        "活动计划与已枚举计划不一致，请重新读取"
+    );
+    let mut plans = BTreeMap::new();
+    let mut active_issue = None;
+    for id in schemes {
+        match power.usb(id) {
+            Ok(values) => {
+                plans.insert(SchemeId(id), values);
+            }
+            Err(error) if id == active.0 => active_issue = Some(format!("{error:#}")),
+            Err(_) => {}
+        }
     }
-    let active = power.active()?;
-    if !schemes.contains(&active) {
-        bail!("活动计划与已枚举计划不一致，请重新读取");
-    }
-    let plans = PLANS
-        .into_iter()
-        .filter(|id| schemes.contains(&id.guid()))
-        .map(|id| power.usb(id.guid()).map(|values| (id, values)))
-        .collect::<Result<_>>()?;
-    Ok(Frame {
-        firmware,
-        active,
-        plans,
-    })
+    transaction::active_matches(power, active)?;
+    Ok((Frame { active, plans }, active_issue))
 }
-fn capture(io: &(impl Io + ?Sized), recovering: bool) -> Result<Option<Frame>> {
-    let firmware = read_firmware(io)?;
-    if firmware.is_none() && !recovering {
-        return Ok(None);
-    }
-    read_frame(io.power(), firmware).map(Some)
-}
-fn read_active_values(
-    power: &dyn PowerAccess,
+
+fn status(
+    io: &dyn Io,
     frame: &Frame,
-    plan: Option<model::PlanId>,
-) -> Result<model::Targets> {
-    let [ac, dc] = plan
-        .and_then(|id| frame.plans.get(&id).copied())
-        .map_or_else(|| power.usb(frame.active), Ok)?;
-    Ok(model::Targets {
+    baseline: &Baseline,
+    active_issue: Option<String>,
+) -> Result<Profile> {
+    let power = io.power();
+    let saved = frame.plans.get(&frame.active).copied();
+    let active_values = saved.map_or_else(Targets::default, |[ac, dc]| Targets {
         ac: model::flag(ac),
         dc: model::flag(dc),
-    })
-}
-fn profile(io: &(impl Io + ?Sized), baseline: &Baseline) -> Result<Profile> {
-    let (firmware, firmware_error) = match read_firmware(io) {
-        Ok(value) => (value, None),
-        Err(error) => (None, Some(format!("固件 USB 建议读取失败：{error:#}"))),
-    };
-    let power = io.power();
-    let frame = read_frame(power, firmware)?;
-    let blocked = firmware_error.or_else(|| {
-        if firmware.is_none() && baseline.is_empty() {
-            return None;
-        }
-        io.ensure_write().err().map(|e| format!("{e:#}"))
     });
-    let mut warnings = Vec::new();
-    let plans = frame
-        .plans
-        .iter()
-        .map(|(id, values)| {
-            if values.iter().any(|v| *v > 1) {
-                warnings.push(format!("{id:?}包含未知USB设置，未修改字段可保持现值。"));
+    let common = active_issue.or_else(|| {
+        io.ensure_write()
+            .and_then(|()| power.check_active_scheme_write())
+            .err()
+            .map(|error| format!("{error:#}"))
+    });
+    let blocked = |value: Option<bool>, ac| {
+        common.clone().or_else(|| {
+            if value.is_none() {
+                return Some("Windows 未报告可恢复的当前设置".into());
             }
-            PlanState {
-                id: *id,
-                ac: model::flag(values[0]),
-                dc: model::flag(values[1]),
-            }
+            power
+                .check_usb_write(ac)
+                .err()
+                .map(|error| format!("{error:#}"))
         })
-        .collect();
-    let active_plan = PLANS.into_iter().find(|id| id.guid() == frame.active);
-    let active_values = read_active_values(power, &frame, active_plan).unwrap_or_else(|error| {
-        warnings.push(format!("活动计划 USB 设置读取失败：{error:#}"));
-        model::Targets::default()
-    });
-    let capability_block = firmware.is_none().then(|| {
-        if baseline.is_empty() {
-            "固件未声明 USB 选择性暂停，Windows 设置为只读。".into()
-        } else {
-            "固件未声明 USB 选择性暂停，仅保留初始恢复。".into()
-        }
-    });
-    let no_plans = frame.plans.is_empty().then_some("没有可接管的标准计划。");
+    };
+    let restore_blocked_reason = if baseline.is_empty() {
+        None
+    } else {
+        frame
+            .initial_changes(baseline)
+            .and_then(|changes| transaction::preflight(io, frame, &changes))
+            .err()
+            .map(|error| format!("{error:#}"))
+    };
     Ok(Profile {
-        revision: frame.revision()?,
-        recommendation: frame.firmware.and_then(|v| match v {
-            1 => Some(true),
-            2 => Some(false),
-            _ => None,
-        }),
-        supported: frame.firmware.is_some(),
-        active_plan,
+        revision: frame.revision(baseline)?,
+        plan_name: power.scheme_name(frame.active.0)?,
+        ac_blocked_reason: blocked(active_values.ac, true),
+        dc_blocked_reason: blocked(active_values.dc, false),
         active_values,
-        plans,
-        missing: PLANS
-            .into_iter()
-            .filter(|id| !frame.plans.contains_key(id))
-            .collect(),
         initial: baseline
             .iter()
-            .map(|(id, values)| PlanState {
-                id: *id,
-                ac: values[0].and_then(model::flag),
-                dc: values[1].and_then(model::flag),
+            .map(|(&id, values)| Initial {
+                id,
+                name: power.scheme_name(id.0).unwrap_or_else(|_| id.into()),
+                values: values.clone(),
             })
             .collect(),
-        restore_blocked_reason: blocked.clone().or_else(|| {
-            if baseline.is_empty() {
-                None
-            } else {
-                frame
-                    .initial_changes(baseline)
-                    .err()
-                    .map(|e| format!("{e:#}"))
-            }
-        }),
-        blocked_reason: blocked
-            .or(capability_block)
-            .or_else(|| no_plans.map(String::from)),
-        warnings,
+        restore_blocked_reason,
     })
 }
+
 #[cfg(not(test))]
 struct Native<'a>(&'a Hal);
+
 #[cfg(not(test))]
 impl Io for Native<'_> {
-    fn firmware(&self) -> Result<Option<u8>> {
-        self.0.with_dchu(|d| {
-            if !model::supported(&d.read_bios_capabilities(0, 24)?)? {
-                return Ok(None);
-            }
-            let mut packet = [0; 256];
-            packet[0] = 53;
-            Ok(Some(d.exchange_package(4, &packet)?[0]))
-        })
-    }
     fn power(&self) -> &dyn PowerAccess {
         self.0.system_power.as_ref()
     }
+
     fn ensure_write(&self) -> Result<()> {
         self.0
             .ensure_mode_change_allowed()
-            .context("电池校准期间不能修改USB系统策略")?;
-        crate::hal::oem_owner::ensure_owner_absent()
+            .context("电池校准期间不能修改外设接口休眠设置")
     }
 }
-#[derive(Default)]
+
 pub struct Controller {
-    baseline: Mutex<Baseline>,
+    path: PathBuf,
+    mutation: Mutex<()>,
     #[cfg(test)]
     io: Option<std::sync::Arc<dyn Io + Send + Sync>>,
+    #[cfg(test)]
+    _temp: Option<tempfile::TempDir>,
 }
+
 impl Controller {
-    pub fn read(&self, hal: &Hal) -> Result<Profile> {
-        let scope = self.scope()?;
-        let _gate = hal.begin_write()?;
-        scope.with_io(hal, |io| profile(io, &scope.baseline))
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            mutation: Mutex::new(()),
+            #[cfg(test)]
+            io: None,
+            #[cfg(test)]
+            _temp: None,
+        }
     }
-    pub fn apply(&self, hal: &Hal, request: &Request) -> Result<()> {
-        let mut scope = self.scope()?;
+
+    pub fn read(&self, hal: &Hal) -> Result<Profile> {
+        let _scope = self.scope()?;
         let _gate = hal.begin_write()?;
-        let baseline = &mut scope.baseline;
-        scope.controller.with_io(hal, |io| {
-            let frame = capture(io, !baseline.is_empty())?.context("固件未声明 USB 选择性暂停")?;
-            transaction::apply(io, baseline, frame, request)
+        self.with_io(hal, |io| {
+            let (frame, issue) = read_frame(io.power())?;
+            status(io, &frame, &store::read(&self.path)?, issue)
         })
     }
-    pub fn restore(&self, hal: &Hal, expected: &str) -> Result<()> {
-        let scope = self.scope()?;
+
+    pub fn apply(&self, hal: &Hal, request: &Request) -> Result<()> {
+        let _scope = self.scope()?;
         let _gate = hal.begin_write()?;
-        scope.with_io(hal, |io| {
-            let frame = capture(io, true)?.context("USB恢复状态不可用")?;
-            transaction::restore(io, &scope.baseline, frame, expected)
+        self.with_io(hal, |io| {
+            let (frame, _) = read_frame(io.power())?;
+            let baseline = store::read(&self.path)?;
+            frame.review(&baseline, &request.expected_revision)?;
+            let changes = frame.changes(&request.values)?;
+            transaction::preflight(io, &frame, &changes)?;
+            store::remember(&self.path, &baseline, &changes)?;
+            transaction::execute(io, &frame, &changes, &mut Vec::new())
+        })
+    }
+
+    pub fn restore(&self, hal: &Hal, expected: &str) -> Result<()> {
+        let _scope = self.scope()?;
+        let _gate = hal.begin_write()?;
+        self.with_io(hal, |io| {
+            let (frame, _) = read_frame(io.power())?;
+            let baseline = store::read(&self.path)?;
+            frame.review(&baseline, expected)?;
+            let changes = frame.initial_changes(&baseline)?;
+            transaction::execute(io, &frame, &changes, &mut Vec::new())?;
+            store::save(&self.path, &baseline, &Baseline::new())
         })
     }
 }

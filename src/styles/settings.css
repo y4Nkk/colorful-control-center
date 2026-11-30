@@ -1,22 +1,15 @@
 @import "./settings-previews.css";
 .ccc-settings-title { margin: 0; color: var(--ccc-text); font-size: var(--ccc-text-reading); font-weight: 600; }
-.ccc-settings-section { display: grid; min-inline-size: 0; gap: var(--ccc-space-3); }
-.ccc-settings-section > h3 {
-  display: grid; grid-template-columns: var(--ccc-icon-size) minmax(0, 1fr);
-  margin: 0; justify-self: start; max-inline-size: 100%;
+.ccc-panel.ccc-settings-group { gap: 0; padding: 0; }
+.ccc-settings-group > :is(.ccc-group-heading, .ccc-settings-item, .ccc-setting-row) {
+  min-inline-size: 0;
+  padding: var(--ccc-space-4) var(--ccc-space-5);
 }
-.ccc-settings-section > h3 > span { grid-column: 2; }
-.ccc-settings-group { display: grid; min-inline-size: 0; }
-.ccc-settings-group > .ccc-settings-item { min-inline-size: 0; padding: var(--ccc-space-4) var(--ccc-space-5); }
-.ccc-settings-group > .ccc-settings-item + .ccc-settings-item { border-block-start: var(--ccc-border); }
+.ccc-settings-group .ccc-group-copy:not([data-icon]) > .ccc-panel-title { padding-inline-start: calc(var(--ccc-icon-size) + var(--ccc-space-2)); }
+.ccc-settings-group > .ccc-group-heading { padding-block-end: 0; }
+.ccc-settings-group > :is(.ccc-settings-item, .ccc-setting-row) + :is(.ccc-settings-item, .ccc-setting-row) { border-block-start: var(--ccc-border); }
 .ccc-settings-detail, .ccc-settings-status { margin: 0; color: var(--ccc-text-muted); font-size: var(--ccc-text-sm); overflow-wrap: anywhere; }
-.ccc-settings-label { font-size: var(--ccc-text-md); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.ccc-setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; gap: var(--ccc-space-4); }
-.ccc-setting-copy { display: grid; min-width: 0; gap: var(--ccc-space-1); }
-.ccc-setting-copy > p, .ccc-about-copy > p { margin: 0; color: var(--ccc-text-muted); font-size: var(--ccc-text-sm); }
-.ccc-setting-control { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--ccc-space-2); min-inline-size: 0; }
 .ccc-settings-select { inline-size: 14rem; max-inline-size: 100%; }
-.ccc-autostart-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ccc-space-2); }
 .ccc-autostart-setting { display: grid; gap: var(--ccc-space-3); }
 .ccc-settings-feedback { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ccc-space-3); }
 .ccc-settings-error { margin: 0; color: var(--ccc-danger); font-size: var(--ccc-text-sm); overflow-wrap: anywhere; }
@@ -33,10 +26,11 @@
 .ccc-preference-caption strong { font-size: var(--ccc-text-md); font-weight: 600; overflow-wrap: anywhere; }
 .ccc-preference-check { flex: none; width: var(--ccc-icon-size); height: var(--ccc-icon-size); color: var(--ccc-action-ink); visibility: hidden; }
 .ccc-preference-card > input:checked + .ccc-preference-card-body .ccc-preference-check { visibility: visible; }
-.ccc-about-product { display: flex; align-items: center; min-inline-size: 0; gap: var(--ccc-space-3); }
+.ccc-about-product { display: flex; flex: 1 1 min(100%, 12rem); align-items: center; min-inline-size: 0; gap: var(--ccc-space-3); }
 .ccc-about-logo { flex: none; width: calc(var(--ccc-space-5) * 2); height: calc(var(--ccc-space-5) * 2); }
 .ccc-about-copy { display: grid; flex: 1; min-width: 0; gap: var(--ccc-space-1); }
 .ccc-about-copy > h4 { margin: 0; font-size: var(--ccc-text-lg); font-weight: 600; overflow-wrap: anywhere; }
+.ccc-about-copy > p { margin: 0; color: var(--ccc-text-muted); font-size: var(--ccc-text-sm); }
 .ccc-changelog-version { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ccc-space-2); }
 .ccc-changelog-notes { line-height: 1.65; overflow-wrap: anywhere; }
 .ccc-changelog-notes h3 { font-size: var(--ccc-text-lg); margin: var(--ccc-space-5) 0 var(--ccc-space-2); }
@@ -49,15 +43,13 @@
 }
 @container ccc-settings (max-width: 520px) {
   .ccc-settings-scale { inline-size: 100%; container-type: inline-size; }
-  .ccc-setting-row:has(> .ccc-setting-control :is(.ccc-settings-select, .ccc-segmented), > .ccc-setting-control > button:nth-of-type(2)) {
-    grid-template-columns: minmax(0, 1fr); gap: var(--ccc-space-2);
-  }
-  .ccc-setting-row:has(> .ccc-setting-control :is(.ccc-settings-select, .ccc-segmented), > .ccc-setting-control > button:nth-of-type(2)) > .ccc-setting-control {
+  .ccc-settings-group .ccc-setting-control:has(:is(.ccc-settings-select, .ccc-segmented), > button:nth-of-type(2)) {
+    flex-basis: 100%;
     justify-content: flex-start;
   }
 }
 @container ccc-settings (max-width: 480px) {
-  .ccc-settings-group > .ccc-settings-item { padding-inline: var(--ccc-space-3); }
+  .ccc-settings-group > :is(.ccc-group-heading, .ccc-settings-item, .ccc-setting-row) { padding-inline: var(--ccc-space-3); }
   .ccc-preference-options, .ccc-preference-options:is([data-options="2"], [data-options="4"]) { grid-template-columns: minmax(0, 1fr); }
   .ccc-preference-card-body { grid-template: auto / calc(var(--ccc-space-6) * 3) minmax(0, 1fr); }
   .ccc-preference-art {

@@ -2,13 +2,9 @@
   display: grid; min-inline-size: 0; grid-template-columns: minmax(0, 1fr); align-content: start;
 }
 .ccc-profile-layout, .ccc-profile-index { gap: var(--ccc-space-5); align-items: start; }
-.ccc-profile-section, .ccc-profile-preview-pane { gap: var(--ccc-space-3); }
-.ccc-profile-section > h2 { min-block-size: var(--ccc-control-height-compact); }
-.ccc-profile-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ccc-space-2); }
-.ccc-profile-title-copy { display: grid; min-inline-size: 0; flex: 1 1 auto; }
-.ccc-profile-preview-title { width: fit-content; scroll-margin-block: var(--ccc-space-4); }
-.ccc-profile-section h2, .ccc-profile-feedback p, .ccc-profile-detail > p { margin: 0; }
-.ccc-profile-list { display: grid; gap: var(--ccc-space-1); padding: var(--ccc-space-2); }
+.ccc-profile-preview-pane > .ccc-group-heading .ccc-panel-title { width: fit-content; scroll-margin-block: var(--ccc-space-4); }
+.ccc-profile-feedback p, .ccc-profile-detail > p { margin: 0; }
+.ccc-profile-list { display: grid; gap: var(--ccc-space-1); }
 .ccc-profile-choice { inline-size: 100%; }
 .ccc-profile-row {
   display: grid; inline-size: 100%; grid-template-columns: minmax(0, 1fr) auto;
@@ -27,7 +23,7 @@
 }
 .ccc-profile-rule-labels [data-stale="true"] { color: var(--ccc-warning); }
 .ccc-profile-rule-labels [data-stale="false"] { color: var(--ccc-text-muted); }
-.ccc-profile-detail { display: grid; align-content: start; gap: var(--ccc-space-5); min-inline-size: 0; padding: var(--ccc-space-5); }
+.ccc-profile-detail { display: grid; align-content: start; gap: var(--ccc-space-5); min-inline-size: 0; }
 .ccc-profile-detail > .ccc-review-section { margin: 0; gap: var(--ccc-space-4); }
 .ccc-profile-detail > .ccc-review-section > .ccc-actions:last-child, .ccc-profile-detail-actions { justify-content: flex-end; }
 .ccc-profile-more { position: relative; flex: none; }
@@ -51,9 +47,7 @@
   .ccc-profile-layout[data-preview-open] { grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); }
 }
 @container ccc-control (max-width: 480px) {
-  .ccc-profile-list { padding: var(--ccc-space-1); }
   .ccc-profile-row, .ccc-profile-message { padding-inline: var(--ccc-space-2); }
-  .ccc-profile-detail { padding-inline: var(--ccc-space-3); }
   .ccc-builtin-refresh-select { inline-size: 7rem; }
 }
 .ccc-profile-preview { display: grid; gap: var(--ccc-space-4); }

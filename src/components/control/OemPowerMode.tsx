@@ -1,4 +1,4 @@
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { SegmentedControl } from "../SegmentedControl";
 import { Button } from "../Button";
 import { DetailsDialog } from "../DetailsDialog";
@@ -36,16 +36,17 @@ export function OemPowerMode({ active, revision, onSettled }: { active: boolean;
     const mode = Number(value);
     void model.switchMode(mode, modeLabel(mode));
   };
-  return <Surface as="section" variant="group" className="ccc-panel ccc-preset-panel" aria-label="预设模式">
-    <PresetBackdrop mode={currentMode} />
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="performance" />预设模式</h2>
-      <span className="ccc-control-caption" role="status">{status && <Loading embedded label={status} />}</span>
-      <div className="ccc-module-tools"><DetailsDialog title="模式说明">
+  return <GroupCard title="预设模式" icon="performance" className="ccc-preset-panel"
+    description={status && <span role="status"><Loading embedded label={status} /></span>}
+    actions={<>
+      {error && <Button icon="refresh" variant="ghost" size="compact" disabled={disabled} onClick={model.retry}>重新读取</Button>}
+      <DetailsDialog title="模式说明">
         {readValid && profile && <p className="ccc-control-caption">插电偏好 · {modeLabel(profile.acMode)}</p>}
         {readValid && profile?.softwareActive && <p className="ccc-control-caption is-warn"><Icon name="warning" size={16} />切换预设会退出当前软件风扇曲线。</p>}
         <ParameterDescriptions items={MODE_HELP} />
-      </DetailsDialog></div>
-    </div>
+      </DetailsDialog>
+    </>}>
+    <PresetBackdrop mode={currentMode} />
     <PresetArtwork mode={currentMode} active={active} />
     <p className="ccc-preset-current" aria-live="polite">
       {reading && !profile && !error ? <Loading embedded label="正在读取当前模式…" />
@@ -59,6 +60,5 @@ export function OemPowerMode({ active, revision, onSettled }: { active: boolean;
     {error && <p role="alert" className="ccc-control-error">{error}</p>}
     {profile?.blockedReason && profile.blockedReason !== error && <p className="ccc-control-caption">{profile.blockedReason}</p>}
     <OemConflictAction issues={[error, profile?.blockedReason]} disabled={disabled} onClosed={model.retry} />
-    {error && <Button className="ccc-inline-tool" icon="refresh" variant="ghost" size="compact" disabled={disabled} onClick={model.retry}>重新读取</Button>}
-  </Surface>;
+  </GroupCard>;
 }

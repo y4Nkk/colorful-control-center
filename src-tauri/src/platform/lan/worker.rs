@@ -1,8 +1,5 @@
 use super::{Target, model::*, native, store, transaction};
-use crate::{
-    controller_lease::ControllerLease,
-    hal::{authorization, oem_dchu::Dchu, oem_owner},
-};
+use crate::{controller_lease::ControllerLease, hal::authorization};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -118,13 +115,13 @@ impl Invocation {
             bail!("LAN授权参数过大");
         }
         Ok(format!(
-            "--oem-lan-policy {}",
+            "--windows-network-policy {}",
             bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
         ))
     }
     pub fn from_args(args: &[String]) -> Result<Self> {
         if args.len() != 2
-            || args[0] != "--oem-lan-policy"
+            || args[0] != "--windows-network-policy"
             || args[1].len() > 28_000
             || args[1].len() % 2 != 0
             || !args[1].bytes().all(|c| c.is_ascii_hexdigit())
@@ -210,10 +207,8 @@ fn run_authorized(invocation: &Invocation, operation: Operation) -> Result<()> {
         ControllerLease::try_acquire(concat!("Global\\", env!("CARGO_PKG_NAME"), ".lan-worker"))?
             .context("已有LAN授权工作进程")?;
     super::authorization::serve(invocation, move || {
-        oem_owner::ensure_owner_absent()?;
         let record = store::read(&operation.recovery_file)?;
-        let dchu = Dchu::load()?;
-        let frame = native::frame(&dchu, !record.devices.is_empty())?;
+        let frame = native::frame()?;
         Ok(Box::new(Execution::prepare(
             &operation,
             &frame,
@@ -226,7 +221,7 @@ pub fn run_child(args: &[String]) -> u32 {
     match Invocation::from_args(args).and_then(|invocation| execute(&invocation)) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("[oem-lan-policy] {error:#}");
+            eprintln!("[windows-network-policy] {error:#}");
             1
         }
     }

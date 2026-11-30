@@ -2,6 +2,14 @@ use crate::{battery, hal::Hal};
 use tauri::Manager;
 
 #[tauri::command]
+pub(crate) async fn read_battery_health() -> Result<battery::health::Report, String> {
+    crate::shutdown::blocking(battery::health::read)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| format!("读取 Windows 电池报告：{error:#}"))
+}
+
+#[tauri::command]
 pub(crate) async fn read_battery_calibration(
     app: tauri::AppHandle,
 ) -> Result<Option<battery::calibration::Profile>, String> {

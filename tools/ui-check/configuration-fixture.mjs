@@ -7,14 +7,14 @@ export function installConfigurationFixture(supply) {
     softwareActive: false, lastStart: null, startBlockedReason: null, scheduleBlockedReason: null };
   data.platform = { deepS5: true, warnings: [], powerDelivery: { revision: "pd-0", encoding: "adapterV1", currentLevel: 1, currentValid: true,
     availableLevels: [1, 2, 4], zeroBased: false, adapterWatts: 100, initial: null, restoreBlockedReason: null, blockedReason: null } };
-  data.usb = { revision: "usb-0", recommendation: true, supported: true, activePlan: "balanced", activeValues: { ac: true, dc: true },
-    plans: ["balanced", "highPerformance", "powerSaver"].map(id => ({ id, ac: false, dc: true })),
-    missing: [], initial: [], blockedReason: null, restoreBlockedReason: null, warnings: [] };
-  const string = text => ({ kind: 1, bytes: [...text, "\0"].flatMap(letter => [letter.charCodeAt(0), 0]) });
-  data.lan = { revision: "lan-0", frame: { capabilities: { powerSaving: true, wakePatch: true }, recommendation: true,
-    devices: [{ identity: { instance: "PCI\\ISOLATED\\1", driver: "{4d36e972-e325-11ce-bfc1-08002be10318}\\0001", netCfgId: string("isolated-1"), driverVersion: string("1"), matchingId: null },
-      name: "隔离网卡", values: { powerSavingMode: string("0"), pnpCapabilities: null, wakeOnLink: null, s5WakeOnLan: null, shutdownWake: null, wakeOnSlot: string("1") } }] },
-    initial: [], lastError: null, blockedReason: null };
+  data.usb = { revision: "usb-0", plans: [
+    "381b4222-f694-41f0-9685-ff5bb260df2e", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "22222222-2222-2222-2222-222222222222",
+  ].map(id => ({ id, ac: false, dc: true })), initial: [], acBlockedReason: null, dcBlockedReason: null, restoreBlockedReason: null };
+  data.lan = { revision: "lan-0", frame: { devices: [{
+    identity: { instance: "00000000-0000-0000-0000-000000000001", pnpId: "PCI\\ISOLATED\\1", driver: "隔离驱动" },
+    name: "隔离网卡", values: { selectiveSuspend: false, deviceSleepOnDisconnect: null, wakeOnMagicPacket: false,
+      wakeOnPattern: false, arpOffload: null, nsOffload: null, rsnRekeyOffload: null, d0PacketCoalescing: null },
+  }] }, initial: [], lastError: null, blockedReason: null };
   data.keymap = { revision: "keymap-0", configuration: { devices: [
     { device: "keyboard", enabled: true, bindings: [{ trigger: 30, action: { kind: "disable" } }] }, { device: "mouse", enabled: false, bindings: [] }] },
     enabledFlags: [1, 0], sourceName: "隔离保存配置", baselineName: null, canRestore: false, recoveryRequired: false,

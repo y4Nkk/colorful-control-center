@@ -1,5 +1,21 @@
-//! 设置命令薄层：自启和启动档案由 startup 拥有，档案契约由 profiles 拥有。
-use tauri::{AppHandle, State};
+//! 设置命令薄层，分别委托启动、档案与界面缓存模块。
+use tauri::{AppHandle, State, WebviewWindow};
+
+#[tauri::command]
+pub(crate) async fn get_webview_cache_usage(
+    window: WebviewWindow,
+) -> Result<crate::webview_cache::Usage, String> {
+    crate::webview_cache::usage(&window)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+pub(crate) async fn clear_webview_cache(window: WebviewWindow) -> Result<(), String> {
+    crate::webview_cache::clear(&window)
+        .await
+        .map_err(|error| format!("{error:#}"))
+}
 
 #[tauri::command]
 pub(crate) fn get_oem_startup_notice(

@@ -1,10 +1,10 @@
-import { Icon } from "../Icon";
 import { applyLightingOptions, restoreLightingOptions, type KeyboardZone, type LightingOptionsValues } from "../../api/client";
 import { hexOf } from "../../lib/color";
 import { Button } from "../Button";
 import { ColorPicker } from "../ColorPicker";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { FactList } from "../FactList";
+import { GroupCard, SettingRow } from "../GroupCard";
 import { Surface } from "../Surface";
 import { Switch } from "../Switch";
 import { DetailsDialog } from "../DetailsDialog";
@@ -21,14 +21,10 @@ function PeripheralLight({ title, current, draft, disabled, onChange, onToggle }
   const difference = [current.enabled !== draft.enabled ? booleanText(current.enabled) : null,
     color !== hexOf(draft.color) ? color.toUpperCase() : null].filter(Boolean).join(" · ");
   return <Surface as="div" variant="inset" className="ccc-lighting-option">
-    <div className="ccc-keyboard-setting">
-      <strong>{title}</strong>
+    <SettingRow label={title} detail={difference && `当前 ${difference}`}>
       <Switch label={`${title}开关`} checked={current.enabled} disabled={disabled} onChange={onToggle} />
-    </div>
-    <div className="ccc-control-status">
-      {difference && <p className="ccc-control-caption">当前{difference}</p>}
       <ColorPicker label={`${title}颜色`} value={draft.color} disabled={disabled} onChange={color => onChange({ ...draft, color })} swatchOnly />
-    </div>
+    </SettingRow>
   </Surface>;
 }
 
@@ -50,23 +46,20 @@ export function LightingOptions({ model }: { model: ReturnType<typeof useLightin
     if (!profile || busy) return;
     void run(() => applyLightingOptions({ expectedRevision: profile.revision, values: { ...profile.current, ...patch } }), "灯光选项已回读", false);
   };
-  return <Surface as="section" variant="group" className="ccc-panel ccc-lighting-options" aria-label="灯光策略与外围灯区">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="effects" />灯光策略与外围灯区</h2>
-      <div className="ccc-module-tools">
-        <DetailsDialog title="灯光策略说明" label="详情"><p>开启「闲置关灯」后，一段时间没有操作，灯光会自动熄灭。等待时间可以设为 5 秒到 1 小时 59 分 59 秒。</p></DetailsDialog>
+  return <GroupCard title="灯光策略与外围灯区" icon="effects" className="ccc-lighting-options"
+    actions={<>
+      <DetailsDialog title="灯光策略说明" label="详情"><p>开启「闲置关灯」后，一段时间没有操作，灯光会自动熄灭。等待时间可以设为 5 秒到 1 小时 59 分 59 秒。</p></DetailsDialog>
         <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取灯光选项" disabled={busy} onClick={reread} />
-      </div>
-    </div>
+    </>}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {!profile || !draft || !timer ? <p className="ccc-control-caption">无法读取灯光选项，请重新读取。</p> : <>
       <div className="ccc-lighting-options-grid">
         <LightingIdleTimer timer={timer} seconds={seconds} disabled={busy} onChange={idleTimer => update({ idleTimer })}
           onToggle={enabled => apply({ idleTimer: { enabled, seconds: enabled ? Math.max(5, profile.current.idleTimer.seconds) : profile.current.idleTimer.seconds } })} />
         {draft.bootOverride !== null && <Surface as="div" variant="inset" className="ccc-lighting-option">
-          <div className="ccc-keyboard-setting">
-            <strong>开机灯效覆盖</strong>
+          <SettingRow label="开机灯效覆盖">
             <Switch label="覆盖开机灯效" checked={draft.bootOverride} disabled={busy} onChange={bootOverride => apply({ bootOverride })} />
-          </div>
+          </SettingRow>
         </Surface>}
         {draft.logo && profile.current.logo && <PeripheralLight title="Logo 灯" current={profile.current.logo} draft={draft.logo} disabled={busy}
           onChange={logo => update({ logo })} onToggle={enabled => apply({ logo: { ...profile.current.logo!, enabled } })} />}
@@ -88,5 +81,5 @@ export function LightingOptions({ model }: { model: ReturnType<typeof useLightin
         {profile.initial.logo ? `；Logo 灯${zoneText(profile.initial.logo)}` : ""}{profile.initial.lightBar ? `；灯条${zoneText(profile.initial.lightBar)}` : ""}</p>}
       <p>只还原这些选项，保留当前键盘灯效。</p></ConfigurationAction>
     </>}
-  </Surface>;
+  </GroupCard>;
 }

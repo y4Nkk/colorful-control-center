@@ -53,7 +53,9 @@ test("两个原厂事件分别授权，预览与浏览不发送一次性请求",
   await editor.getByRole("checkbox", { name: "飞行模式按键", exact: true }).check();
   await editor.getByRole("checkbox", { name: "原厂面板维护", exact: true }).check();
   await editor.getByRole("button", { name: "完成编辑", exact: true }).click();
-  await previewConfiguration(page, "原厂热键与屏显");
+  const review = await previewConfiguration(page, "原厂热键与屏显");
+  await expect(review).toContainText("唤醒有机发光屏幕");
+  await expect(review).not.toContainText(/NVSR|OLED/);
   expect(await calls(page)).toEqual([]);
   await configurationView(page).getByRole("button", { name: "保存热键接管范围", exact: true }).click();
   const actions = await page.evaluate(() => window.__uiFixture.calls.find(call => call.command === "apply_hotkeys").args.request.settings.actions);

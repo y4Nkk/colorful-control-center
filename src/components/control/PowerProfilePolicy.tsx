@@ -1,4 +1,5 @@
 import { FactList } from "../FactList";
+import { SettingRow } from "../GroupCard";
 import { Loading } from "../Loading";
 import { ProfileModeAuthorization, ProfileModeExecutionNotes } from "../profiles/ProfileModeAuthorization";
 import type { PowerPolicyRecord } from "../../api/client";
@@ -27,16 +28,11 @@ export function PowerProfilePolicy({ active, revision }: { active: boolean; revi
   const canEnable = savedRules && !!view?.route && !view.listenerError;
   const blocked = !view?.record || !!view.configurationError;
   return <section aria-label="供电与唤醒档案">
-    <div className="ccc-power-setting">
-      <div>
-        <strong>启用自动档案</strong>
-        {reading ? <Loading label="正在读取…" /> : status && <p className="ccc-control-caption" role="status">{status}</p>}
-      </div>
-      <div className="ccc-power-setting-tools">
-        <Switch label="启用自动档案" checked={!!view?.record?.enabled}
-          disabled={p.busy || blocked || !view?.record?.enabled && (!canEnable || !!p.staleRules.length)} onChange={enabled => void p.toggle(enabled)} />
-      </div>
-    </div>
+    <SettingRow className="ccc-power-setting" label="启用自动档案" detail={reading ? <Loading embedded label="正在读取…" />
+      : status && <span role="status">{status}</span>}>
+      <Switch label="启用自动档案" checked={!!view?.record?.enabled}
+        disabled={p.busy || blocked || !view?.record?.enabled && (!canEnable || !!p.staleRules.length)} onChange={enabled => void p.toggle(enabled)} />
+    </SettingRow>
     {view?.pending && <p className="ccc-control-caption" role="status">等待供电稳定或当前档案结束</p>}
     {issues.map(issue => <p key={issue} className="ccc-control-error" role="alert">{issue}</p>)}
     {issues.length > 0 && <div className="ccc-actions">
@@ -77,17 +73,17 @@ function PolicyFields({ model: p, unavailable }: {
     const options = [{ value: "", label: "不应用档案" }, ...p.profiles.map(profile => ({ value: profile.name, label: profile.name }))];
     if (name && !options.some(option => option.value === name)) options.push({ value: name, label: `${name}（不可读取）` });
     const blocked = unavailable.find(item => item.key === rule.key);
-    return <div key={rule.key}>
-      <label className="ccc-power-setting"><span>{rule.label}</span><span className="ccc-power-setting-picker">
-        <Select label={rule.label} size="compact" value={name} options={options}
-          disabled={p.busy || !p.view?.record} onChange={value => p.setDraft({ ...p.draft, [rule.key]: value })} />
-      </span></label>
-      {p.staleRules.some(stale => stale.key === rule.key) && <p className="ccc-control-caption is-warn">
+    const stale = p.staleRules.some(item => item.key === rule.key);
+    return <SettingRow className="ccc-power-setting" key={rule.key} label={rule.label} detail={(stale || blocked) && <>
+      {stale && <p className="ccc-control-caption is-warn">
         {p.profiles.some(profile => profile.name === name) ? "档案有更新，请核对并保存规则" : "档案已不可用，请重新选择"}
       </p>}
       {blocked && <p className="ccc-control-caption is-warn">档案不可用</p>}
       {blocked?.issues.map((issue, index) => <p key={index} className="ccc-control-caption">{issue}</p>)}
-    </div>;
+    </>}>
+      <div className="ccc-power-setting-picker"><Select label={rule.label} size="compact" value={name} options={options}
+        disabled={p.busy || !p.view?.record} onChange={value => p.setDraft({ ...p.draft, [rule.key]: value })} /></div>
+    </SettingRow>;
   })}</div>;
 }
 

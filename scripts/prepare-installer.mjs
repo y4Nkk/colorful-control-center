@@ -39,22 +39,25 @@ export function prepareInstaller(engine, applicationPayload, directory) {
     return alias ? readToken(alias[1], seen) : value;
   }
   const colors = {
-    Canvas: 'canvas', Surface: 'content', MutedSurface: 'content-muted', Ink: 'text',
-    Muted: 'text-muted', Hairline: 'hairline', OnAction: 'text-on-action', Error: 'danger',
-    FieldEdge: 'field-edge', ControlHover: 'control-hover', ControlPress: 'control-press',
-    ActionInk: 'action-ink', ActionFill: 'action-fill', FocusInk: 'focus-color',
+    Surface: 'surface', MutedSurface: 'surface-muted', Ink: 'text', Muted: 'text-muted',
+    Hairline: 'hairline', FieldEdge: 'field-edge', Error: 'error',
+    Glass: 'glass', GlassHover: 'glass-hover', GlassPress: 'glass-press', GlassEdge: 'glass-edge',
+    PrimaryGlass: 'primary-glass', PrimaryHover: 'primary-hover', PrimaryPress: 'primary-press',
+    PrimaryEdge: 'primary-edge', OnAction: 'text', ActionFill: 'action-fill', ProgressTrack: 'progress-track',
   };
   const brushes = Object.entries(colors).map(([name, token]) => {
-    return `  <SolidColorBrush x:Key="${name}" Color="${wpfColor(readToken(token))}" />`;
+    return `  <SolidColorBrush x:Key="${name}" Color="${wpfColor(readToken(`installer-${token}`))}" />`;
   });
-  const metrics = Object.entries({ PanelRadius: ['radius-card', 'px'], MotionDistance: ['space-4', 'px'],
-    ControlHeight: ['control-height', 'px'], UtilityTextSize: ['text-md', 'px'], ActionTextSize: ['text-xl', 'px'],
+  const metrics = Object.entries({ MotionDistance: ['space-4', 'px'], ControlHeight: ['control-height', 'px'],
+    UtilityTextSize: ['text-md', 'px'], ActionTextSize: ['text-xl', 'px'], ProgressHeight: ['space-2', 'px'],
+    ButtonBlurRadius: ['installer-button-blur', 'px'],
     MotionMilliseconds: ['motion', 'ms'], FastMotionMilliseconds: ['motion-fast', 'ms'] }).map(([name, [token, unit]]) => {
     const value = new RegExp(`^(\\d+)${unit}$`).exec(readToken(token))?.[1];
     if (!value) throw new Error(`Missing installer metric: ${token}`);
     return `  <sys:Double x:Key="${name}">${value}</sys:Double>`;
   });
-  const corners = Object.entries({ ControlCorner: 'radius-control', ActionCorner: 'radius-full' }).map(([name, token]) => {
+  const corners = Object.entries({ WindowCorner: 'radius-card', ControlCorner: 'radius-control',
+    ActionCorner: 'radius-full' }).map(([name, token]) => {
     const value = /^(\d+)px$/.exec(readToken(token))?.[1];
     if (!value) throw new Error(`Missing installer corner: ${token}`);
     return `  <CornerRadius x:Key="${name}">${value}</CornerRadius>`;
@@ -65,6 +68,7 @@ export function prepareInstaller(engine, applicationPayload, directory) {
   const fields = {
     ProductName: config.productName, Version: config.version, ApplicationFileStem: pkg.name,
     ControllerWindowTitle: mainWindow.title,
+    InterfaceFontStack: wpfFontStack(readToken('font-default')), PathFontStack: wpfFontStack(readToken('font-mono')),
     EngineSha256: hash(engine), ApplicationSha256: hash(applicationPayload),
     ...exitCodes,
   };
@@ -82,6 +86,17 @@ ${constants.join('\n')}
     }
 }\n`);
   return fields;
+}
+
+function wpfFontStack(value) {
+  const systemFamilies = { 'system-ui': 'Segoe UI', 'sans-serif': 'Global Sans Serif', monospace: 'Global Monospace' };
+  return value.split(',').map(part => {
+    const family = part.trim();
+    const bundled = /^"([^"]+)"$/.exec(family);
+    if (bundled) return `./fonts/#${bundled[1]}`;
+    if (Object.hasOwn(systemFamilies, family)) return systemFamilies[family];
+    throw new Error(`Unsupported installer font family: ${family}`);
+  }).join(', ');
 }
 
 export function wpfColor(value) {

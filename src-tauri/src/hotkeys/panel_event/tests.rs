@@ -68,7 +68,7 @@ fn independent_oled_request_survives_nvsr_failure_with_visible_error() {
     io.fail.set(true);
     let error = run(&io, &io.source.identity().unwrap(), false, || Ok(())).unwrap_err();
     assert!(error.to_string().contains("CUI failure"));
-    assert!(error.to_string().contains("OLED唤醒"));
+    assert!(error.to_string().contains("有机发光屏幕唤醒"));
     assert_eq!(io.calls.borrow().len(), 2);
 }
 #[test]

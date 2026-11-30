@@ -1,51 +1,39 @@
 use super::model::*;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeSet;
 
 pub trait Io {
     fn inspect(&self, instance: &str) -> Result<Device>;
-    fn prepare(&self, expected: &Device, change: &Change) -> Result<()>;
-    fn write(&self, identity: &Identity, field: Field, value: &Option<Value>) -> Result<()>;
+    fn write(&self, identity: &Identity, changes: &[Change]) -> Result<()>;
 }
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Plan {
     pub expected: Device,
     pub changes: Vec<Change>,
 }
+
 impl Plan {
     pub fn validate(&self) -> Result<()> {
         self.expected.validate()?;
-        if self.changes.is_empty() || self.changes.len() > 3 {
-            bail!("LAN写集为空或过大");
-        }
+        ensure!(
+            (1..=FIELDS.len()).contains(&self.changes.len()),
+            "网卡写集为空或过大"
+        );
         let mut fields = BTreeSet::new();
         for change in &self.changes {
-            if !change.field.writable()
-                || !fields.insert(change.field)
-                || change.before != self.expected.values[&change.field]
-                || change.before == change.target
-            {
-                bail!("LAN写集含未授权、重复或过期字段");
-            }
-            for value in [&change.before, &change.target].into_iter().flatten() {
-                value.validate()?;
-            }
+            ensure!(
+                fields.insert(change.field)
+                    && Some(change.before) == self.expected.values[&change.field]
+                    && change.before != change.target,
+                "网卡写集含重复、不可用或已过期设置"
+            );
         }
         Ok(())
     }
 }
-fn set(io: &impl Io, identity: &Identity, field: Field, value: &Option<Value>) -> Result<()> {
-    if io.inspect(&identity.instance)?.identity != *identity {
-        bail!("LAN设备或驱动身份已变化");
-    }
-    io.write(identity, field, value)?;
-    let current = io.inspect(&identity.instance)?;
-    if current.identity != *identity || current.values[&field] != *value {
-        bail!("LAN字段写后回读不一致");
-    }
-    Ok(())
-}
+
 #[derive(Default)]
 pub struct Touched(pub Vec<Field>);
 impl Touched {
@@ -53,80 +41,95 @@ impl Touched {
         !self.0.is_empty()
     }
 }
-pub fn execute(io: &impl Io, plan: &Plan, touched: &mut Touched) -> Result<()> {
+
+fn inspect(io: &impl Io, identity: &Identity) -> Result<Device> {
+    let current = io.inspect(&identity.instance)?;
+    ensure!(&current.identity == identity, "网卡或驱动身份已变化");
+    Ok(current)
+}
+
+fn confirm(io: &impl Io, plan: &Plan) -> Result<()> {
+    let actual = inspect(io, &plan.expected.identity)?;
+    ensure!(
+        plan.changes
+            .iter()
+            .all(|change| actual.values[&change.field] == Some(change.target)),
+        "网卡重载后电源设置回读不一致"
+    );
+    Ok(())
+}
+
+pub fn execute(
+    io: &impl Io,
+    plan: &Plan,
+    touched: &mut Touched,
+    remember: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     plan.validate()?;
-    if io.inspect(&plan.expected.identity.instance)? != plan.expected {
-        bail!("LAN设备、驱动或字段已变化，请重新预览");
-    }
-    let result = (|| -> Result<()> {
-        for change in &plan.changes {
-            let current = io.inspect(&plan.expected.identity.instance)?;
-            if current.identity != plan.expected.identity
-                || current.values[&change.field] != change.before
-            {
-                bail!("LAN目标字段被外部修改");
-            }
-            io.prepare(&current, change)?;
-            touched.0.push(change.field);
-            set(io, &plan.expected.identity, change.field, &change.target)?;
-        }
-        Ok(())
-    })();
+    let identity = &plan.expected.identity;
+    ensure!(
+        inspect(io, identity)? == plan.expected,
+        "网卡设备或设置已变化，请重新预览"
+    );
+    remember()?;
+    touched
+        .0
+        .extend(plan.changes.iter().map(|change| change.field));
+    let result = io
+        .write(identity, &plan.changes)
+        .and_then(|()| confirm(io, plan));
     if let Err(error) = result {
         let recovery = rollback(io, plan, touched);
         bail!(
-            "LAN应用失败：{error:#}；{}",
-            if recovery.is_ok() {
-                "本次前态未变化或已补偿".into()
+            "网卡设置失败：{error:#}；{}",
+            if let Err(error) = recovery {
+                format!("补偿失败：{error:#}")
             } else {
-                format!("补偿失败：{:#}", recovery.unwrap_err())
+                "已核对或恢复本次前态".into()
             }
         );
     }
     Ok(())
 }
-pub fn restore(io: &impl Io, plan: &Plan, touched: &mut Touched) -> Result<()> {
-    plan.validate()?;
-    if io.inspect(&plan.expected.identity.instance)? != plan.expected {
-        bail!("LAN恢复预览已变化");
-    }
-    let mut failures = Vec::new();
-    for change in &plan.changes {
-        touched.0.push(change.field);
-        if let Err(error) = set(io, &plan.expected.identity, change.field, &change.target) {
-            failures.push(format!("{}：{error:#}", change.field.name()));
-        }
-    }
-    if !failures.is_empty() {
-        bail!("LAN初始恢复未完成：{}", failures.join("；"));
-    }
-    Ok(())
-}
+
 pub fn rollback(io: &impl Io, plan: &Plan, touched: &mut Touched) -> Result<()> {
+    if !touched.dirty() {
+        return Ok(());
+    }
+    let identity = &plan.expected.identity;
     let mut failures = Vec::new();
-    for field in touched.0.clone().into_iter().rev() {
+    let current = inspect(io, identity)?;
+    let mut reverse = Vec::new();
+    for &field in touched.0.iter().rev() {
         let change = plan
             .changes
             .iter()
             .find(|change| change.field == field)
-            .unwrap();
-        let result = (|| -> Result<()> {
-            let current = io.inspect(&plan.expected.identity.instance)?;
-            if current.identity != plan.expected.identity {
-                bail!("LAN补偿驱动身份已变化");
-            }
-            if current.values[&field] != change.before && current.values[&field] != change.target {
-                bail!("LAN补偿字段已被外部修改，保留外部值");
-            }
-            set(io, &plan.expected.identity, field, &change.before)
-        })();
-        match result {
-            Ok(()) => touched.0.retain(|owned| *owned != field),
-            Err(error) => failures.push(format!("{}：{error:#}", field.name())),
+            .context("网卡恢复范围异常")?;
+        match current.values[&field] {
+            Some(value) if value == change.before => {}
+            Some(value) if value == change.target => reverse.push(Change {
+                field,
+                before: value,
+                target: change.before,
+            }),
+            _ => failures.push(format!("{}已变化，保留实际设置", field.name())),
         }
     }
-    if !failures.is_empty() {
-        bail!(failures.join("；"));
+    if !reverse.is_empty() {
+        if let Err(error) = io.write(identity, &reverse) {
+            failures.push(format!("重载网卡：{error:#}"));
+        }
     }
+    let actual = inspect(io, identity)?;
+    touched.0.retain(|field| {
+        plan.changes
+            .iter()
+            .any(|change| change.field == *field && actual.values[field] != Some(change.before))
+    });
+    if touched.dirty() && failures.is_empty() {
+        failures.push("恢复设置回读不一致".into());
+    }
+    ensure!(failures.is_empty(), "{}", failures.join("；"));
     Ok(())
 }

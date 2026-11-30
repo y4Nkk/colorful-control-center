@@ -13,7 +13,7 @@ async function publish(page, valuePct, age = 0, error = null) {
     snapshot.sampledAtMs = data.lastCpuSample = Math.max(Date.now(), data.lastCpuSample ?? 0) + 1000;
     snapshot.cpuUtility = valuePct == null ? null : { valuePct, clockMhz: 2900, maxActiveClockMhz: 4700, sampledAtMs: snapshot.sampledAtMs - age };
     snapshot.warnings = error ? [error] : [];
-    window.__uiEmit("hardware-snapshot", snapshot);
+    window.__uiEmitHardware(snapshot);
   }, { valuePct, age, error });
 }
 test.beforeEach(async ({ page }) => {
@@ -75,7 +75,7 @@ test("频率短暂缺测时保留近期值，持续缺测或停采时结束保�
     await page.evaluate(({ sampledAtMs, clockMhz, valuePct }) => {
       const base = window.__uiHardwareSnapshot();
       const cpuUtility = valuePct === null ? null : { sampledAtMs, clockMhz, valuePct, maxActiveClockMhz: clockMhz };
-      window.__uiEmit("hardware-snapshot", { ...base, sampledAtMs, cpuUtility });
+      window.__uiEmitHardware({ ...base, sampledAtMs, cpuUtility });
     }, { sampledAtMs: start + offset, clockMhz, valuePct });
     if (valuePct === null) await expect(missing(page)).toBeVisible();
     else await expect(usage(page)).toHaveAttribute("aria-valuenow", String(valuePct));
@@ -118,7 +118,7 @@ test("频率短折线使用实际采样时间，保留缺口并区分过期、�
       [-9_000, null, null], [-8_000, 2650, 1670], [-1_000, 3000, 2200], [0, 2977, 2310],
     ]) {
       const at = end + offset;
-      window.__uiEmit("hardware-snapshot", { ...base, sampledAtMs: at,
+      window.__uiEmitHardware({ ...base, sampledAtMs: at,
         cpuUtility: { valuePct: 44, sampledAtMs: at - cpuAge, clockMhz: cpuClock, maxActiveClockMhz: cpuClock },
         fan: { ...base.fan, cpu: { ...base.fan.cpu, tempC: 97, dutyPct: 56 }, gpu1: { ...base.fan.gpu1, dutyPct: 56 } },
         nvidia: { ...base.nvidia, tempC: 84, graphicsClockMhz: gpuClock },
@@ -143,7 +143,7 @@ test("频率短折线使用实际采样时间，保留缺口并区分过期、�
 
   await page.evaluate(end => {
     const base = window.__uiHardwareSnapshot();
-    window.__uiEmit("hardware-snapshot", { ...base, sampledAtMs: end + 1000, cpuUtility: null,
+    window.__uiEmitHardware({ ...base, sampledAtMs: end + 1000, cpuUtility: null,
       fan: { ...base.fan, cpu: { ...base.fan.cpu, tempC: null, dutyPct: 0 }, gpu1: { ...base.fan.gpu1, dutyPct: null } },
       nvidia: { ...base.nvidia, tempC: null, graphicsClockMhz: 0 },
     });

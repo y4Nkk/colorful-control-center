@@ -1,6 +1,5 @@
-import { Icon } from "../Icon";
 import { Loading } from "../Loading";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { Button } from "../Button";
 import { Select } from "../Select";
 import { Switch } from "../Switch";
@@ -21,11 +20,11 @@ export function PerkeyLighting({ model }: { model: ReturnType<typeof usePerkeyLi
     if (pattern && profile?.current.pattern.kind !== kind) void model.change({ pattern });
   };
   const eventPattern = !!draft && ["ripple", "fn", "fade"].includes(draft.pattern.kind);
-  return <Surface as="section" variant="group" className="ccc-panel ccc-keyboard-panel" aria-label="逐键 RGB">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="keyboard" />逐键 RGB</h2>
-      <div className="ccc-module-tools">{profile && <Switch label="逐键灯光开关" checked={profile.current.enabled} disabled={busy} onChange={enabled => void model.change({ enabled })} />}
-        <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取逐键灯" disabled={busy} onClick={model.reload} /></div>
-    </div>
+  return <GroupCard title="逐键 RGB" icon="keyboard" className="ccc-keyboard-panel"
+    actions={<>
+      {profile && <Switch label="逐键灯光开关" checked={profile.current.enabled} disabled={busy} onChange={enabled => void model.change({ enabled })} />}
+        <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取逐键灯" disabled={busy} onClick={model.reload} />
+    </>}>
     {model.error && <p className="ccc-control-error" role="alert">{model.error}</p>}
     {profile?.reactiveError && <p className="ccc-control-error" role="alert">{profile.reactiveError}</p>}
     {!profile || !draft ? (model.error ? <p className="ccc-control-caption">读取失败</p> : <Loading label="正在读取…" />) : <>
@@ -52,7 +51,7 @@ export function PerkeyLighting({ model }: { model: ReturnType<typeof usePerkeyLi
       <ConfigurationAction label="逐键 RGB" revision={profile.revision} restore disabled={busy || !profile.canRestore}
         onConfirm={model.restore}><p>恢复首次修改前的灯效、亮度、速度与逐键颜色。</p></ConfigurationAction>
     </>}
-  </Surface>;
+  </GroupCard>;
 }
 
 function PerkeyColorPreview({ current, target }: { current: PerkeyPattern; target: PerkeyPattern }) {

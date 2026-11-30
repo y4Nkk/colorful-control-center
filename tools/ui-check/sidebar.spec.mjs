@@ -93,21 +93,46 @@ test("指示条拉伸、连续切页接续并与底部设置独立定位", async
   await expect(rail(page).locator(".ccc-nav-footer .ccc-nav-indicator")).toHaveCount(0);
 });
 
-test("反馈支持折叠和键盘操作，在系统浏览器打开项目 Issue 类型选择页", async ({ page }) => {
+test("反馈在确认后打开项目 Issue 类型选择页，展开和折叠时均可取消", async ({ page }) => {
   const feedback = entry(page, "反馈");
   const update = entry(page, "检查更新");
   const settings = entry(page, "设置");
+  const dialog = page.getByRole("dialog", { name: "前往 GitHub 反馈" });
+  const openRequests = () => page.evaluate(() => window.__uiFixture.calls.filter(item => item.command === "plugin:opener|open_url"));
   const layout = await Promise.all([update.boundingBox(), feedback.boundingBox(), settings.boundingBox()]);
   expect(layout.map(rect => rect.y)).toEqual([...layout].map(rect => rect.y).sort((a, b) => a - b));
   await expect(feedback).toHaveCSS("height", "44px");
   await feedback.hover();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await feedback.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("将使用默认浏览器打开项目的反馈页面");
+  expect(await openRequests()).toEqual([]);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(feedback).toBeFocused();
+
+  await feedback.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(8, 8);
+  await expect(dialog).toBeHidden();
+  await expect(feedback).toBeFocused();
+
   await page.getByRole("button", { name: "收起侧边栏" }).click();
   await feedback.focus();
   await expect(page.getByRole("tooltip")).toHaveText("反馈");
   await feedback.press("Enter");
-  const calls = await page.evaluate(() => window.__uiFixture.calls.filter(item => item.command === "plugin:opener|open_url"));
-  expect(calls).toMatchObject([{ args: { url: "https://github.com/y4Nkk/colorful-control-center/issues/new/choose" } }]);
+  await expect(dialog.getByRole("heading")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(feedback).toBeFocused();
+  expect(await openRequests()).toEqual([]);
+
+  await feedback.press("Enter");
+  await dialog.getByRole("button", { name: "打开 GitHub" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(feedback).toBeFocused();
+  await expect.poll(openRequests).toMatchObject([{ args: { url: "https://github.com/y4Nkk/colorful-control-center/issues/new/choose" } }]);
   await expect(entry(page, "概览")).toHaveAttribute("aria-current", "page");
 });
 

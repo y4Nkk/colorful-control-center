@@ -79,7 +79,7 @@ impl ModePolicy {
     pub fn validate_turbo(self, turbo: bool) -> Result<()> {
         ensure!(
             self.mode().is_some() || !turbo,
-            "Turbo 风扇缺少明确的档位目标"
+            "风扇加速缺少明确的档位目标"
         );
         if let Some(mode) = self.mode() {
             super::boost::validate_active_fan(turbo, super::FanTarget::Firmware(mode))?;

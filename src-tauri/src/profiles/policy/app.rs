@@ -74,9 +74,11 @@ impl Controller {
             thread::Builder::new()
                 .name("power-profile-policy".into())
                 .spawn(move || {
-                    if let Err(error) = run(&shared, app) {
+                    if let Err(error) = run(&shared, app.clone()) {
                         log::error!("[power-policy] {error:#}");
                         shared.failed(format!("{error:#}"));
+                        app.state::<crate::powerctl::windows_rules::Controller>()
+                            .listener_failed(format!("{error:#}"));
                     }
                 })?,
         );
@@ -109,6 +111,9 @@ fn run(shared: &Arc<Shared>, app: tauri::AppHandle) -> Result<()> {
     let result = run_loop(shared, &dir, started, &listener, &io, &mut worker);
     let stopped = listener.stop();
     let finished = worker.finish(&io);
+    let windows_released =
+        io.0.state::<crate::powerctl::windows_rules::Controller>()
+            .release(&io.0.state::<Hal>());
     *shared
         .stopper
         .lock()
@@ -118,6 +123,7 @@ fn run(shared: &Arc<Shared>, app: tauri::AppHandle) -> Result<()> {
         ("事件调度", result),
         ("通知退出", stopped),
         ("显示恢复", finished),
+        ("Windows 定时计划恢复", windows_released),
     ] {
         if let Err(error) = result {
             issues.push(format!("{name}：{error:#}"));
@@ -143,10 +149,29 @@ fn run_loop(
         if let Err(error) = listener.status() {
             log::error!("[power-policy] 电源通知：{error:#}");
             shared.failed(format!("{error:#}"));
+            io.0.state::<crate::powerctl::windows_rules::Controller>()
+                .listener_failed(format!("{error:#}"));
             break;
         }
         if crate::startup::preparing(&io.0) {
             continue;
+        }
+        let observation = {
+            let events = shared.lock_events()?;
+            (
+                events.scheduler.source,
+                events.scheduler.system_resumes,
+                events.scheduler.system_sleeping,
+            )
+        };
+        let rules = io.0.state::<crate::powerctl::windows_rules::Controller>();
+        if let Err(error) = rules.tick(
+            &io.0.state::<Hal>(),
+            observation.0,
+            observation.1,
+            observation.2,
+        ) {
+            log::warn!("[windows-power-rules] {error:#}");
         }
         if let Err(error) = worker.tick(shared, dir, millis(started), io) {
             shared.issue(Some(format!("{error:#}")));

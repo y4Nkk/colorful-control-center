@@ -127,7 +127,7 @@ function Build-InstallerShell {
   $outputPath = (Join-Path $attempt 'out') + [IO.Path]::DirectorySeparatorChar
   $intermediatePath = (Join-Path $attempt 'obj') + [IO.Path]::DirectorySeparatorChar
   & $msbuild installer/ColorfulControlCenter.Installer.csproj /nologo /verbosity:minimal /t:Rebuild `
-    "/p:OutputPath=$outputPath" "/p:IntermediateOutputPath=$intermediatePath" "/p:TargetName=$stem" `
+    "/p:OutputPath=$outputPath" "/p:IntermediateOutputPath=$intermediatePath" "/p:AssemblyName=$stem" `
     "/p:InstallerEnginePath=$engine" "/p:InstallerBuildDirectory=$attempt" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed: $LASTEXITCODE" }
   $output = Join-Path $outputPath "$stem.exe"

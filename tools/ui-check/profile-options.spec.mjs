@@ -26,8 +26,8 @@ test("档案组合预览包含目标选项，两次确认携带同一目标", as
   await selectProfile(page);
   const review = await previewConfiguration(page);
   await expect(preview(page).getByLabel("档案性能选项")).toContainText("随性能模式应用");
-  await expect(preview(page).getByLabel("模式联动目标")).toContainText("Turbo 风扇");
-  await expect(preview(page).getByLabel("模式联动目标")).toContainText("动态调校 DTT");
+  await expect(preview(page).getByLabel("模式联动目标")).toContainText("风扇加速");
+  await expect(preview(page).getByLabel("模式联动目标")).toContainText("动态调校");
   expect(await writes(page)).toEqual([]);
   await configurationView(page).getByRole("button", { name: "应用档案", exact: true }).click();
   const results = await openProfileResults(page);
@@ -42,7 +42,7 @@ test("未开放娱乐档应用的固件保存偏好，预览和导出保留开�
   await selectProfile(page);
   const panel = preview(page);
   await expect(panel.getByLabel("模式联动目标")).toContainText("由固件管理");
-  await expect(panel.getByLabel("模式联动目标")).not.toContainText("动态调校 DTT");
+  await expect(panel.getByLabel("模式联动目标")).not.toContainText("动态调校");
   const download = page.waitForEvent("download");
   await (await showProfileMenu(page)).getByRole("button", { name: "导出档案", exact: true }).click();
   const file = await download;
@@ -61,7 +61,7 @@ test("支持的娱乐档在档案预览和执行中携带两个选项", async ({
   await previewConfiguration(page);
   const panel = preview(page);
   await expect(panel.getByLabel("档案性能选项")).toContainText("按娱乐模式能力应用");
-  await expect(panel.getByLabel("模式联动目标")).toContainText("Turbo 风扇、动态调校 DTT");
+  await expect(panel.getByLabel("模式联动目标")).toContainText("风扇加速、动态调校");
   await configurationView(page).getByRole("button", { name: "应用档案", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__uiFixture.modeOptionsCommand)).toBe(195);
   expect((await writes(page))[0].args.expectedMode).toMatchObject({ mode: 3, turbo: true, dtt: true });
@@ -79,7 +79,7 @@ test("捕获保留当前保存偏好并省略固件未声明的选项", async ({
   const saved = (await writes(page)).find(call => call.command === "save_profile");
   expect(saved.args.args.settings.performanceOptions).toEqual({ turboFan: null, dtt: true });
   await showProfileSettings(page);
-  await expect(preview(page).getByLabel("档案性能选项")).not.toContainText("Turbo 风扇");
+  await expect(preview(page).getByLabel("档案性能选项")).not.toContainText("风扇加速");
 });
 
 test("驱动在确认后变化时拒绝激活，重新预览显示错误", async ({ page }) => {
@@ -87,7 +87,7 @@ test("驱动在确认后变化时拒绝激活，重新预览显示错误", async
   await previewConfiguration(page);
   await page.evaluate(() => window.__uiFixture.performanceOptions.dttDriverAvailable = false);
   await configurationView(page).getByRole("button", { name: "应用档案", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("不能激活DTT");
+  await expect(page.getByRole("alert")).toContainText("不能激活动态调校");
   await page.getByRole("region", { name: "档案列表" }).getByRole("button", { name: /隔离档案/ }).click();
   await showProfileSettings(page);
   await expect(changeButton(page)).toHaveCount(0);
@@ -100,7 +100,7 @@ test("启动选择展示组合联动，保存完整文件且不发送应用", as
   await panel.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();
   const parameters = await openStartupParameters(page);
-  await expect(parameters.getByLabel("模式联动目标")).toContainText("动态调校 DTT");
+  await expect(parameters.getByLabel("模式联动目标")).toContainText("动态调校");
   await expect(parameters).toContainText("启动时保存插电偏好并应用模式的固件节能联动");
   await page.keyboard.press("Escape");
   await configurationView(page).getByRole("button", { name: "授权启动应用档案", exact: true }).click();
@@ -116,8 +116,8 @@ test("保留开启DTT但驱动未知时，先关闭DTT才能应用其他选项",
     options.current.dtt = true; options.dttDriverAvailable = null;
   });
   await panel.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
-  const turbo = panel.getByRole("switch", { name: "Turbo 风扇", exact: true });
-  const dtt = panel.getByRole("switch", { name: "动态调校 DTT", exact: true });
+  const turbo = panel.getByRole("switch", { name: "风扇加速", exact: true });
+  const dtt = panel.getByRole("switch", { name: "动态调校", exact: true });
   await expect(turbo).toHaveAttribute("aria-disabled", "true");
   await expect(panel).toContainText("请确认驱动或关闭 DTT");
   expect(await writes(page)).toEqual([]);

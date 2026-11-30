@@ -1,8 +1,9 @@
 import {
-  ENERGY_POLICY_LABEL, OEM_POWER_MODES, fanModeLabel, offsetUnitsToMv,
+  ENERGY_POLICY_LABEL, OEM_POWER_MODES, USB_POLICY_LABEL, fanModeLabel, offsetUnitsToMv,
   type DisplayMode, type ManualProfilePreview, type ProfileSettings,
 } from "../../api/client";
 import { formatParameter } from "../../lib/format-parameters";
+import { PD_LEVEL_LABEL } from "../control/platform-values";
 
 export interface ProfileDifference {
   label: string;
@@ -92,9 +93,9 @@ function devices(s: ProfileSettings, b: ProfileSettings | null) {
     ...settings("灯条", b?.lightBar, s.lightBar),
     ...entry("充电限制", b?.batteryCharge?.values, s.batteryCharge?.values, charge),
     ...settings(ENERGY_POLICY_LABEL, b?.batteryEnergy?.policy, s.batteryEnergy?.policy ?? null),
-    ...entry("PD 供电", b?.powerDelivery?.level, s.powerDelivery?.level, value => `档位 ${value}`),
-    ...settings("USB 供电", b?.usbPolicy, s.usbPolicy),
-    ...settings("有线网卡", b?.lanPolicy, s.lanPolicy),
+    ...entry(PD_LEVEL_LABEL, b?.powerDelivery?.level, s.powerDelivery?.level, value => `档位 ${value}`),
+    ...settings(USB_POLICY_LABEL, b?.usbPolicy, s.usbPolicy),
+    ...settings("网络驱动策略", b?.lanPolicy, s.lanPolicy),
     ...settings("除尘计划", b?.dustSchedule, s.dustSchedule),
     ...entry("Fn 锁", b?.keyboard?.fnLocked, s.keyboard?.fnLocked, onOff),
     ...entry("Win 锁", b?.keyboard?.winLocked, s.keyboard?.winLocked, onOff),

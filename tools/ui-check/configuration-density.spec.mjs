@@ -111,7 +111,7 @@ test("配置主位保留控件与状态，详情弹窗且浏览不写硬件", as
 });
 
 async function expectHeaderInfo(panel, title) {
-  const header = panel.locator(".ccc-panel-head");
+  const header = panel.locator(":scope > .ccc-panel-head");
   const heading = header.getByRole("heading", { level: 2 });
   const info = header.getByRole("button", { name: title, exact: true });
   await expect(panel.locator('button:has(> svg[data-icon="info"])')).toHaveCount(1);
@@ -314,7 +314,7 @@ test("性能调校可用键盘切换预设，概览只展示回读后的模式",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await modes.screenshot({ path: "target/ui-check/preset-direct-light-1440.png" });
   await page.evaluate(async () => {
-    window.__uiEmit("hardware-snapshot", window.__uiHardwareSnapshot());
+    window.__uiEmitHardware(window.__uiHardwareSnapshot());
   });
   await openWorkspace(page, "概览");
   const currentMode = page.getByRole("region", { name: "当前模式", exact: true });

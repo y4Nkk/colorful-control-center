@@ -1,21 +1,27 @@
 use crate::hal::{
     Hal,
-    power_plan::{format_guid, parse_guid},
+    power_plan::{PowerAccess, SchemeId},
 };
 use anyhow::{Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Profile {
-    revision: String,
-    active_id: SchemeId,
+    pub(crate) revision: String,
+    pub(super) active_id: SchemeId,
     plans: Vec<Plan>,
-    blocked_reason: Option<String>,
+    pub(crate) blocked_reason: Option<String>,
+}
+
+impl Profile {
+    pub(crate) fn contains(&self, id: SchemeId) -> bool {
+        self.plans.iter().any(|plan| plan.id == id)
+    }
 }
 
 #[derive(Serialize)]
@@ -31,25 +37,7 @@ pub(crate) struct Request {
     target_id: SchemeId,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-struct SchemeId(u128);
-
-impl TryFrom<String> for SchemeId {
-    type Error = anyhow::Error;
-
-    fn try_from(value: String) -> Result<Self> {
-        Ok(Self(parse_guid(&value)?))
-    }
-}
-
-impl From<SchemeId> for String {
-    fn from(id: SchemeId) -> Self {
-        format_guid(id.0)
-    }
-}
-
-fn capture(hal: &Hal) -> Result<Profile> {
+pub(super) fn capture(hal: &Hal) -> Result<Profile> {
     let io = hal.system_power.as_ref();
     let mut plans = io
         .schemes()?
@@ -99,21 +87,23 @@ pub(crate) fn apply(hal: &Hal, request: &Request) -> Result<()> {
         current.revision == request.expected_revision,
         "电源计划已变化，请重新选择"
     );
-    ensure!(
-        current
-            .plans
-            .iter()
-            .any(|plan| plan.id == request.target_id),
-        "目标电源计划不存在"
-    );
-    if request.target_id == current.active_id {
-        return Ok(());
-    }
+    switch(
+        hal.system_power.as_ref(),
+        current.active_id,
+        request.target_id,
+    )
+}
 
-    let io = hal.system_power.as_ref();
+pub(super) fn switch(io: &dyn PowerAccess, expected: SchemeId, target: SchemeId) -> Result<()> {
+    ensure!(io.schemes()?.contains(&target.0), "目标电源计划不存在");
     ensure!(
-        SchemeId(io.active()?) == current.active_id,
+        SchemeId(io.active()?) == expected,
         "当前电源计划已变化，请重新选择"
     );
-    io.activate(request.target_id.0)
+    if target != expected {
+        io.check_active_scheme_write()?;
+        io.activate(target.0)?;
+        ensure!(io.active()? == target.0, "电源计划切换后回读不一致");
+    }
+    Ok(())
 }

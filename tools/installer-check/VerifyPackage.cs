@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Resources;
 using System.Security.Cryptography;
 
 internal static class VerifyPackage
@@ -22,9 +23,10 @@ internal static class VerifyPackage
             CheckResource(assembly, "CCC.Theme", "installer/Theme.xaml");
             CheckResource(assembly, "CCC.Artwork", "installer/assets/installer-artwork.png");
             CheckResource(assembly, "CCC.Icon", "src-tauri/icons/128x128@2x.png");
+            CheckFontResources(assembly);
             Require(Constant(product, "EngineSha256") == FileHash(args[1]), "Engine digest metadata");
             Require(Constant(product, "ApplicationSha256") == FileHash(args[2]), "Application digest metadata");
-            Console.WriteLine("Verified AMD64 wrapper, version metadata, all 5 embedded resources, and engine/application digests.");
+            Console.WriteLine("Verified AMD64 wrapper, version metadata, embedded resources including fonts and licenses, and engine/application digests.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -41,6 +43,26 @@ internal static class VerifyPackage
         {
             Require(resource != null, "Missing resource: " + name);
             Require(Hash(resource) == FileHash(path), "Embedded resource differs: " + name);
+        }
+    }
+
+    private static void CheckFontResources(Assembly assembly)
+    {
+        using (var resources = assembly.GetManifestResourceStream(assembly.GetName().Name + ".g.resources"))
+        {
+            Require(resources != null, "Missing WPF font resources");
+            using (var fonts = new ResourceSet(resources))
+            {
+                foreach (var file in new[] { "wqy-zenhei.ttf", "google-sans-code.ttf", "COPYING-WenQuanYi.txt", "OFL-GoogleSansCode.txt" })
+                {
+                    using (var packaged = fonts.GetObject("fonts/" + file.ToLowerInvariant()) as Stream)
+                    {
+                        Require(packaged != null, "Missing WPF font resource: " + file);
+                        Require(Hash(packaged) == FileHash(Path.Combine("src-tauri/resources/fonts", file)),
+                            "Embedded font resource differs: " + file);
+                    }
+                }
+            }
         }
     }
 

@@ -18,8 +18,7 @@ async function apply(page) {
   await configurationView(page).getByRole("button", { name: "应用档案", exact: true }).click();
 }
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript({ content: MOCK_IPC });
-  await page.addInitScript(installTopCoverFixture);
+  await page.addInitScript({ content: `${MOCK_IPC}\n(${installTopCoverFixture})();` });
   await page.goto("/"); await openWorkspace(page, "键盘与灯光");
 });
 
@@ -27,7 +26,7 @@ test("独立顶盖档案预览只读，确认后更新控制台并复用初始�
   await select(page);
   const card = preview(page).getByLabel("档案灯光策略与外围灯区", { exact: true });
   await expect(card).toContainText("独立顶盖 · 亮度2级 · #ABCDEF");
-  await expect(card.getByRole("img", { name: "独立顶盖档案颜色" })).toHaveCSS("background-color", "rgb(171, 205, 239)");
+  await expect(card.getByRole("img", { name: "独立顶盖档案颜色" }).locator("rect")).toHaveCSS("fill", "rgb(171, 205, 239)");
   expect(await page.evaluate(() => window.__uiFixture.lightingOptions.current.topCover.brightness)).toBe(3);
   await apply(page);
   const results = await openProfileResults(page);

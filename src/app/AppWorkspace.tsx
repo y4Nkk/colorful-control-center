@@ -14,6 +14,7 @@ const PerformanceWorkspace = lazy(() => import("./PerformanceWorkspace").then(mo
 const DeviceConfigurationWorkspace = lazy(() => import("./DeviceConfigurationWorkspace").then(module => ({ default: module.DeviceConfigurationWorkspace })));
 const KeyboardWorkspace = lazy(() => import("./KeyboardWorkspace").then(module => ({ default: module.KeyboardWorkspace })));
 const PowerWorkspace = lazy(() => import("./PowerWorkspace").then(module => ({ default: module.PowerWorkspace })));
+const PeripheralsWorkspace = lazy(() => import("./PeripheralsWorkspace").then(module => ({ default: module.PeripheralsWorkspace })));
 
 export function AppWorkspace({ location, onNavigate, requestedProfile, fanRequest, preferences, navigationRequest, onNavigated }: {
   location: WorkspaceLocation; onNavigate: (location: WorkspaceLocation) => void;
@@ -35,6 +36,7 @@ export function AppWorkspace({ location, onNavigate, requestedProfile, fanReques
     keyboard: <KeyboardWorkspace active={page === "keyboard"} model={model} navigationRequest={navigationRequest} onNavigated={onNavigated} />,
     power: <PowerWorkspace active={page === "power"} model={model} area={powerArea} requestedProfile={requestedProfile}
       onAreaChange={area => onNavigate({ ...location, page: "power", powerArea: area })} />,
+    peripherals: <PeripheralsWorkspace active={page === "peripherals"} />,
     settings: <SettingsWorkspace active={page === "settings"} model={preferences} />,
   };
   return <>{PAGES.filter(entry => entry.id === page || opened.has(entry.id)).map(entry => {

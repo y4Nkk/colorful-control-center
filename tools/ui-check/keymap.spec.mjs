@@ -148,7 +148,7 @@ test("配置导入只预览完整草稿，导出使用同一领域契约", async
   await expect(panel.getByRole("textbox", { name: "映射配置名称" })).toHaveValue("工作映射");
   await expect(panel.getByRole("checkbox", { name: "启用键盘映射", exact: true })).toBeChecked();
   expect(await writes(page)).toHaveLength(0);
-  const download = page.waitForEvent("download"); await panel.getByRole("button", { name: "导出映射草稿" }).click();
+  const download = page.waitForEvent("download"); await panel.getByRole("button", { name: "导出草稿", exact: true }).click();
   expect((await download).suggestedFilename()).toBe("工作映射.keymap.json");
   await panel.getByLabel("导入映射配置", { exact: true }).setInputFiles({ name:"bad.json", mimeType:"application/json", buffer:Buffer.from("bad-json") });
   await expect(panel.getByRole("alert")).toBeVisible();

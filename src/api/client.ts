@@ -44,6 +44,7 @@ export * from "./lightbar";
 export * from "./keyboard";
 export * from "./keymap";
 export * from "./devices";
+export * from "./peripheral-battery";
 export * from "./usb";
 export * from "./lan";
 export * from "./battery";

@@ -48,7 +48,7 @@ fn find_device(qualifies: impl Fn(HDEVINFO, &SP_DEVINFO_DATA) -> Result<bool>) -
             return Ok(true);
         }
     }
-    bail!("DTT设备枚举未正常结束")
+    bail!("动态调校设备枚举未正常结束")
 }
 fn dtt_description(set: HDEVINFO, info: &SP_DEVINFO_DATA) -> Result<bool> {
     let mut text = [0u16; 4096];
@@ -206,7 +206,7 @@ fn uninstall(root: HKEY, view: u32) -> Result<bool> {
             }
         }
     }
-    bail!("DTT安装项枚举未正常结束")
+    bail!("动态调校驱动安装项枚举未正常结束")
 }
 pub(super) fn installed() -> Result<bool> {
     let mut errors = Vec::new();

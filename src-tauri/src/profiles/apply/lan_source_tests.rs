@@ -17,12 +17,12 @@ fn authorization_cleanup_failure_is_reported_after_confirmed_targets_and_keeps_i
             .any(|step| step.step == "网络授权收尾" && !step.ok)
     );
     assert_eq!(
-        f.lan.io.frame.lock().unwrap().devices[0].power_saving(),
+        f.lan.io.frame.lock().unwrap().devices[0].values[&Field::SelectiveSuspend],
         Some(true)
     );
     assert_eq!(
-        initial(&f).devices[0].fields[&Field::PowerSavingMode],
-        Some(Value::string("0"))
+        initial(&f).devices[0].fields[&Field::SelectiveSuspend],
+        false
     );
 }
 
@@ -48,12 +48,12 @@ fn authorization_changes_to_driver_capability_fields_or_record_block_all_profile
             } else {
                 let mut frame = memory.frame.lock().unwrap();
                 match change {
-                    0 => frame.devices[0].identity.driver_version = Some(Value::string("2.0")),
-                    1 => frame.capabilities.power_saving = false,
+                    0 => frame.devices[0].identity.driver = "更换驱动".into(),
+                    1 => { frame.devices[0].values.insert(Field::SelectiveSuspend, None); }
                     _ => {
                         frame.devices[0]
                             .values
-                            .insert(Field::WakeOnLink, Some(Value::string("external")));
+                            .insert(Field::WakeOnPattern, Some(true));
                     }
                 }
             }
@@ -63,28 +63,6 @@ fn authorization_changes_to_driver_capability_fields_or_record_block_all_profile
         assert_eq!(f.lan.io.cancellations.load(Ordering::SeqCst), 1);
         assert!(f.device.0.lock().unwrap().events.is_empty());
     }
-}
-#[test]
-fn a_changed_recommendation_does_not_invalidate_an_explicit_target_or_mode_sequence() {
-    let f = setup();
-    let mut settings = wanted(&f);
-    settings.oem_power_mode = Some(2);
-    let memory = f.lan.io.clone();
-    *f.lan.io.on_authorize.lock().unwrap() = Some(Box::new(move || {
-        memory.frame.lock().unwrap().recommendation = Some(false);
-    }));
-    let steps = apply(&f, &settings);
-    assert!(steps.iter().all(|step| step.ok));
-    assert!(
-        steps
-            .iter()
-            .position(|step| step.step == "OEM 电源模式与联动")
-            .unwrap()
-            < steps
-                .iter()
-                .position(|step| step.step == "网络驱动策略")
-                .unwrap()
-    );
 }
 #[test]
 fn noop_that_changes_after_preparation_cannot_start_an_unprepared_authorization() {
@@ -99,7 +77,7 @@ fn noop_that_changes_after_preparation_cannot_start_an_unprepared_authorization(
     scope.authorize_profile(None).unwrap();
     f.lan.io.frame.lock().unwrap().devices[0]
         .values
-        .insert(Field::PowerSavingMode, Some(Value::string("1")));
+        .insert(Field::SelectiveSuspend, Some(true));
     let _gate = f.hal.begin_write().unwrap();
     assert!(scope.prepare_profile(&f.hal, &target).is_err());
     assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 0);
@@ -124,18 +102,9 @@ fn unknown_or_inapplicable_target_fields_never_pass_the_current_contract() {
     let f = setup();
     let original = wanted(&f);
     let mut cases = Vec::new();
-    for field in [Field::WakeOnSlot, Field::ShutdownWake] {
-        let mut settings = original.clone();
-        settings.lan_policy.as_mut().unwrap().devices[0]
-            .values
-            .insert(field, None);
-        cases.push(settings);
-    }
-    let mut invalid = original.clone();
-    invalid.lan_policy.as_mut().unwrap().devices[0]
-        .values
-        .insert(Field::PowerSavingMode, Some(Value::dword(1)));
-    cases.push(invalid);
+    let mut inapplicable = original.clone();
+    inapplicable.lan_policy.as_mut().unwrap().devices[0].values.insert(Field::DeviceSleepOnDisconnect, true);
+    cases.push(inapplicable);
     let mut invalid = original.clone();
     invalid.lan_policy.as_mut().unwrap().devices.clear();
     cases.push(invalid);
@@ -152,22 +121,6 @@ fn unknown_or_inapplicable_target_fields_never_pass_the_current_contract() {
     assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 0);
 }
 #[test]
-fn unknown_power_values_refuse_capture_while_nonapplicable_and_unsupported_devices_are_omitted() {
-    let f = setup();
-    f.lan.io.frame.lock().unwrap().devices[0]
-        .values
-        .insert(Field::PowerSavingMode, Some(Value::dword(1)));
-    assert!(crate::profiles::capture_current(&f.hal, &f.gpu, f.devices(), &crate::profiles::ProfileGroup::ALL).is_err());
-    f.lan.io.frame.lock().unwrap().capabilities = Capabilities::default();
-    assert!(
-        crate::profiles::capture_current(&f.hal, &f.gpu, f.devices(), &crate::profiles::ProfileGroup::ALL)
-            .unwrap()
-            .lan_policy
-            .is_none()
-    );
-    assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 0);
-}
-#[test]
 fn profile_file_changed_during_authorization_is_rejected_before_outputs() {
     let f = setup();
     let settings = wanted(&f);
@@ -179,7 +132,7 @@ fn profile_file_changed_during_authorization_is_rejected_before_outputs() {
     let mut changed = settings.clone();
     changed.lan_policy.as_mut().unwrap().devices[0]
         .values
-        .insert(Field::PowerSavingMode, Some(Value::string("0")));
+        .insert(Field::SelectiveSuspend, false);
     *f.lan.io.on_authorize.lock().unwrap() = Some(Box::new(move || {
         crate::profiles::save_in(&path, changed, "网络", Some(&revision)).unwrap();
     }));
@@ -207,12 +160,11 @@ fn profile_file_changed_during_authorization_is_rejected_before_outputs() {
 fn concurrent_single_action_waits_for_the_profile_and_cannot_replace_the_initial_record() {
     let f = setup();
     let settings = wanted(&f);
-    let current = f.lan.controller.read(&f.hal).unwrap().unwrap();
+    let current = f.lan.controller.read(&f.hal).unwrap();
     let request = Request {
         expected_revision: current.revision,
         device_id: current.frame.devices[0].identity.instance.clone(),
-        power_saving: Some(false),
-        apply_wake_patch: false,
+        values: std::collections::BTreeMap::from([(Field::SelectiveSuspend, false)]),
     };
     let barrier = Arc::new(std::sync::Barrier::new(2));
     let wait = barrier.clone();
@@ -243,7 +195,7 @@ fn concurrent_single_action_waits_for_the_profile_and_cannot_replace_the_initial
     });
     assert_eq!(f.lan.io.authorizations.load(Ordering::SeqCst), 1);
     assert_eq!(
-        initial(&f).devices[0].fields[&Field::PowerSavingMode],
-        Some(Value::string("0"))
+        initial(&f).devices[0].fields[&Field::SelectiveSuspend],
+        false
     );
 }

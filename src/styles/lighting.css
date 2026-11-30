@@ -121,11 +121,10 @@
 .ccc-lighting-options-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .ccc-lighting-option { display: grid; align-content: start; gap: var(--ccc-space-3); padding: var(--ccc-space-3); }
 .ccc-lighting-option > .ccc-keyboard-setting { padding: 0; }
-.ccc-lighting-option > .ccc-control-status { justify-content: space-between; }
 .ccc-lighting-time { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ccc-space-2); max-width: 300px; }
 .ccc-lighting-time > label { display: grid; gap: var(--ccc-space-1); min-width: 0; color: var(--ccc-text-muted); font-size: var(--ccc-text-xs); }
 .ccc-top-cover { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ccc-top-cover svg { width: 100%; max-height: 100px; }
+.ccc-top-cover .ccc-profile-values > svg[role="img"] { width: 100%; max-height: 100px; }
 
 @container ccc-control (max-width: 640px) {
   .ccc-lighting-controls[data-editable-color="true"] { grid-template-columns: minmax(0, 1fr) auto; }

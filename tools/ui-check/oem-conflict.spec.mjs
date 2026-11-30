@@ -276,10 +276,10 @@ test("供电占用时仍能暂停，PD 与性能选项复用关闭弹窗", async
   expect(await calls(page, "pause_oem_supply_mode")).toHaveLength(1);
   expect(await calls(page, "close_fn_key")).toHaveLength(0);
   await expect(openConflict(supply)).toBeEnabled();
-  await expect(pd.getByRole("combobox", { name: "PD 档位" })).toBeDisabled();
+  await expect(pd.getByRole("combobox", { name: "适配器供电档位" })).toBeDisabled();
   await openConflict(pd).click();
   await prompt(page).getByRole("button", { name: "关闭 FnKey", exact: true }).click();
-  await expect(pd.getByRole("combobox", { name: "PD 档位" })).toBeEnabled();
+  await expect(pd.getByRole("combobox", { name: "适配器供电档位" })).toBeEnabled();
   await expect(toggle).toBeEnabled();
   expect(await calls(page, "resume_oem_supply_mode")).toHaveLength(0);
   expect(await calls(page, "apply_pd_level")).toHaveLength(0);

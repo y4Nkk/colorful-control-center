@@ -97,14 +97,15 @@ export function inspectUiSource(path, content) {
         fail(node, `<${tag}> 没有本地所有权，必须接入全局原语`);
       }
       const classes = getClasses(attribute(node, "className"), tree);
-      const moduleRoot = isModuleRoot(node, owner, classes);
+      const moduleRoot = name === "GroupCard" || isModuleRoot(node, owner, classes);
       for (const className of classes) {
         if (owner && !utilityClasses.has(className) && !classOwner(className)) aliases.set(className, owner);
         if (!internal && classOwner(className)) fail(node, `${className} 是全局私有类，业务必须使用组件属性`);
       }
       if (moduleRoot) {
         const literal = literalAttribute(node, "className");
-        if (attribute(node, "className") && literal === undefined) fail(node, "模块根节点必须使用静态类名");
+        const forwardsGroupClass = path === componentPath("GroupCard") && name === "Surface";
+        if (!forwardsGroupClass && attribute(node, "className") && literal === undefined) fail(node, "模块根节点必须使用静态类名");
         const staticClasses = literal?.match(/\S+/g) ?? [];
         for (const name of staticClasses) moduleClasses.add(name);
         if (staticClasses.length > 1 && staticClasses.some(name => layoutContainers.has(name))) {

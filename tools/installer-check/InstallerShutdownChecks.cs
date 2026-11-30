@@ -85,7 +85,8 @@ internal static partial class InstallerChecks
                 Assert(log.Contains("WindowsErrorCode") && !log.Contains("administrator authorization"),
                     "An application veto preserves its diagnostics without requesting elevation");
                 Capture(update, "10-close-refused");
-                Click(update, "secondary");
+                Assert(Field<Button>(update, "close").IsEnabled, "The window can close after a refused shutdown");
+                Click(update, "close");
             }
             finally { StopFixture(controller); }
         }

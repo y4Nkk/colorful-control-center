@@ -22,7 +22,7 @@ impl Control {
             [&self.endpoint, &self.volume_part, &self.mute_part]
                 .into_iter()
                 .all(|id| !id.is_empty() && id.len() <= 4096 && !id.chars().any(char::is_control)),
-            "原厂PC Beep控件身份无效"
+            "原厂蜂鸣提示音控件身份无效"
         );
         Ok(())
     }

@@ -215,7 +215,7 @@ pub(crate) fn ensure_fan_allowed_on(io: &impl ModeIo, fan: FanTarget) -> Result<
 
 pub(crate) fn validate_active_fan(turbo: bool, fan: FanTarget) -> Result<()> {
     if turbo && matches!(fan, FanTarget::Firmware(FAN_MODE_NOISELESS)) {
-        bail!("Turbo 风扇与{NOISELESS_FAN_LABEL}不能同时开启");
+        bail!("风扇加速与{NOISELESS_FAN_LABEL}不能同时开启");
     }
     if turbo
         && matches!(
@@ -223,7 +223,7 @@ pub(crate) fn validate_active_fan(turbo: bool, fan: FanTarget) -> Result<()> {
             FanTarget::Firmware(FAN_MODE_CUSTOM) | FanTarget::Software
         )
     {
-        bail!("Turbo 风扇不能与自定义固件风扇曲线或软件风扇曲线同时启用");
+        bail!("风扇加速不能与自定义固件风扇曲线或软件风扇曲线同时启用");
     }
     Ok(())
 }

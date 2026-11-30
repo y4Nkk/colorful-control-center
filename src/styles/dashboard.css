@@ -28,8 +28,11 @@
 
 .ccc-facts[data-density="compact"] { row-gap: var(--ccc-space-2); }
 .ccc-facts[data-layout="rows"] { grid-template-columns: fit-content(40%) minmax(0, 1fr); align-items: baseline; }
-.ccc-facts:is([data-layout="rows"], [data-layout="comparison"]) > .ccc-fact-row { display: contents; }
-.ccc-facts[data-layout="rows"]:has(> .ccc-fact-row > .ccc-fact-label[data-icon]) > .ccc-fact-row > .ccc-fact-label:not([data-icon]) {
+.ccc-facts[data-layout="settings"] { grid-template-columns: minmax(0, 1fr) fit-content(40%); align-items: center; }
+.ccc-facts[data-layout="settings"] .ccc-fact-value { justify-self: end; text-align: end; }
+.ccc-facts:is([data-layout="rows"], [data-layout="settings"], [data-layout="comparison"]) > .ccc-fact-row { display: contents; }
+.ccc-facts:is([data-layout="rows"], [data-layout="settings"]):has(> .ccc-fact-row > .ccc-fact-label[data-icon])
+  > .ccc-fact-row > .ccc-fact-label:not([data-icon]) {
   padding-inline-start: calc(var(--ccc-space-5) + var(--ccc-space-2));
 }
 

@@ -18,7 +18,6 @@ namespace ColorfulControlCenter.Installer
 
     internal sealed partial class InstallerWindow : Window
     {
-        private const double ShadowMargin = 16;
         private readonly Func<InstallationRequest, IProgress<InstallProgress>, Func<bool>, Task<bool>> install;
         private readonly Action<string> launch;
         private readonly string registeredDirectory;
@@ -33,8 +32,9 @@ namespace ColorfulControlCenter.Installer
         private StackPanel body;
         private TextBox directoryBox;
         private TextBlock locationError;
+        private Expander locationErrorDetails;
         private TextBlock heading;
-        private TextBlock phaseStatus;
+        private TextBlock progressValue;
         private ProgressBar progressBar;
         private Button primary, secondary, changeLocation, close;
 
@@ -55,11 +55,13 @@ namespace ColorfulControlCenter.Installer
             if (SystemParameters.HighContrast) ApplyHighContrastPalette();
             CheckRegisteredTarget();
             editingLocation = recoveryReason != null;
-            FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
+            var fontBase = new Uri("pack://application:,,,/");
+            FontFamily = new FontFamily(fontBase, Product.InterfaceFontStack);
+            Resources["PathFont"] = new FontFamily(fontBase, Product.PathFontStack);
             Size available = workArea ?? SystemParameters.WorkArea.Size;
             SizeToContent = SizeToContent.Manual;
-            Width = Math.Min(960 + 2 * ShadowMargin, available.Width);
-            Height = Math.Min(520 + 2 * ShadowMargin, available.Height);
+            Width = Math.Min(768, available.Width);
+            Height = Math.Min(512, available.Height);
             MinWidth = MaxWidth = Width;
             MinHeight = MaxHeight = Height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -69,7 +71,7 @@ namespace ColorfulControlCenter.Installer
             Background = Brushes.Transparent;
             UseLayoutRounding = true;
             WindowChrome.SetWindowChrome(this, new WindowChrome {
-                CaptionHeight = 48 + ShadowMargin, ResizeBorderThickness = new Thickness(0),
+                CaptionHeight = 48, ResizeBorderThickness = new Thickness(0),
                 GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
             });
             Content = BuildLayout();
@@ -105,13 +107,15 @@ namespace ColorfulControlCenter.Installer
 
         private void ApplyHighContrastPalette()
         {
-            Resources["Canvas"] = Resources["Surface"] = SystemColors.WindowBrush;
+            Resources["Surface"] = SystemColors.WindowBrush;
             Resources["Ink"] = Resources["Muted"] = Resources["Error"] = SystemColors.WindowTextBrush;
             Resources["MutedSurface"] = SystemColors.ControlBrush;
-            Resources["ControlHover"] = Resources["ControlPress"] = SystemColors.ControlBrush;
+            Resources["Glass"] = Resources["GlassHover"] = Resources["GlassPress"] = SystemColors.ControlBrush;
+            Resources["ProgressTrack"] = SystemColors.ControlBrush;
             Resources["Hairline"] = Resources["FieldEdge"] = SystemColors.WindowTextBrush;
-            Resources["ActionInk"] = Resources["FocusInk"] = SystemColors.WindowTextBrush;
-            Resources["ActionFill"] = SystemColors.HighlightBrush;
+            Resources["GlassEdge"] = Resources["PrimaryEdge"] = SystemColors.WindowTextBrush;
+            Resources["ActionFill"] = Resources["PrimaryGlass"] = Resources["PrimaryHover"] =
+                Resources["PrimaryPress"] = SystemColors.HighlightBrush;
             Resources["OnAction"] = SystemColors.HighlightTextBrush;
         }
 
@@ -180,11 +184,10 @@ namespace ColorfulControlCenter.Installer
                 locationEditStart = selectedDirectory;
                 ShowStep(InstallerStep.Confirm);
             }
-            locationError.Text = message;
-            locationError.Visibility = Visibility.Visible;
+            SetLocationError(message);
             directoryBox.Focus();
-            locationError.BringIntoView();
-            Announce(locationError);
+            locationErrorDetails.BringIntoView();
+            Announce(locationErrorDetails);
         }
 
         private async Task Install()
@@ -260,8 +263,10 @@ namespace ColorfulControlCenter.Installer
                 : Updating ? "重试更新" : "重试安装";
             AutomationProperties.SetName(primary, primary.Content.ToString());
             primary.IsEnabled = !busy;
-            secondary.Content = step == InstallerStep.Confirm ? "取消" : "关闭";
-            AutomationProperties.SetName(secondary, secondary.Content.ToString());
+            bool changeFailedLocation = step == InstallerStep.Install && !busy && !Updating;
+            secondary.Content = changeFailedLocation ? "更改位置…" : "关闭";
+            AutomationProperties.SetName(secondary, changeFailedLocation ? "更改安装位置" : "关闭");
+            secondary.Visibility = step == InstallerStep.Complete || changeFailedLocation ? Visibility.Visible : Visibility.Collapsed;
             secondary.IsEnabled = !busy;
             close.IsEnabled = !busy;
             actions.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
@@ -307,23 +312,26 @@ namespace ColorfulControlCenter.Installer
 
         private void UpdateProgress(InstallProgress progress)
         {
-            if (!busy || phaseStatus == null) return;
+            if (!busy || progressBar == null) return;
             bool preparing = progress.Fraction.HasValue;
-            phaseStatus.Text = preparing ? progress.Phase.TrimEnd('…') + " " + progress.Fraction.Value.ToString("P0")
-                : progress.Phase;
             if (progressBar.IsIndeterminate == preparing)
             {
                 progressBar.IsIndeterminate = !preparing;
                 AutomationProperties.SetName(progressBar, preparing ? "准备安装文件进度" : "安装进行中");
-                Announce(phaseStatus);
             }
-            else if (!preparing) Announce(phaseStatus);
             progressBar.Value = progress.Fraction ?? 0;
+            progressValue.Text = preparing ? Math.Floor(progressBar.Value * 100).ToString("0") + "%" : String.Empty;
+            progressValue.Visibility = preparing ? Visibility.Visible : Visibility.Hidden;
+            if (heading.Text != progress.Phase)
+            {
+                heading.Text = progress.Phase;
+                Announce(heading);
+            }
         }
 
-        private static void Announce(TextBlock text)
+        private static void Announce(UIElement element)
         {
-            var peer = UIElementAutomationPeer.CreatePeerForElement(text);
+            var peer = UIElementAutomationPeer.CreatePeerForElement(element);
             if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
 

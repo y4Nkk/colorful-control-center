@@ -26,6 +26,7 @@
 @import "./module-layout.css";
 @import "./dashboard.css";
 @import "./control.css";
+@import "./group-card.css";
 @import "./lighting.css";
 @import "./configuration-visuals.css";
 @import "./gpu-visuals.css";
@@ -36,6 +37,7 @@
 @import "./mode-presets.css";
 @import "./monitoring.css";
 @import "./battery-visuals.css";
+@import "./peripheral-battery.css";
 @import "./power-settings.css";
 @import "./switch.css";
 @import "./settings.css";

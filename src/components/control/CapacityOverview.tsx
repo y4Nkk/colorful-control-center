@@ -1,8 +1,7 @@
 import { memo } from "react";
 import { Surface } from "../Surface";
 import { Icon } from "../Icon";
-import type { HardwareCapacity, MemoryModule, SystemInventory } from "../../api/client";
-import type { MemorySample } from "../../app/useSystemOverview";
+import type { HardwareCapacity, MemoryModule, MemorySample, SystemInventory } from "../../api/client";
 import { HardwareCardHeader } from "./HardwareCardHeader";
 import { FactList } from "../FactList";
 import { formatCapacity, formatParameter } from "../../lib/format-parameters";
@@ -37,7 +36,7 @@ function CapacityBar({ values, label }: { values: CapacityValues; label: string 
 }
 
 function MemoryUsage({ values, speedMts, history }: { values: CapacityValues | null; speedMts: number | null; history: readonly MemorySample[] }) {
-  const points = history.map(({ atMs, capacity }) => ({ atMs, value: capacityValues(capacity)?.usedPercent ?? null }));
+  const points = history.map(({ sampledAtMs, capacity }) => ({ atMs: sampledAtMs, value: capacityValues(capacity)?.usedPercent ?? null }));
   const color = "var(--ccc-chart-purple)";
   return <>
     <div className="ccc-overview-metrics">
@@ -96,11 +95,11 @@ function memoryModuleValue(module: MemoryModule) {
   ].filter(Boolean).join(" · ") || "未知";
 }
 
-export const CapacityOverview = memo(function CapacityOverview({ inventory, capacity, memoryHistory, reportedClockMhz, referenceClockMhz }: {
-  inventory: SystemInventory | null; capacity: HardwareCapacity | null; memoryHistory: readonly MemorySample[];
+export const CapacityOverview = memo(function CapacityOverview({ inventory, memoryHistory, reportedClockMhz, referenceClockMhz }: {
+  inventory: SystemInventory | null; memoryHistory: readonly MemorySample[];
   reportedClockMhz: number | null; referenceClockMhz: number | null;
 }) {
-  const memory = capacityValues(capacity);
+  const memory = capacityValues(memoryHistory[memoryHistory.length - 1]?.capacity);
   const storage = inventory?.volumes;
   const volumes = storage ?? [];
   const speedMts = inventory?.memorySpeedMts ?? null;

@@ -1,16 +1,15 @@
 import { Surface } from "../Surface";
-import type { HardwareSnapshot } from "../../api/client";
-import type { MemorySample, SystemOverview } from "../../app/useSystemOverview";
+import type { HardwareSnapshot, MemorySample, SystemInventory } from "../../api/client";
 import { HardwareCardHeader } from "./HardwareCardHeader";
 import { CapacityOverview } from "./CapacityOverview";
 import { CpuParameters, GpuParameters } from "./HardwareParameters";
 import { ProcessorReadings } from "./ProcessorReadings";
 
-export function HardwareReadings({ live, samples, overview, memoryHistory, retainCpuFrequency }: {
+export function HardwareReadings({ live, samples, inventory, memoryHistory, retainCpuFrequency }: {
   live: HardwareSnapshot | null; samples: readonly HardwareSnapshot[];
-  overview: SystemOverview; memoryHistory: MemorySample[]; retainCpuFrequency: boolean;
+  inventory: SystemInventory | null; memoryHistory: readonly MemorySample[]; retainCpuFrequency: boolean;
 }) {
-  const cpuIdentity = overview.inventory?.cpu;
+  const cpuIdentity = inventory?.cpu;
   const vendor = cpuIdentity?.vendor;
   const cpuBrand = vendor === "intel" || vendor === "amd" ? vendor : null;
   return <div className="ccc-module-grid">
@@ -28,7 +27,7 @@ export function HardwareReadings({ live, samples, overview, memoryHistory, retai
         <ProcessorReadings part="GPU" live={live} samples={samples} />
       </Surface>
     </div>
-    <CapacityOverview inventory={overview.inventory} capacity={overview.memory} memoryHistory={memoryHistory}
+    <CapacityOverview inventory={inventory} memoryHistory={memoryHistory}
       reportedClockMhz={live?.oemMemory?.reportedClockMhz ?? null} referenceClockMhz={live?.oemMemory?.referenceClockMhz ?? null} />
   </div>;
 }

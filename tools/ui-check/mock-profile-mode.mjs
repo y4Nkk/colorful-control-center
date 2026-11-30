@@ -67,7 +67,7 @@ export async function previewProfileMode(data, settings) {
   if (settings.performanceOptions) target = modePreviewTarget(data, mode, settings.performanceOptions);
   if (target.gpu?.status !== "ready") throw new Error(target.gpu?.value ?? "档案模式GPU事实缺失");
   target.gpu.value.stages = profileNodeStages(target, settings);
-  if (target.dtt && data.performanceOptions.dttDriverAvailable !== true) throw new Error("未确认Dynamic Tuning驱动，不能激活DTT");
+  if (target.dtt && data.performanceOptions.dttDriverAvailable !== true) throw new Error("未确认动态调校驱动，不能激活动态调校");
   target.revision = JSON.stringify([target, data.acMode, data.modeEnergy, data.performanceOptions.current]);
   return target;
 }

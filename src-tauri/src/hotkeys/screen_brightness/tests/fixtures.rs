@@ -204,6 +204,9 @@ impl PowerAccess for Memory {
     fn activate(&self, plan: u128) -> Result<()> {
         Io::activate(self, plan)
     }
+    fn check_usb_write(&self, _: bool) -> Result<()> {
+        anyhow::bail!("此隔离提供者未注入外设接口休眠权限")
+    }
     fn usb(&self, _: u128) -> Result<[u32; 2]> {
         bail!("不允许访问USB字段")
     }

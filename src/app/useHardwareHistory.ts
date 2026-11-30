@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { onHardwareSnapshot, updateHardwareMonitoring, toCommandError, type HardwareSnapshot } from "../api/client";
+import { onHardwareMonitoring, updateHardwareMonitoring, toCommandError,
+  type HardwareMonitoringUpdate, type HardwareSnapshot, type MemorySample } from "../api/client";
 
-export const HARDWARE_HISTORY_MS = 5 * 60_000;
+export const MONITORING_HISTORY_MS = 5 * 60_000;
 export const HARDWARE_HISTORY_GAP_MS = 5_000;
 export const CPU_READING_MAX_AGE_MS = 2_500;
 const STALE_MS = 3_000;
@@ -16,8 +17,9 @@ export function freshCpuReading(sample: HardwareSnapshot | null) {
 interface History {
   live: HardwareSnapshot | null;
   samples: readonly HardwareSnapshot[];
+  memoryHistory: readonly MemorySample[];
 }
-const emptyHistory: History = { live: null, samples: [] };
+const emptyHistory: History = { live: null, samples: [], memoryHistory: [] };
 const emptyStatus = { connected: false, mode: null as number | null, fanOffline: false, gpuPaused: false,
   stale: false, error: null as string | null };
 let history = emptyHistory;
@@ -36,15 +38,27 @@ function updateStatus(changes: Partial<typeof status>) {
   if (changed.some(key => status[key] !== changes[key])) status = { ...status, ...changes };
 }
 
-function accept(live: HardwareSnapshot) {
-  const previous = history.live?.sampledAtMs;
-  const samples = previous !== undefined && live.sampledAtMs < previous ? [] : history.samples;
-  history = { live, samples: [...samples.filter(sample => sample.sampledAtMs < live.sampledAtMs &&
-    sample.sampledAtMs >= live.sampledAtMs - HARDWARE_HISTORY_MS), live].slice(-301) };
-  previousArrival = performance.now();
-  updateStatus({ connected: true, mode: live.oemPowerMode, fanOffline: !live.dchuAvailable,
-    gpuPaused: live.nvidiaSuspended, stale: false, error: null });
+function append<T extends { sampledAtMs: number }>(samples: readonly T[], sample: T, oldest: number) {
+  return [...samples.filter(value => value.sampledAtMs >= oldest && value.sampledAtMs < sample.sampledAtMs), sample];
+}
+
+function accept(update: HardwareMonitoringUpdate) {
+  if (update.kind === "history") {
+    history = { live: update.hardware[update.hardware.length - 1] ?? null,
+      samples: update.hardware, memoryHistory: update.memory };
+  } else if (update.kind === "hardware") {
+    history = { ...history, live: update.sample, samples: append(history.samples, update.sample, update.oldestSampledAtMs) };
+  } else {
+    history = { ...history, memoryHistory: append(history.memoryHistory, update.sample, update.oldestSampledAtMs) };
+  }
+  const live = update.kind === "memory" ? null : history.live;
+  if (live) {
+    previousArrival = performance.now();
+    updateStatus({ connected: true, mode: live.oemPowerMode, fanOffline: !live.dchuAvailable,
+      gpuPaused: live.nvidiaSuspended, stale: false, error: null });
+  }
   publish();
+  return live !== null;
 }
 
 function setDemand(active: boolean) {
@@ -75,10 +89,9 @@ function connect() {
     if (age >= STALE_MS) expire();
     else timer = setTimeout(expire, STALE_MS - age);
   };
-  void onHardwareSnapshot(snapshot => {
+  void onHardwareMonitoring(update => {
     if (disposed) return;
-    accept(snapshot);
-    arm();
+    if (accept(update)) arm();
   }).then(stop => {
     if (disposed) { stop(); return; }
     off = stop;

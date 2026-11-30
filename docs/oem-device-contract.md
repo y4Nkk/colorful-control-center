@@ -89,29 +89,11 @@ Windows显示模式接口使用[ChangeDisplaySettingsExW](https://learn.microsof
 
 事件46相关20项PD领域、15项平台档案、86项热键及28项相关页面检查通过；另复核5项PD页面与深浅宽窄布局。仅使用内存固件和模拟IPC，未调用真实PD命令、适配器或OutLog。
 
-## USB与LAN原厂分支追踪
+## 外设接口休眠与网卡策略的原厂来源
 
-FnKey.Features.Workaround_USBSelectiveSuspendControl由page7 v1.0 byte23 bit0声明，读取cmd4/sub53：0不干预，1调用powerlife.dll ordinal41的SetUSB(1)，2调用SetUSB(0)，随后重新激活当前计划。静态核对原库SHA256 CABD0A2C74B3F1D6EB7BE4B3E0E601BD855E9B6694009BA980F6244C141405E2、RVA4b30，确认同时写平衡/高性能/节能三计划AC/DC；子组2a737441-1930-4402-8d77-b2bebba308a3、设置48e6b7a6-50f5-4782-a5d4-53bb8f07e226。它不是USB充电开关或固件setter。
+原厂 FnKey 的 cmd4/sub53 报告外设接口选择性暂停建议，powerlife.dll 将建议写入 Windows 电源计划。原厂网络功能以 cmd4/sub52 建议和驱动注册表补丁给出节能及唤醒配置。Deep S5 保有原厂只读链路。
 
-platform/usb拥有三个现存标准计划的现值、固件建议、修订及字段级初始基线；hal/power_plan是唯一Windows传输。目标的null表示保留，每个实际尝试字段在写前登记原值；写后回读，首错逆序补偿已尝试字段。缺失计划不创建，选中字段原值未知时拒绝写入；已有有效基线允许恢复未知当前值或丢失能力后的本次字段。重载实际活动计划，外部切换不强制切回旧计划；校准及原厂控制者检查在写入前执行。
-
-档案usbPolicy保存每个标准计划各自的AC/DC值，不把异构值压成统一开关；null仅保留，全部未知则拒绝捕获。模式联动只授权已准备的目标活动计划；USB执行重检字段并保持该计划，其他外部切换拒绝。单项统一草稿转换为同一逐字段事务，初始基线只记录尝试字段；补偿刷新实际活动计划，不创建计划或覆盖未修改字段。
-
-USB由read_usb_policy/apply_usb_policy/restore_usb_policy及 api/usb.ts 提供逐供电字段即时切换和初始恢复。`read_usb_policy` 返回 Windows 当前活动计划的 AC/DC 设置 `activeValues`，可读自定义计划。固件没有声明支持或固件建议读取失败时，页面只读展示活动计划值。固件读取失败时的写入和恢复检查仍以原读取错误为准，已确认的能力缺失可继续使用既有初始恢复。系统设置回读与外设的实际休眠分别验收。
-
-ControlLanPowerSaving由byte21 bit7声明，读取cmd4/sub52的1/2后委托cc30wk 0x0028的1/0；原助手ControlLanPowerSavingMode修改网络类已有PowerSavingMode字符串。另一条SetWakeUpOnLan委托0x002e，助手扫描存在S5WakeOnLan/ShutdownWake/WakeOnSlot的驱动项并修改PnPCapabilities，部分项还改WakeOnLink。它们是驱动策略补丁，不能据此构造一个未经设备绑定、原值保存和恢复的通用LAN固件开关。Deep S5仍只有已确认的sub57读取链路。
-
-platform/lan现已接入这两类驱动策略。WMI122 bit5声明唤醒补丁，page7 v1 byte21 bit7声明节能；sub52的0保留无建议。原生只枚举当前存在的网络设备，以实例、SPDRP_DRIVER网络类数值子键、NetCfgInstanceId、DriverVersion及MatchingDeviceId绑定。固定读取六字段，只有PowerSavingMode、PnPCapabilities和WakeOnLink可写；节能为REG_SZ0/1，唤醒为DWORD256及条件REG_SZ2，不重启网卡。
-
-read_lan_policy/preview_lan_policy/apply_lan_policy/restore_lan_policy通过api/lan.ts提供。预览摘要绑定完整帧和初始文件；授权进程重新读取，逐尝试字段原子登记基线后再写入，补偿仅覆盖已尝试字段。lan-recovery.json严格版本1、原子替换，保存原始类型/字节及缺失状态，恢复缺失值执行精确删除，外部改写或驱动更换拒绝旧操作。读取不提权，原厂控制者、校准及软件风扇运行时禁止请求授权；共用hal/authorization的隐藏同可执行文件工作进程。
-
-LAN授权等待在HAL锁外，子进程完成授权和租约检查后通知就绪，收到许可前不访问设备。父进程重新取锁后核对来源及互斥，子进程许可后再次核对；工作进程保留到结束，同一授权处理执行和本次补偿。取消或父进程退出会补偿已尝试字段，未执行时不访问设备。等待受显式取消和父进程生命周期约束，不用固定超时打断其他设备准备。
-
-Invocation只含父PID/唯一事件、会话目录及请求摘要，请求与响应保存在当前恢复目录下的本次临时目录，分别限制128KiB/256KiB；读写及严格字段校验一致，响应阶段/序号须匹配。旧单次参数移除。异常退出保留诊断，正常收尾确认子进程退出后清理临时目录。
-
-lanPolicy档案目标绑定能力、逐设备完整驱动身份及适用的三个固定字段。节能须为原厂字符串0/1；唤醒字段保留原始类型/字节和缺失值，缺失目标表示移除现有值，不是保留。实际设备仍须满足原厂哨兵条件。单项与档案共用Scope和首次持久基线；全域预检、锁外准备授权、二次全域预检及后续失败补偿使用同一会话。事务只恢复实际尝试字段，当前值变成外部新值或记录所有权变化时拒绝覆盖。模式改变只读建议不影响明确目标的修订。
-
-36项LAN领域/控制器、20项新增LAN档案及全部181项档案回归、6项授权进程、12项软件风扇/假监护进程和48项相关页面检查通过。覆盖多设备、写前记录、跨重开、补偿、类型、源/文件变化、HAL锁外授权、软件曲线恢复、父进程退出和诊断保留。假进程与内存IO不运行真实设备、UAC、注册表或生产辅助进程；配置回读不表示物理节能或关机唤醒效果。
+当前应用使用 Windows 计划权限与驱动属性。契约、恢复与权限边界归 [硬件架构](design.md)。
 
 ## Deep S5与XMP来源范围
 

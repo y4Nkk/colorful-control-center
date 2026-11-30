@@ -8,8 +8,8 @@ import { PlatformPower } from "../components/control/PlatformPower";
 import { UsbPowerPolicy } from "../components/control/UsbPowerPolicy";
 import { LanPolicy } from "../components/control/LanPolicy";
 import { WindowsPowerPlans } from "../components/control/WindowsPowerPlans";
-import { Icon } from "../components/Icon";
-import { Surface } from "../components/Surface";
+import { WindowsPowerRules } from "../components/control/WindowsPowerRules";
+import { GroupCard } from "../components/GroupCard";
 import type { HardwareWorkspaceProps } from "./useControlModel";
 import { ProfilesWorkspace } from "./ProfilesWorkspace";
 import { POWER_AREAS, type PowerArea } from "./navigation";
@@ -33,13 +33,11 @@ function PowerSettings({ active, model }: HardwareWorkspaceProps) {
   return <div className="ccc-control" data-module-layout="power">
     <WindowsPowerPlans active={active} revision={revisions.mode} onPlanChanged={refreshSystemPolicy} />
     <BatterySettings active={active} revision={deviceRevision} onPolicyChanged={refreshSystemPolicy} />
-    <Surface as="section" variant="group" className="ccc-panel ccc-power-profiles" aria-labelledby="power-profile-heading">
-      <div className="ccc-panel-head">
-        <h2 id="power-profile-heading" className="ccc-panel-title"><Icon name="profiles" />档案应用</h2>
-      </div>
+    <WindowsPowerRules active={active} revision={revisions.mode} onChanged={refreshSystemPolicy} />
+    <GroupCard title="档案应用" icon="profiles" className="ccc-power-profiles">
       <StartupProfilePicker active={active} />
       <PowerProfilePolicy active={active} revision={deviceRevision} />
-    </Surface>
+    </GroupCard>
     <SupplyModeSettings active={active} revision={deviceRevision} onSettled={refreshAll} />
     <PlatformPower active={active} revision={revisions.mode} />
     <div className="ccc-module-grid" data-module-layout="adaptive">

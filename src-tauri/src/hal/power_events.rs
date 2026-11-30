@@ -65,10 +65,10 @@ fn route(modern_standby: Option<bool>, policy: DisplayPolicy) -> Route {
         match policy {
             DisplayPolicy::Allowed => (),
             DisplayPolicy::DeepS5Enabled => {
-                warnings.push("Deep S5已开启，按原厂规则跳过显示关闭／开启分支".into())
+                warnings.push("关机深度节能已开启，按原厂规则跳过屏幕开关通知".into())
             }
             DisplayPolicy::Unknown => {
-                warnings.push("Deep S5条件未知，仅使用系统挂起和恢复通知".into())
+                warnings.push("关机深度节能状态未知，当前使用系统挂起和恢复通知".into())
             }
         }
     }

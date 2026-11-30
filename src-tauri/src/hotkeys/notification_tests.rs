@@ -16,7 +16,7 @@ fn all_notifications_describe_reports_without_querying_or_returning_device_contr
         (Notice::MobileNetwork(false), "移动网络", "已关闭"),
         (Notice::MobileNetwork(true), "移动网络", "已开启"),
         (Notice::DustRunning, "风扇除尘", "正在运行"),
-        (Notice::TurboFan, "Turbo 风扇", "已开启"),
+        (Notice::TurboFan, "风扇加速", "已开启"),
         (Notice::Charger(true), "充电状态", "开始充电"),
         (Notice::Charger(false), "充电状态", "停止充电"),
     ];

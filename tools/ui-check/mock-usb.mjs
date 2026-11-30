@@ -1,41 +1,41 @@
 export function invokeUsb(data, command, args) {
+  const state = data.usb;
+  const activeId = data.windowsPlans?.activeId ?? "22222222-2222-2222-2222-222222222222";
+  const active = state.plans.find(plan => plan.id === activeId);
+  const activeValues = active ? { ac: active.ac, dc: active.dc } : { ac: null, dc: null };
+  const planName = data.windowsPlans?.plans.find(plan => plan.id === activeId)?.name ?? "隔离当前计划";
+  const blocked = data.calibration.workerRunning || data.calibration.recoveryRequired ? "电池校准期间不能修改系统电源计划" : null;
+  const acBlockedReason = blocked ?? state.acBlockedReason ?? (activeValues.ac === null ? "Windows 未报告可恢复的当前设置" : null);
+  const dcBlockedReason = blocked ?? state.dcBlockedReason ?? (activeValues.dc === null ? "Windows 未报告可恢复的当前设置" : null);
+  const restoreBlockedReason = blocked ?? state.restoreBlockedReason;
+  const revision = JSON.stringify([state.revision, activeId, activeValues, state.initial]);
   if (command === "read_usb_policy") {
     if (data.usbReadFault) throw new Error(data.usbReadFault);
-    const value = structuredClone(data.usb);
-    const active = value.plans.find(plan => plan.id === value.activePlan);
-    if (active) value.activeValues = { ac: active.ac, dc: active.dc };
-    if (data.calibration.workerRunning || data.calibration.recoveryRequired) {
-      value.blockedReason = value.restoreBlockedReason = "电池校准期间不能修改系统电源计划";
-    }
-    return value;
+    return structuredClone({ revision, planName, activeValues, acBlockedReason, dcBlockedReason, restoreBlockedReason,
+      initial: state.initial });
   }
-  const profile = data.usb;
   const expected = args.request?.expectedRevision ?? args.expectedRevision;
-  if (expected !== profile.revision) throw new Error("USB 选择性暂停、系统计划或固件建议已变化，请重新读取后重试");
-  const restoring = command === "restore_usb_policy";
-  if (restoring ? profile.restoreBlockedReason : profile.blockedReason) throw new Error(restoring ? profile.restoreBlockedReason : profile.blockedReason);
-  if (data.calibration.workerRunning || data.calibration.recoveryRequired) throw new Error("电池校准期间不能修改系统电源计划");
-  if (restoring) {
-    for (const initial of profile.initial) {
-      const current = profile.plans.find(plan => plan.id === initial.id);
-      if (!current) throw new Error("初始快照对应的计划已删除");
-      for (const field of ["ac", "dc"]) if (initial[field] !== null) current[field] = initial[field];
+  if (expected !== revision) throw new Error("电源计划、休眠设置或恢复记录已变化，请重新读取后调整");
+  if (command === "restore_usb_policy") {
+    if (restoreBlockedReason) throw new Error(restoreBlockedReason);
+    for (const initial of state.initial) {
+      const plan = state.plans.find(plan => plan.id === initial.id);
+      if (!plan) throw new Error("初始快照对应的计划已删除");
+      for (const field of ["ac", "dc"]) if (initial.values[field] !== null) plan[field] = initial.values[field];
     }
-  } else {
-    if (!profile.supported) throw new Error("固件未声明 USB 选择性暂停");
-    const target = args.request.values;
-    for (const plan of profile.plans) {
-      for (const field of ["ac", "dc"]) {
-        if (target[field] === null || target[field] === plan[field]) continue;
-        if (plan[field] === null) throw new Error("USB原始设置未知");
-        let initial = profile.initial.find(value => value.id === plan.id);
-        if (!initial) { initial = { id: plan.id, ac: null, dc: null }; profile.initial.push(initial); }
-        initial[field] ??= plan[field];
-        if (!data.usbFault) plan[field] = target[field];
-      }
-    }
+    state.initial = [];
+    return null;
+  }
+  const target = args.request.values;
+  const fields = ["ac", "dc"].filter(field => target[field] !== null && target[field] !== activeValues[field]);
+  const issue = fields.includes("ac") && acBlockedReason || fields.includes("dc") && dcBlockedReason;
+  if (issue) throw new Error(issue);
+  for (const field of fields) {
+    let initial = state.initial.find(value => value.id === active.id);
+    if (!initial) { initial = { id: active.id, name: planName, values: { ac: null, dc: null } }; state.initial.push(initial); }
+    initial.values[field] ??= active[field];
+    if (!data.usbFault) active[field] = target[field];
   }
   if (data.usbFault) { const error = data.usbFault; data.usbFault = null; throw new Error(error); }
-  profile.revision = `usb-${data.usbRevision = (data.usbRevision ?? 0) + 1}`;
   return null;
 }

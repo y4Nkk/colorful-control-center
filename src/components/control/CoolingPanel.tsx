@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { Button } from "../Button";
 import { DetailsDialog } from "../DetailsDialog";
 import { OemConflictAction } from "../OemConflictAction";
@@ -39,11 +39,9 @@ export function CoolingPanel({ active, revision, onSettled }: {
   const errors = [model.actionError, model.fanError, profile?.customError, model.options.error].filter(Boolean);
   const warnings = [...new Set([...(profile?.warnings ?? []), ...(model.options.value?.warnings ?? [])])];
   return (
-    <Surface as="section" variant="group" className="ccc-panel" aria-label="散热控制" aria-busy={model.busy || undefined}>
-      <div className="ccc-panel-head">
-        <h2 className="ccc-panel-title"><Icon name="fan" />散热控制</h2>
-        <div className="ccc-module-tools">
-          {model.writing && <Loading embedded label="正在应用…" />}
+    <GroupCard title="散热控制" icon="fan" aria-busy={model.busy || undefined}
+      actions={<>
+        {model.writing && <Loading embedded label="正在应用…" />}
           <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取散热控制" disabled={model.busy} onClick={model.retry} />
           <DetailsDialog title="风扇说明与诊断">
             <section><h3>参数说明</h3><ParameterDescriptions items={FAN_HELP} /></section>
@@ -51,8 +49,7 @@ export function CoolingPanel({ active, revision, onSettled }: {
               {warnings.map(warning => <p key={warning} className="ccc-control-caption is-warn"><Icon name="warning" size={16} />{warning}</p>)}
             </section>}
           </DetailsDialog>
-        </div>
-      </div>
+      </>}>
       {!!errors.length && <div role="alert" className="ccc-control-error">{[...new Set(errors)].join("；")}
         <Button icon="refresh" variant="ghost" size="compact" type="button" disabled={model.busy} onClick={model.retry}>重试</Button></div>}
       <OemConflictAction issues={[model.actionError, model.options.value?.blockedReason]} disabled={model.busy} onClosed={model.retry} />
@@ -63,6 +60,6 @@ export function CoolingPanel({ active, revision, onSettled }: {
         <FanWorkspace model={model} profile={profile} active={active} editing={editing} id={fanWorkspaceId}
           headingRef={focusCurveHeading} onClose={closeEditor} />
       </div> : !errors.length && <Loading label="正在读取…" />}
-    </Surface>
+    </GroupCard>
   );
 }

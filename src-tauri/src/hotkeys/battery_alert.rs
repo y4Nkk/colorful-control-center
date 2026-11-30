@@ -180,7 +180,7 @@ fn cleanup(state: &mut State, io: &native::Native<'_>) -> Result<()> {
     let codec = io.cleanup_codec();
     match (stopped, codec) {
         (Err(first), Err(second)) => {
-            anyhow::bail!("停止静音循环：{first:#}；恢复PC Beep：{second:#}")
+            anyhow::bail!("停止静音循环：{first:#}；恢复蜂鸣提示音：{second:#}")
         }
         (Err(error), _) | (_, Err(error)) => Err(error),
         _ => Ok(()),

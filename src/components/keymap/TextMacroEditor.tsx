@@ -8,11 +8,11 @@ import { optionsFor } from "../../lib/keymap";
 function Clicks({ label, keys, disabled, onChange }: { label: string; keys: KeymapClick[]; disabled: boolean; onChange: (keys: KeymapClick[]) => void }) {
   return <div className="ccc-keymap-clicks"><strong>{label}</strong>
     {keys.map((key, index) => <div className="ccc-keymap-click" key={index}>
-      <Select label={`${label}第${index + 1}键`} value={String(key.scanCode)} options={optionsFor(key.scanCode)} disabled={disabled}
+      <Select size="compact" label={`${label}第${index + 1}键`} value={String(key.scanCode)} options={optionsFor(key.scanCode)} disabled={disabled}
         onChange={value => onChange(keys.map((item, at) => at === index ? { ...item, scanCode: Number(value) } : item))} />
-      <label className="ccc-keymap-field">按下后 ms <Input type="number" aria-label={`${label}第${index + 1}键按下延时`} value={key.makeDelayMs} min={0} max={4294967295} disabled={disabled}
+      <label className="ccc-keymap-field">按下后 ms <Input size="compact" type="number" aria-label={`${label}第${index + 1}键按下延时`} value={key.makeDelayMs} min={0} max={4294967295} disabled={disabled}
         onChange={event => onChange(keys.map((item, at) => at === index ? { ...item, makeDelayMs: Math.max(0, Math.min(4294967295, Math.round(Number(event.target.value) || 0))) } : item))} /></label>
-      <label className="ccc-keymap-field">释放后 ms <Input type="number" aria-label={`${label}第${index + 1}键释放延时`} value={key.breakDelayMs} min={0} max={4294967295} disabled={disabled}
+      <label className="ccc-keymap-field">释放后 ms <Input size="compact" type="number" aria-label={`${label}第${index + 1}键释放延时`} value={key.breakDelayMs} min={0} max={4294967295} disabled={disabled}
         onChange={event => onChange(keys.map((item, at) => at === index ? { ...item, breakDelayMs: Math.max(0, Math.min(4294967295, Math.round(Number(event.target.value) || 0))) } : item))} /></label>
       <Button icon="delete" variant="ghost" size="compact" aria-label={`删除${label}第${index + 1}键`} disabled={disabled} onClick={() => onChange(keys.filter((_, at) => at !== index))}>删除</Button>
     </div>)}

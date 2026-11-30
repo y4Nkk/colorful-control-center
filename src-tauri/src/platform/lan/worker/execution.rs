@@ -85,11 +85,8 @@ impl<T: transaction::Io + Send> Task for Execution<T> {
                 path: &self.path,
                 record: &self.record,
             };
-            let result = if self.restoring {
-                transaction::restore(&journal, &self.plans[index], &mut self.touched[index])
-            } else {
-                transaction::execute(&journal, &self.plans[index], &mut self.touched[index])
-            };
+            let result =
+                journal.execute(&self.plans[index], &mut self.touched[index], self.restoring);
             if let Err(error) = result {
                 failures.push(format!("{error:#}"));
                 if !self.restoring {

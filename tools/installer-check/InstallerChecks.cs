@@ -37,7 +37,8 @@ internal static partial class InstallerChecks
             if (arguments.Length > 1 && arguments[1] == "render")
             {
                 CheckLayout();
-                File.WriteAllText(Path.Combine(root, "result.json"), "{\"passed\":true,\"renderOnly\":true}");
+                File.WriteAllText(Path.Combine(root, "result.json"),
+                    "{\"passed\":true,\"renderOnly\":true,\"assertions\":" + assertions + "}");
                 return 0;
             }
             CheckPaths();
@@ -68,26 +69,47 @@ internal static partial class InstallerChecks
     private static void CheckLayout()
     {
         var completion = new System.Threading.Tasks.TaskCompletionSource<bool>();
+        IProgress<InstallProgress> report = null;
         var window = Window(null, path => { throw new Exception("Preview must not launch"); }, (request, progress, confirm) => {
-            progress.Report(new InstallProgress { Phase = "正在准备安装文件…", Fraction = 0.35 });
+            report = progress;
+            progress.Report(new InstallProgress { Phase = "正在准备安装文件", Fraction = 0.35 });
             return completion.Task;
         });
         var size = new Size(window.ActualWidth, window.ActualHeight);
+        var previewPath = SummaryPath(window);
+        previewPath.Text = @"C:\Apps\Colorful Control Center";
+        previewPath.ToolTip = previewPath.Text;
         Capture(window, "01-confirm");
         CheckButtonCorners(Field<Button>(window, "primary"), (CornerRadius)window.FindResource("ActionCorner"));
-        CheckButtonCorners(Field<Button>(window, "secondary"), (CornerRadius)window.FindResource("ActionCorner"));
         CheckButtonCorners(Field<Button>(window, "changeLocation"), (CornerRadius)window.FindResource("ControlCorner"));
-        SelectLocation(window, Path.Combine(root, "中文安装位置-用于验证长路径省略"));
+        CheckGlassButtons(window);
+        CheckBundledFonts(window);
+        CheckFooter(window);
+        SelectLocation(window, "relative");
+        Click(window, "primary");
+        CheckLocationDisclosure(window);
+        Capture(window, "02-directory-error-expanded");
+        Field<TextBox>(window, "directoryBox").Text = Path.Combine(root, "中文安装位置-用于验证长路径省略");
+        Assert(!Field<Expander>(window, "locationErrorDetails").IsVisible, "Editing clears the previous directory error button");
         Capture(window, "02-edit-location");
         CheckFixedSize(window, size);
         Click(window, "primary");
         Capture(window, "03-installing");
         CheckFixedSize(window, size);
-        Assert(Field<TextBlock>(window, "phaseStatus").Text.Contains("准备安装文件")
-            && Field<TextBlock>(window, "phaseStatus").Text.Contains("35"), "Real percentage is scoped to file preparation");
+        Assert(Field<TextBlock>(window, "heading").Text == "正在准备安装文件"
+            && Field<TextBlock>(window, "progressValue").Text == "35%", "Real percentage is scoped to file preparation");
+        var bar = Field<ProgressBar>(window, "progressBar");
+        var track = (FrameworkElement)bar.Template.FindName("PART_Track", bar);
+        var fill = (FrameworkElement)bar.Template.FindName("PART_Indicator", bar);
+        Assert(track.ActualWidth > 0 && Math.Abs(fill.ActualWidth / track.ActualWidth - 0.35) < 0.01,
+            "Rendered progress bar advances by the reported amount");
+        report.Report(new InstallProgress { Phase = "正在安装程序" });
+        Capture(window, "03-installing-indeterminate");
         completion.SetResult(true);
         Wait(window);
         Capture(window, "04-complete");
+        CheckButtonCorners(Field<Button>(window, "secondary"), (CornerRadius)window.FindResource("ActionCorner"));
+        CheckFooter(window, hasSecondary: true);
         CheckFixedSize(window, size);
         window.Close();
         var failure = Window(null, path => { throw new Exception("Preview must not launch"); }, (request, progress, confirm) => {
@@ -99,9 +121,15 @@ internal static partial class InstallerChecks
         SelectLocation(failure, Path.Combine(root, "failure-preview"));
         Click(failure, "primary");
         Capture(failure, "05-failure");
+        CheckFooter(failure, hasSecondary: true);
         CheckFixedSize(failure, size);
-        Field<StackPanel>(failure, "body").Children.OfType<Expander>().Single().IsExpanded = true;
+        var errorDetails = Field<StackPanel>(failure, "body").Children.OfType<Expander>().Single();
+        OpenErrorDetails(errorDetails);
         Capture(failure, "06-diagnostics");
+        CheckFooter(failure, hasSecondary: true);
+        ToggleErrorDetails(errorDetails);
+        Assert(!errorDetails.IsExpanded && !((FrameworkElement)errorDetails.Content).IsVisible,
+            "The same information button hides the diagnostics again");
         CheckFixedSize(failure, size);
         failure.Close();
     }
@@ -212,11 +240,10 @@ internal static partial class InstallerChecks
         string target = Path.Combine(root, "中文 安装位置");
         SelectLocation(window, "relative");
         Click(window, "primary");
-        Assert(Stage(window) == InstallerStep.Confirm && Field<TextBlock>(window, "locationError").Visibility == Visibility.Visible,
-            "Path failure is displayed on the editable location page");
+        CheckLocationDisclosure(window);
         Capture(window, "02-invalid-path");
         Field<TextBox>(window, "directoryBox").Text = target;
-        Assert(Field<TextBlock>(window, "locationError").Visibility == Visibility.Collapsed, "Editing clears stale path feedback");
+        Assert(!Field<Expander>(window, "locationErrorDetails").IsVisible, "Editing clears stale path feedback");
         Capture(window, "03-location");
         Environment.SetEnvironmentVariable("CCC_INSTALLER_CHECK_GATE", "wait");
         Click(window, "primary");
@@ -357,7 +384,7 @@ internal static partial class InstallerChecks
         Environment.SetEnvironmentVariable("CCC_INSTALLER_CHECK_RESULT", null);
         if (mode == "missing")
         {
-            FindButton((DependencyObject)window.Content, "更改安装位置…").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Click(window, "secondary");
             Assert(Field<TextBox>(window, "directoryBox").Text == Path.Combine(root, mode), "Return keeps partial-install target");
         }
         Click(window, "primary");

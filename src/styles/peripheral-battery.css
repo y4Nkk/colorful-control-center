@@ -1,0 +1,71 @@
+.ccc-peripheral-list {
+  display: grid;
+  gap: var(--ccc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+
+.ccc-peripheral-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ccc-space-4);
+  padding: var(--ccc-space-3) var(--ccc-space-4);
+  border-radius: var(--ccc-radius-control);
+  background: var(--ccc-content-recessed);
+}
+
+.ccc-peripheral-device {
+  display: flex;
+  align-items: center;
+  gap: var(--ccc-space-3);
+  min-width: 0;
+}
+
+.ccc-peripheral-name {
+  display: grid;
+  gap: var(--ccc-space-1);
+  overflow-wrap: anywhere;
+}
+
+.ccc-peripheral-name strong { font-size: var(--ccc-text-lg); font-weight: 600; }
+
+.ccc-peripheral-reading {
+  display: grid;
+  grid-template-columns: min(52%, 9rem) minmax(0, 8rem);
+  justify-content: end;
+  align-items: center;
+  gap: var(--ccc-space-3);
+  min-width: 0;
+  text-align: end;
+}
+
+.ccc-peripheral-percent {
+  font-size: var(--ccc-text-reading);
+  font-weight: 600;
+}
+
+.ccc-peripheral-readout { display: grid; min-width: 0; }
+.ccc-peripheral-unavailable { margin: 0; overflow-wrap: anywhere; }
+.ccc-peripheral-reading .ccc-battery-artwork { pointer-events: none; }
+.ccc-peripheral-reading [data-battery-part="shell"] { stroke: var(--ccc-chart-cursor); }
+.ccc-peripheral-reading[data-battery-state="unavailable"] [data-battery-part="shell"] { stroke-dasharray: 3 2; }
+.ccc-peripheral-reading [data-battery-fill] { transition: width var(--ccc-motion) ease-out; }
+
+@media (forced-colors: none) {
+  .ccc-peripheral-reading[data-battery-state="charging"] .ccc-battery-artwork { color: var(--ccc-chart-teal); }
+  .ccc-peripheral-reading[data-battery-state="low"] .ccc-battery-artwork { color: var(--ccc-chart-warning); }
+}
+
+@media (forced-colors: active) {
+  .ccc-peripheral-reading .ccc-battery-artwork { forced-color-adjust: none; color: Highlight; }
+  .ccc-peripheral-reading :is([data-battery-part="shell"], [data-battery-charging] circle) { fill: Canvas; stroke: CanvasText; }
+  .ccc-peripheral-reading [data-battery-part="terminal"] { fill: CanvasText; }
+}
+
+@container (max-width: 440px) {
+  .ccc-peripheral-row { grid-template-columns: minmax(0, 1fr); gap: var(--ccc-space-2); }
+  .ccc-peripheral-reading { justify-content: start; text-align: start; }
+}

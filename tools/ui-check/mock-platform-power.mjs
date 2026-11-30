@@ -1,6 +1,6 @@
 export async function invokePlatform(data, command, args) {
   const blocked = data.calibration.workerRunning || data.calibration.recoveryRequired;
-  if (command === "read_windows_power_plans" || command === "apply_windows_power_plan") {
+  if (["read_windows_power_plans", "apply_windows_power_plan", "read_windows_power_rules", "save_windows_power_rules"].includes(command)) {
     const windowsPlans = data.windowsPlans ??= {
       activeId: "22222222-2222-2222-2222-222222222222",
       plans: [
@@ -14,6 +14,17 @@ export async function invokePlatform(data, command, args) {
     const blockedReason = blocked ? "电池校准正在接管或尚需恢复，暂不能切换电源模式及其关联策略"
       : data.windowsPlansBlockedReason ?? null;
     const revision = JSON.stringify([activeId, plans, blockedReason]);
+    if (command.endsWith("power_rules")) {
+      const rules = data.windowsRules ??= { schedule: null, ac: null, battery: null, resume: null };
+      const ruleRevision = JSON.stringify([revision, rules]);
+      if (command === "read_windows_power_rules") return structuredClone({ revision: ruleRevision,
+        plans: { activeId, plans, blockedReason, revision }, rules, issue: data.windowsRulesIssue ?? null,
+        scheduled: data.windowsScheduleActive ?? false, conflict: data.windowsRulesConflict ?? null });
+      if (args.request.expectedRevision !== ruleRevision) throw new Error("计划或规则已变化");
+      if (blockedReason || data.windowsRulesConflict) throw new Error(blockedReason ?? data.windowsRulesConflict);
+      data.windowsRules = structuredClone(args.request.rules);
+      return null;
+    }
     if (command === "read_windows_power_plans") {
       if (data.windowsPlansReadFault) throw new Error(data.windowsPlansReadFault);
       return structuredClone({ activeId, plans, revision, blockedReason });
@@ -30,7 +41,8 @@ export async function invokePlatform(data, command, args) {
   switch (command) {
     case "read_platform_power":
       if (data.platformReadFault) throw new Error(data.platformReadFault);
-      return structuredClone({ ...data.platform, powerDelivery: pd ? { ...pd, blockedReason: blocked ? "电池校准期间不能更改PD档位" : pd.blockedReason } : null });
+      return structuredClone({ ...data.platform, systemPower: data.battery.power,
+        powerDelivery: pd ? { ...pd, blockedReason: blocked ? "电池校准期间不能更改适配器供电档位" : pd.blockedReason } : null });
     case "apply_pd_level": {
       if (!pd || blocked || args.request.expectedRevision !== pd.revision || !pd.availableLevels.includes(args.request.level)) throw new Error("PD预览已变化");
       pd.initial ??= { value: pd.currentLevel, zeroBased: pd.zeroBased };
@@ -39,7 +51,7 @@ export async function invokePlatform(data, command, args) {
       return null;
     }
     case "restore_pd_level":
-      if (!pd?.initial || blocked || pd.restoreBlockedReason || args.expectedRevision !== pd.revision) throw new Error("PD恢复预览已变化");
+      if (!pd?.initial || blocked || pd.restoreBlockedReason || args.expectedRevision !== pd.revision) throw new Error("供电档位恢复预览已变化");
       pd.currentLevel = pd.initial.value; pd.currentValid = true; pd.revision = `pd-${++data.pdRevision}`; return null;
   }
 }

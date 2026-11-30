@@ -1,7 +1,7 @@
 use crate::{hal::Hal, platform::lan};
 use tauri::Manager;
 #[tauri::command]
-pub(crate) async fn read_lan_policy(app: tauri::AppHandle) -> Result<Option<lan::Profile>, String> {
+pub(crate) async fn read_lan_policy(app: tauri::AppHandle) -> Result<lan::Profile, String> {
     crate::shutdown::blocking(move || {
         app.state::<lan::Controller>().read(&app.state::<Hal>())
     })

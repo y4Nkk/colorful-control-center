@@ -59,9 +59,13 @@ test("登录自启在启动分组内对齐，明暗主题及窄屏均可使用",
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
       const startup = page.getByRole("region", { name: "启动", exact: true });
-      await expect(startup.locator(".ccc-settings-group")).toHaveCSS("border-top-style", "solid");
+      await expect(startup).toHaveCSS("border-top-style", "solid");
       const name = await card.getByText("登录自启", { exact: true }).boundingBox();
       const field = await card.getByRole("combobox", { name: "登录自启方式" }).boundingBox();
+      const help = await card.getByRole("button", { name: "自启权限说明", exact: true }).boundingBox();
+      expect(help.x).toBeGreaterThan(field.x + field.width);
+      expect(Math.abs(help.y - field.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(help.height - field.height)).toBeLessThanOrEqual(1);
       if (width === 1440) expect(field.x).toBeGreaterThan(name.x + name.width);
       else expect(field.y).toBeGreaterThan(name.y + name.height);
       await card.screenshot({ path: `target/ui-check/login-${theme}-${width}.png` });

@@ -172,8 +172,14 @@ impl Connection {
             .map(|value| value.map(f64::from))
     }
 
+    fn graphics_clock(&mut self, device: &Device<'_>) -> Result<Option<u32>, NvmlError> {
+        self.support
+            .read(Query::GraphicsClock, || device.clock_info(Clock::Graphics))
+    }
+
     fn snapshot(&mut self, device: &Device<'_>) -> Result<NvidiaSnapshot> {
         let temp_c = self.temperature(device)?;
+        let graphics_clock_mhz = self.graphics_clock(device)?;
         let support = &mut self.support;
         let name = support.static_value(&mut self.name, Query::Name, || device.name())?;
         let cuda_cores = support.static_value(&mut self.cuda_cores, Query::CudaCores, || {
@@ -199,8 +205,7 @@ impl Connection {
                 .as_ref()
                 .filter(|value| value.total > 0)
                 .map(|value| value.total as f64 / MIB),
-            graphics_clock_mhz: support
-                .read(Query::GraphicsClock, || device.clock_info(Clock::Graphics))?,
+            graphics_clock_mhz,
             memory_clock_mhz: support
                 .read(Query::MemoryClock, || device.clock_info(Clock::Memory))?,
             power_draw_w: support
@@ -235,6 +240,17 @@ impl Nvidia {
 
     pub(super) fn sample(&mut self) -> Result<NvidiaSnapshot> {
         self.query(Connection::snapshot)
+    }
+
+    pub(super) fn sample_trend(&mut self) -> Result<NvidiaSnapshot> {
+        self.query(|connection, device| {
+            Ok(NvidiaSnapshot {
+                connection_id: connection.id,
+                temp_c: connection.temperature(device)?,
+                graphics_clock_mhz: connection.graphics_clock(device)?,
+                ..Default::default()
+            })
+        })
     }
 
     pub(crate) fn sample_temperature(&mut self) -> Result<Option<f64>> {

@@ -53,6 +53,11 @@ export interface BatteryCalibrationProfile {
   unavailableReason: string | null; error: string | null;
 }
 export const readBatteryCalibration = () => invoke<BatteryCalibrationProfile | null>("read_battery_calibration");
+export interface BatteryHealthReport {
+  status: "notPresent" | "discharging" | "idle" | "charging" | null;
+  designMwh: number | null; fullMwh: number | null; remainingMwh: number | null; chargeRateMw: number | null;
+}
+export const readBatteryHealth = () => invoke<BatteryHealthReport>("read_battery_health");
 export const startBatteryCalibration = (expectedRevision: string) => invoke<void>("start_battery_calibration", { expectedRevision });
 export const stopBatteryCalibration = (expectedRevision: string) => invoke<void>("stop_battery_calibration", { expectedRevision });
 export const restoreBatteryCalibration = (expectedRevision: string) => invoke<void>("restore_battery_calibration", { expectedRevision });

@@ -11,27 +11,25 @@ impl Io for JournalRequired<'_> {
     fn inspect(&self, instance: &str) -> Result<Device> {
         self.io.inspect(instance)
     }
-    fn prepare(&self, _: &Device, _: &Change) -> Result<()> {
-        bail!("测试必须使用真实恢复协调")
-    }
-    fn write(&self, identity: &Identity, field: Field, value: &Option<Value>) -> Result<()> {
+    fn write(&self, identity: &Identity, changes: &[Change]) -> Result<()> {
         let record = store::read(self.path)?;
-        if !record
-            .devices
-            .iter()
-            .any(|device| device.identity == *identity && device.fields.contains_key(&field))
-        {
-            bail!("字段尚未持久记录，禁止写入");
+        if !record.devices.iter().any(|device| {
+            &device.identity == identity
+                && changes
+                    .iter()
+                    .all(|change| device.fields.contains_key(&change.field))
+        }) {
+            bail!("批次原值尚未全部记录，禁止写入");
         }
-        self.io.write(identity, field, value)
+        self.io.write(identity, changes)
     }
 }
 #[test]
-fn every_actual_attempt_is_persisted_first_and_unattempted_fields_are_not_owned() {
+fn entire_netadapter_batch_is_recorded_before_the_first_write() {
     for failure in 1..=3 {
         let io = Memory::new();
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("lan-recovery.json");
+        let path = directory.path().join("network-power-recovery.json");
         let guarded = JournalRequired {
             io: &io,
             path: &path,
@@ -43,14 +41,15 @@ fn every_actual_attempt_is_persisted_first_and_unattempted_fields_are_not_owned(
         };
         let plan = plan(&io.current());
         io.0.borrow_mut().failures = vec![failure];
-        assert!(transaction::execute(&prepared, &plan, &mut Default::default()).is_err());
-        let record = store::read(&path).unwrap();
-        assert_eq!(record.devices[0].fields.len(), failure);
-        assert_eq!(io.current(), device());
-        assert_eq!(
-            record.devices[0].fields[&Field::PowerSavingMode],
-            Some(Value::string("0"))
+        assert!(
+            prepared
+                .execute(&plan, &mut Default::default(), false)
+                .is_err()
         );
+        let record = store::read(&path).unwrap();
+        assert_eq!(record.devices[0].fields.len(), 3);
+        assert_eq!(io.current(), device());
+        assert_eq!(record.devices[0].fields[&Field::SelectiveSuspend], false);
     }
 }
 #[test]
@@ -59,14 +58,16 @@ fn first_persistence_failure_prevents_any_system_mutation() {
     let directory = tempfile::tempdir().unwrap();
     let parent = directory.path().join("not-a-directory");
     std::fs::write(&parent, b"keep").unwrap();
-    let path = parent.join("lan-recovery.json");
+    let path = parent.join("network-power-recovery.json");
     let prepared = Prepared {
         io: &io,
         path: &path,
         record: &RefCell::new(Record::default()),
     };
     assert!(
-        transaction::execute(&prepared, &plan(&io.current()), &mut Default::default()).is_err()
+        prepared
+            .execute(&plan(&io.current()), &mut Default::default(), false)
+            .is_err()
     );
     assert_eq!(io.0.borrow().writes, 0);
     assert_eq!(std::fs::read(parent).unwrap(), b"keep");
@@ -75,7 +76,7 @@ fn first_persistence_failure_prevents_any_system_mutation() {
 fn changed_recovery_file_prevents_writes_and_preserves_external_contents() {
     let io = Memory::new();
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("lan-recovery.json");
+    let path = directory.path().join("network-power-recovery.json");
     let mut external = Record::default();
     external.last_error = Some("外部记录".into());
     store::write(&path, &Record::default(), &external).unwrap();
@@ -85,7 +86,9 @@ fn changed_recovery_file_prevents_writes_and_preserves_external_contents() {
         record: &RefCell::new(Record::default()),
     };
     assert!(
-        transaction::execute(&prepared, &plan(&io.current()), &mut Default::default()).is_err()
+        prepared
+            .execute(&plan(&io.current()), &mut Default::default(), false)
+            .is_err()
     );
     assert_eq!(io.0.borrow().writes, 0);
     assert_eq!(store::read(&path).unwrap(), external);
@@ -94,14 +97,16 @@ fn changed_recovery_file_prevents_writes_and_preserves_external_contents() {
 fn reopen_restores_created_values_and_last_error_is_explicitly_cleared() {
     let io = Memory::new();
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("lan-recovery.json");
+    let path = directory.path().join("network-power-recovery.json");
     {
         let prepared = Prepared {
             io: &io,
             path: &path,
             record: &RefCell::new(Record::default()),
         };
-        transaction::execute(&prepared, &plan(&io.current()), &mut Default::default()).unwrap();
+        prepared
+            .execute(&plan(&io.current()), &mut Default::default(), false)
+            .unwrap();
         prepared.report(Some("隔离后续失败".into())).unwrap();
     }
     let record = store::read(&path).unwrap();
@@ -112,23 +117,27 @@ fn reopen_restores_created_values_and_last_error_is_explicitly_cleared() {
         path: &path,
         record: &RefCell::new(record),
     };
-    transaction::restore(&prepared, &restore, &mut Default::default()).unwrap();
+    prepared
+        .execute(&restore, &mut Default::default(), true)
+        .unwrap();
     prepared.report(None).unwrap();
     assert_eq!(io.current(), device());
     assert!(store::read(&path).unwrap().last_error.is_none());
 }
 #[test]
-fn review_digest_binds_capabilities_raw_fields_and_recovery_records() {
+fn review_digest_binds_driver_support_actual_values_and_recovery_records() {
     let original = frame(&device());
     let record = Record::default();
     let revision = digest(&(&original, &record)).unwrap();
     let mut changed = original.clone();
-    changed.capabilities.wake_patch = false;
+    changed.devices[0]
+        .values
+        .insert(Field::WakeOnMagicPacket, None);
     assert_ne!(revision, digest(&(&changed, &record)).unwrap());
     let mut changed = original.clone();
     changed.devices[0]
         .values
-        .insert(Field::PnpCapabilities, Some(Value::dword(9)));
+        .insert(Field::WakeOnMagicPacket, Some(true));
     assert_ne!(revision, digest(&(&changed, &record)).unwrap());
     let mut changed = record;
     changed.remember(&plan(&device())).unwrap();
@@ -156,7 +165,7 @@ fn worker_arguments_round_trip_unicode_as_inert_hex_and_bind_the_request_file() 
         intent: Intent::Apply {
             request: request(&device()),
         },
-        recovery_file: root.path().join("lan-recovery.json"),
+        recovery_file: root.path().join("network-power-recovery.json"),
     };
     let bytes = operation.encoded().unwrap();
     std::fs::write(directory.path().join("request.json"), &bytes).unwrap();
@@ -173,7 +182,7 @@ fn worker_arguments_round_trip_unicode_as_inert_hex_and_bind_the_request_file() 
         decoded.operation().unwrap().recovery_file,
         operation.recovery_file
     );
-    assert!(Invocation::from_args(&["--oem-lan-policy".into(), "zz".into()]).is_err());
+    assert!(Invocation::from_args(&["--windows-network-policy".into(), "zz".into()]).is_err());
     std::fs::write(directory.path().join("request.json"), b"{}").unwrap();
     assert!(decoded.operation().is_err());
     let mut invalid = serde_json::to_value(&operation).unwrap();
@@ -182,35 +191,17 @@ fn worker_arguments_round_trip_unicode_as_inert_hex_and_bind_the_request_file() 
 }
 
 #[test]
-fn record_writer_never_publishes_a_size_that_the_reader_would_reject() {
+fn malformed_or_oversized_identity_is_rejected_before_persistence() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("lan-recovery.json");
+    let path = directory.path().join("network-power-recovery.json");
     let empty = Record::default();
-    let mut oversized = empty.clone();
-    for index in 0..128 {
-        let mut identity = device().identity;
-        identity.instance = format!("PCI\\ISOLATED\\{index}");
-        identity.driver = format!("{CLASS}\\{index:04}");
-        oversized.devices.push(store::Initial {
-            identity,
-            fields: [
-                Field::PowerSavingMode,
-                Field::PnpCapabilities,
-                Field::WakeOnLink,
-            ]
-            .into_iter()
-            .map(|field| {
-                (
-                    field,
-                    Some(Value {
-                        kind: 3,
-                        bytes: vec![255; 4096],
-                    }),
-                )
-            })
-            .collect(),
-        });
-    }
-    assert!(store::write(&path, &empty, &oversized).is_err());
+    let mut bad = empty.clone();
+    let mut identity = device().identity;
+    identity.driver = "x".repeat(513);
+    bad.devices.push(store::Initial {
+        identity,
+        fields: BTreeMap::from([(Field::SelectiveSuspend, false)]),
+    });
+    assert!(store::write(&path, &empty, &bad).is_err());
     assert!(!path.exists());
 }

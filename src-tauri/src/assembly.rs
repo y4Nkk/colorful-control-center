@@ -17,10 +17,12 @@ pub(crate) fn mode_context(app: &tauri::AppHandle) -> powerctl::mode::links::Con
 pub(super) fn setup(app: &tauri::AppHandle) -> Result<()> {
     let dir = app.path().app_data_dir()?;
     let profile_policy = dir.join("power-profile-policy.json");
+    let windows_rules = dir.join("windows-power-rules.json");
     let mut hal = Hal::new();
     hal.bind_software_fan_record(dir.join(crate::hal::SOFTWARE_FAN_RECORD_NAME));
     hal.bind_calibration_record(dir.join(battery::calibration::RECORD_NAME));
     hal.bind_automatic_mode_record(dir.join(powerctl::mode::supply::RECORD_NAME));
+    hal.bind_windows_rules_record(windows_rules.clone());
     let clocks = gpuctl::GpuController::new();
     let power = gpu_power::Controller::default();
     if let Err(error) = power.read_runtime(&hal, &clocks) {
@@ -28,6 +30,7 @@ pub(super) fn setup(app: &tauri::AppHandle) -> Result<()> {
     }
     app.manage(hal);
     app.manage(crate::monitoring::Controller::default());
+    app.manage(crate::peripheral_battery::Controller::default());
     app.manage(crate::app_update::Controller::default());
     app.manage(clocks);
     app.manage(power);
@@ -40,13 +43,14 @@ pub(super) fn setup(app: &tauri::AppHandle) -> Result<()> {
         profile_policy.clone(),
     ));
     app.manage(profiles::application::Controller::default());
+    app.manage(powerctl::windows_rules::Controller::new(windows_rules, profile_policy.clone()));
     app.manage(profiles::policy::Controller::new(profile_policy));
     app.manage(graphics_mode::Controller::new(
         dir.join("graphics-mode.json"),
     ));
     app.manage(battery::Controller::new(dir.join("energy-policy.json")));
     app.manage(platform::Controller::default());
-    app.manage(platform::usb::Controller::default());
+    app.manage(platform::usb::Controller::new(dir.join("usb-recovery.json")));
     app.manage(platform::lan::Controller::new(
         dir.join(platform::lan::RECORD_NAME),
     ));

@@ -14,7 +14,7 @@ export function fanProfile(data) {
   const currentMode = fan.currentMode;
   const turbo = powerMode === 2 && data.performanceOptions.current.turboFan === true ||
     powerMode === 3 && !!(entertainmentCommand(data) & 64);
-  const customBlockedReason = turbo ? "Turbo 风扇不能与自定义固件风扇曲线或软件风扇曲线同时启用" : null;
+  const customBlockedReason = turbo ? "风扇加速不能与自定义固件风扇曲线或软件风扇曲线同时启用" : null;
   const offsetSlot = data.fanRemembersOffset ? (powerMode === 4 ? 0 : powerMode) : null;
   const running = data.dust?.running ? "固件正在除尘，请等待结束后再调整风扇或电源模式" : null;
   const offsetBlockedReason = fan.offsetBlockedReason ?? running ?? (fan.software ? "软件接管期间无法调节加速偏移。"
@@ -55,7 +55,7 @@ export function applyPerformanceOptions(data, { values, quietFan, replaceCustomF
   const nextDtt = active && (values.dtt ?? !!(beforeCommand & 128));
   const command = optionCommand(p.currentMode, nextTurbo, nextDtt);
   const quietEnabled = quietFan !== null && quietFan !== "entertainmentOff";
-  if (quietEnabled && nextTurbo) return { ok: false, message: "Turbo 风扇与寂静模式不能同时开启" };
+  if (quietEnabled && nextTurbo) return { ok: false, message: "风扇加速与寂静模式不能同时开启" };
   const preferenceChanged = quietFan !== null && quietFan !== "current" && quiet.enabled !== quietEnabled;
   const fanChanged = preferenceChanged || quietEnabled && !quiet.active || nextTurbo !== turbo;
   const custom = data.fan.currentMode === 6;
@@ -68,7 +68,7 @@ export function applyPerformanceOptions(data, { values, quietFan, replaceCustomF
   if ((active || fanChanged) && data.fan.software || fanChanged && custom && !replaceCustomFan) return { ok: false, message: "请先确认切换风扇曲线" };
   const flagsChanged = next.turboFan !== p.current.turboFan || next.dtt !== p.current.dtt;
   const sendsCommand = active && (flagsChanged || command !== beforeCommand);
-  if (sendsCommand && nextDtt && p.dttDriverAvailable !== true) return { ok: false, message: "未确认 Dynamic Tuning 驱动" };
+  if (sendsCommand && nextDtt && p.dttDriverAvailable !== true) return { ok: false, message: "未确认动态调校驱动，不能启用动态调校" };
   rememberMode(data, false);
   p.current = next;
   if (sendsCommand) data.modeOptionsCommand = command;

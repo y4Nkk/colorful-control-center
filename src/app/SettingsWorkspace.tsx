@@ -17,8 +17,8 @@ export function SettingsWorkspace({ active, model }: { active: boolean; model: P
         <p role="status" className="ccc-settings-detail">软件偏好不可用，原配置已保留。</p>) : <>
         <AppearanceSettings model={model} />
         <WindowSettings active={active} model={model} />
-        <RuntimeSettings model={model} />
       </>}
+      <RuntimeSettings model={model} />
       <AboutSettings />
     </div>
   );

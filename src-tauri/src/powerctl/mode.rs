@@ -108,7 +108,7 @@ pub(crate) fn current_mode(io: &impl SettingsAccess) -> Result<u8> {
 fn read_option_preferences(io: &impl SettingsAccess) -> Result<[u8; 2]> {
     let preferences = [byte(io, 4, 8)?, byte(io, 1, 32)?];
     if preferences.iter().any(|value| *value > 1) {
-        bail!("Turbo 风扇或动态调校 DTT 的保存值未知");
+        bail!("风扇加速或动态调校 的保存值未知");
     }
     Ok(preferences)
 }

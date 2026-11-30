@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 
 interface InputProps extends Omit<ComponentProps<"input">, "type" | "size"> {
-  type?: "text" | "search" | "number" | "file";
+  type?: "text" | "search" | "number" | "file" | "time";
   size?: "default" | "compact";
 }
 

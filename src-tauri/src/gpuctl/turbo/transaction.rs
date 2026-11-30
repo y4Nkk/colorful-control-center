@@ -80,7 +80,7 @@ fn check_current(io: &dyn TurboIo, source: &dyn SourceIo, expected: &Snapshot) -
         || current.source.mode != expected.source.mode
         || current.source.on_ac != expected.source.on_ac
     {
-        bail!("GPU Turbo 设备、能力、模式、供电或目标变化，已停止执行");
+        bail!("显卡加速设备、能力、模式、供电或目标变化，已停止执行");
     }
     if current.locks.owned()? != expected.locks.owned()?
         || current.offsets.iter().map(raw).collect::<Vec<_>>()
@@ -206,7 +206,7 @@ impl State {
         permit()?;
         let before = capture(io, source.read()?)?;
         if before.identity()? != expected {
-            bail!("GPU Turbo 授权来源变化，请重新预览确认");
+            bail!("显卡加速授权来源变化，请重新预览确认");
         }
         self.execute_captured(io, source, shared, &before, event, &mut permit)
     }
@@ -250,10 +250,10 @@ impl State {
                 Ok(()) => {
                     *self = previous;
                     *shared = previous_shared;
-                    Err(error.context("GPU Turbo 未完成，本次已尝试字段已恢复"))
+                    Err(error.context("显卡加速未完成，本次已尝试字段已恢复"))
                 }
                 Err(restore) => Err(anyhow!(
-                    "GPU Turbo 失败：{error:#}；本次恢复失败：{restore:#}"
+                    "显卡加速失败：{error:#}。本次恢复失败：{restore:#}"
                 )),
             },
         }
@@ -312,10 +312,10 @@ impl State {
         let initial = self
             .initial
             .as_ref()
-            .context("没有可恢复的 GPU Turbo 初始记录")?;
+            .context("没有可恢复的显卡加速初始记录")?;
         let current = observe_restore(io, initial)?;
         if digest(&("gpu-turbo-restore-1", initial, &current))? != expected {
-            bail!("GPU Turbo 初始恢复预览已变化，请重新查看");
+            bail!("显卡加速初始恢复预览已变化，请重新查看");
         }
         restore_fields(io, &initial.devices, initial.locks, &initial.offsets)?;
         self.initial = None;

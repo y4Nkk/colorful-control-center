@@ -2,6 +2,8 @@
 
 Status: implemented
 
+由 [Windows 电源与设备策略](../../implemented/architecture/2026-11-30-windows-power-and-device-policies.md) 取代。以下记录原厂接口分析与旧实现。
+
 ## 问题
 
 FnKey的LAN节能与关机唤醒分支委托cc30wk修改网络驱动注册表，不能用虚构固件setter复刻。原助手扫描整个网络类且吞掉异常，缺少设备绑定、原值恢复和操作结果。

@@ -24,7 +24,7 @@ fn from_view(current: &PowerDelivery) -> Result<String> {
         bail!(reason.clone());
     }
     if !current.current_valid {
-        bail!("当前PD等级不在候选中，不能保证恢复");
+        bail!("当前供电档位不在候选中，不能保证恢复");
     }
     target_identity(&Target {
         level: 1,
@@ -49,7 +49,7 @@ pub(super) fn preview(
                     .warnings
                     .first()
                     .map(String::as_str)
-                    .unwrap_or("固件未声明PD档位控制")
+                    .unwrap_or("固件未声明适配器供电档位控制")
             )
         })
         .and_then(from_view);
@@ -74,7 +74,7 @@ pub(super) fn execute(
     let mut target = before.profile_target();
     target.level = 1;
     if target_identity(&target)? != expected {
-        bail!("PD事件的适配器、编号或候选已变化，请重新确认");
+        bail!("供电档位切换的适配器、编号或候选已变化，请重新确认");
     }
     let planned = before.clone();
     let plan = Plan::prepare(before, baseline, 1)?;
@@ -82,7 +82,7 @@ pub(super) fn execute(
     plan.execute_permitted(io, baseline, &mut touched, &mut || {
         permit()?;
         if capture(io)? != planned {
-            bail!("许可复核期间PD档位或适配器已变化");
+            bail!("许可复核期间适配器供电档位或适配器已变化");
         }
         Ok(())
     })?;

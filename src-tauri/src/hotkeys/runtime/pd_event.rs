@@ -12,13 +12,13 @@ pub(super) fn execute(
     let permit = || -> Result<()> {
         if cancelled(stopping) {
             stopped.set(true);
-            bail!("PD事件监听已停止");
+            bail!("供电档位切换监听已停止");
         }
         if store::load(path)?.record != *approved {
-            bail!("PD事件策略许可已撤销");
+            bail!("供电档位切换策略许可已撤销");
         }
         if app.state::<keymap::Controller>().recording_active()? {
-            bail!("按键录制中，PD事件已取消");
+            bail!("按键录制中，供电档位切换已取消");
         }
         crate::hal::oem_owner::ensure_owner_absent()
     };
@@ -27,7 +27,7 @@ pub(super) fn execute(
         .run_pd_event(&app.state::<crate::hal::Hal>(), identity, permit)
         .map(|changed| actions::Completion {
             message: Some(osd::Message::result(
-                "原厂 PD 档位",
+                "原厂供电档位切换",
                 if changed {
                     "原厂事件目标已写入并回读"
                 } else {

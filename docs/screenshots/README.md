@@ -1,6 +1,6 @@
 # 截图与演示数据
 
-本目录的 11 张截图于 2026 年 11 月 27 日从 2.0.0 生产前端与 Windows 安装向导截取，供简体中文和英文 README 共用。画面为简体中文。 [中文展示](../../README.md#界面预览) · [English gallery](../../README.en.md#screenshots)
+桌面界面截图取自 2026 年 11 月 27 日的 2.0.0 前端构建，Windows 安装向导截图取自 2026 年 11 月 30 日的隔离渲染。简体中文与英文 README 共用这些截图。 [中文展示](../../README.md#界面预览) · [English gallery](../../README.en.md#screenshots)
 
 ## 展示内容
 
@@ -16,7 +16,7 @@
 | [profiles.png](profiles.png) | 内置与个人档案列表，安静办公的当前值和目标值 |
 | [device-configuration.png](device-configuration.png) | 屏幕显示、自动刷新率、显卡模式与独显电源 |
 | [settings.png](settings.png) | 主题、字体、缩放、动效、窗口和托盘设置 |
-| [installer.png](installer.png) | Windows 安装向导、版本及模拟安装位置 |
+| [installer.png](installer.png) | 全幅背景、单列确认页、目标版本与模拟安装位置 |
 
 ## 数据来源
 
@@ -24,4 +24,4 @@
 
 ## Capture notes
 
-The 11 screenshots show the Simplified Chinese interface from the 2.0.0 production frontend and Windows setup wizard, captured on November 27, 2026. Both README files use these images. An isolated Chromium context reads simulated hardware and profiles over mock IPC. Requests stay on the local loopback origin, and demo state stays in browser memory. The setup wizard uses an isolated render and a sample installation path. [Mock IPC fixture](../../tools/ui-check/mock-ipc.mjs) · [Installer checks](../../tools/installer-check/check.ps1) · [Hardware acceptance checklist](../acceptance-checklist.md)
+The screenshots show the Simplified Chinese interface. The desktop images come from the November 27, 2026 build of version 2.0.0. An isolated Chromium context reads simulated hardware and profiles over mock IPC. Requests stay on the local loopback origin, and demo state stays in browser memory. The Windows setup image comes from an isolated render on November 30, 2026 and uses a sample installation path. [Mock IPC fixture](../../tools/ui-check/mock-ipc.mjs) · [Installer checks](../../tools/installer-check/check.ps1) · [Hardware acceptance checklist](../acceptance-checklist.md)

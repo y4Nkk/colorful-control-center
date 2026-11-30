@@ -2,22 +2,25 @@
 .ccc-charge-board { display: grid; gap: var(--ccc-space-2); }
 
 .ccc-power-setting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) min(52%, 14rem);
-  align-items: center;
-  gap: var(--ccc-space-2) var(--ccc-space-3);
   min-block-size: var(--ccc-control-height);
   padding-block: var(--ccc-space-1);
 }
-.ccc-power-setting > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.ccc-power-setting > :last-child { justify-self: end; }
-.ccc-power-setting-picker { display: grid; width: 100%; min-width: 0; }
-.ccc-power-setting-label, .ccc-power-setting-tools, .ccc-power-setting-actions {
+.ccc-power-setting > .ccc-setting-copy { flex-basis: min(100%, 7rem); }
+.ccc-power-setting-picker { inline-size: 14rem; max-inline-size: 100%; }
+.ccc-power-setting-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--ccc-space-1);
+  margin-block-start: var(--ccc-space-2);
 }
-.ccc-power-setting-tools, .ccc-power-setting-actions { justify-content: flex-end; }
-.ccc-power-setting-actions { margin-block-start: var(--ccc-space-2); }
-.ccc-power-subsettings .ccc-power-setting > :first-child { padding-inline-start: var(--ccc-space-3); }
+.ccc-power-subsettings .ccc-power-setting > .ccc-setting-copy { padding-inline-start: var(--ccc-space-3); }
+
+.ccc-lan-row { column-gap: var(--ccc-space-2); }
+.ccc-lan-row > .ccc-setting-copy { flex-basis: auto; }
+.ccc-lan-adapter > .ccc-setting-copy { flex-grow: 0; }
+.ccc-lan-adapter > .ccc-setting-control { flex: 1 1 min(100%, 8rem); max-inline-size: 18rem; }
+.ccc-lan-adapter > .ccc-setting-control > * { inline-size: 100%; }
+.ccc-lan-current, .ccc-lan-editor { display: grid; gap: var(--ccc-space-2); min-inline-size: 0; }
+.ccc-lan-editor > .ccc-setting-control { margin-block-start: var(--ccc-space-2); }

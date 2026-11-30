@@ -18,7 +18,7 @@ impl Io for Native<'_> {
             let value = self.0.with_dchu(|d| {
                 let (ok, value) = d.read_int(84);
                 if !ok || value < 0 {
-                    bail!("原厂NVSR条件读取失败");
+                    bail!("无法读取原厂面板修复条件");
                 }
                 Ok(value)
             })?;
@@ -31,7 +31,7 @@ impl Io for Native<'_> {
             None
         };
         if !oled && nvsr_uid.is_none() {
-            bail!("当前面板无需原厂OLED唤醒或NVSR修复");
+            bail!("当前屏幕无需原厂修复或唤醒");
         }
         Ok(Source {
             panels,

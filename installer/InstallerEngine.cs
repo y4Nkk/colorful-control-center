@@ -35,13 +35,13 @@ namespace ColorfulControlCenter.Installer
                     int code = await InstallFiles(engine, request, progress, log);
                     if (code == Product.ControllerRunningExitCode)
                     {
-                        progress.Report(new InstallProgress { Phase = "等待确认关闭控制台…" });
+                        progress.Report(new InstallProgress { Phase = "等待确认关闭控制台" });
                         if (!confirmClose())
                         {
                             log.WriteLine("User canceled before requesting controller exit.");
                             return false;
                         }
-                        progress.Report(new InstallProgress { Phase = "正在关闭控制台，等待安装文件解除占用…" });
+                        progress.Report(new InstallProgress { Phase = "正在关闭控制台" });
                         if (!await ReleaseController(request, log))
                         {
                             log.WriteLine("User canceled administrator authorization.");
@@ -50,7 +50,7 @@ namespace ColorfulControlCenter.Installer
                         code = await InstallFiles(engine, request, progress, log);
                     }
                     if (code != 0) throw new EngineExitFailure(code);
-                    progress.Report(new InstallProgress { Phase = "正在核对安装文件…" });
+                    progress.Report(new InstallProgress { Phase = "正在核对安装文件" });
                     VerifyInstallation(request.Directory);
                     log.WriteLine("Application hash and uninstaller verified. Installation complete.");
                     return true;
@@ -72,7 +72,7 @@ namespace ColorfulControlCenter.Installer
             IProgress<InstallProgress> progress, StreamWriter log)
         {
             log.WriteLine("Starting NSIS.");
-            progress.Report(new InstallProgress { Phase = "正在安装程序与运行组件…" });
+            progress.Report(new InstallProgress { Phase = "正在安装程序" });
             int code = await RunProcess(engine, request.EngineArguments());
             log.WriteLine("NSIS exit code: " + code);
             return code;
@@ -99,7 +99,7 @@ namespace ColorfulControlCenter.Installer
                         await output.WriteAsync(buffer, 0, count);
                         copied += count;
                         progress.Report(new InstallProgress {
-                            Phase = "正在准备安装文件…", Fraction = (double)copied / input.Length,
+                            Phase = "正在准备安装文件", Fraction = (double)copied / input.Length,
                         });
                     }
                 }

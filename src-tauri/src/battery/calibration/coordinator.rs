@@ -49,8 +49,12 @@ fn observe(
     let record = FileStore(path.into()).load()?;
     let pending = record.as_ref().is_some_and(|r| r.pending);
     // Stop/recovery only needs the prepared record; a failed foreground getter must not hide it.
-    let supported =
-        pending || hal.with_dchu(|io| protocol::utility_supported(&io.read_bios_capabilities(0, 15)?))?;
+    let supported = pending || hal.with_dchu(|io| protocol::utility_supported(&io.read_bios_capabilities(0, 15)?))
+        .or_else(|error| {
+            if error.downcast_ref::<crate::hal::oem_dchu::ComponentUnavailable>().is_some() && record.is_none() {
+                Ok(false)
+            } else { Err(error) }
+        })?;
     if !supported && record.is_none() {
         return Ok(None);
     }

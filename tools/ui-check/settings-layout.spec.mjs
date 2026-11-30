@@ -9,8 +9,8 @@ test("设置使用居中单列，分组和控件对齐并保留插画", async ({
   await openWorkspace(page, "设置");
 
   const main = page.getByRole("main", { name: "设置", exact: true });
-  const groups = main.locator(".ccc-settings-section");
-  await expect(groups.locator(":scope > h3")).toHaveText(["外观", "窗口与托盘", "启动", "运行与诊断", "关于"]);
+  const groups = main.locator(".ccc-settings-group");
+  await expect(groups.locator(":scope > .ccc-group-heading h3")).toHaveText(["外观", "窗口与托盘", "启动", "运行与诊断", "关于"]);
   const title = main.getByRole("heading", { name: "设置", level: 2, exact: true });
   const appearance = main.getByRole("region", { name: "外观", exact: true });
   const windowSettings = main.getByRole("region", { name: "窗口与托盘", exact: true });
@@ -34,7 +34,7 @@ test("设置使用居中单列，分组和控件对齐并保留插画", async ({
       const title = heading.getBoundingClientRect();
       const text = heading.querySelector("span").getBoundingClientRect();
       const icon = heading.querySelector("svg")?.getBoundingClientRect();
-      const panel = section.querySelector(".ccc-settings-group").getBoundingClientRect();
+      const panel = section.getBoundingClientRect();
       return { heading: title.left, textLeft: text.left, iconRight: icon?.right,
         left: panel.left, right: panel.right, top: title.top, bottom: panel.bottom };
     }));
@@ -43,7 +43,8 @@ test("设置使用居中单列，分组和控件对齐并保留插画", async ({
     expect(Math.abs(midpoint - (frame.x + frame.width / 2))).toBeLessThanOrEqual(1);
     expect((await title.boundingBox()).x).toBeCloseTo(layout[0].left);
     for (const [index, group] of layout.entries()) {
-      expect(group.heading).toBeCloseTo(group.left);
+      expect(group.heading).toBeGreaterThan(group.left);
+      expect(group.heading).toBeCloseTo(layout[0].heading);
       expect(group.textLeft).toBeCloseTo(layout[0].textLeft);
       if (group.iconRight != null) expect(group.iconRight).toBeLessThan(group.textLeft);
       expect(group.left).toBeCloseTo(layout[0].left);

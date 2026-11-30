@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
+import { sampleMemory } from "./monitoring-fixture.mjs";
 
 const overview = page => page.getByRole("region", { name: "概览", exact: true });
 const sensor = (page, part) => overview(page).getByRole("region", { name: `${part} 运行读数`, exact: true });
@@ -29,27 +30,16 @@ async function setup(page, storageVolumes = volumes) {
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       const reply = await original(command, args);
       if (command === "read_system_inventory") return { ...reply, volumes: storageVolumes };
-      if (command === "read_memory_capacity" && window.__overviewMemory !== undefined) {
-        if (window.__overviewMemory === null) throw new Error("隔离内存读取失败");
-        return window.__overviewMemory;
-      }
       return reply;
     };
   }, storageVolumes);
   await page.goto("/");
 }
 
-async function sampleMemory(page, availableBytes) {
-  await page.evaluate(({ availableBytes, totalBytes }) => {
-    window.__overviewMemory = availableBytes === null ? null : { totalBytes, availableBytes };
-  }, { availableBytes, totalBytes: 16 * GB });
-  await page.clock.fastForward(5_100);
-}
-
 function publishMode(page, value) {
   return page.evaluate(async value => {
     const sample = window.__uiHardwareSnapshot();
-    window.__uiEmit("hardware-snapshot", { ...sample, oemPowerMode: value });
+    window.__uiEmitHardware({ ...sample, oemPowerMode: value });
   }, value);
 }
 
@@ -75,7 +65,8 @@ test("当前模式按采样更新插画，空值、未知编码和停采显示�
   await expect(mode).toHaveCSS("background-image", "none");
   await expect(art).toHaveAttribute("data-preset-palette", "neutral");
   await expect(art).not.toHaveAttribute("data-switching", "true");
-  await expect(modeCard.locator("button, input")).toHaveCount(0);
+  await expect(modeCard.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+  await expect(modeCard.locator("button, input")).toHaveCount(1);
   expect(await page.evaluate(() => window.__uiFixture.calls.filter(({ command }) =>
     /^(read|apply|restore)_oem_power_mode$/.test(command)))).toEqual([]);
 });
@@ -157,20 +148,20 @@ async function expectHardwareHeader(panel, kind, brand) {
     await expect(mark.getByRole("img")).toHaveCount(0);
   }
   const layout = await header.evaluate(element => {
+    const frame = element.getBoundingClientRect();
     const artwork = element.querySelector(".ccc-hardware-emblem").getBoundingClientRect();
     const description = element.querySelector(".ccc-hardware-description").getBoundingClientRect();
     const mark = element.querySelector(".ccc-hardware-mark").firstElementChild.getBoundingClientRect();
     const action = element.querySelector(".ccc-hardware-action button").getBoundingClientRect();
     return {
-      topRow: artwork.right <= description.left && artwork.top < description.bottom && description.top < artwork.bottom,
-      bottomRow: artwork.bottom < mark.top && description.bottom < action.top && mark.right <= action.left
-        && mark.top < action.bottom && action.top < mark.bottom,
-      leftAligned: Math.abs(artwork.left + artwork.right - mark.left - mark.right) < 2,
-      rightAligned: Math.abs(description.left - action.left) < 1,
+      leftInformation: artwork.right <= description.left && description.right <= action.left,
+      brandBelowArtwork: artwork.bottom < mark.top && Math.abs(artwork.left + artwork.right - mark.left - mark.right) < 2,
+      rightAction: Math.abs(frame.right - action.right) < 1
+        && Math.abs(action.top + action.bottom - description.top - description.bottom) < 2,
       fits: element.scrollWidth <= element.clientWidth + 1,
     };
   });
-  expect(layout).toEqual({ topRow: true, bottomRow: true, leftAligned: true, rightAligned: true, fits: true });
+  expect(layout).toEqual({ leftInformation: true, brandBelowArtwork: true, rightAction: true, fits: true });
 }
 
 async function expectCapacityHeader(panel) {
@@ -213,7 +204,7 @@ test("概览卡头、绘图区和读数栏对齐，详情可用键盘打开", as
   await expect(cpu.getByRole("meter", { name: "CPU 利用率" })).toBeVisible();
   const sampleLayout = () => page.evaluate(async () => {
     const sample = window.__uiHardwareSnapshot();
-    window.__uiEmit("hardware-snapshot", { ...sample, oemPowerMode: 3, fan: { ...sample.fan, cpu: { ...sample.fan.cpu, dutyPct: 100 } },
+    window.__uiEmitHardware({ ...sample, oemPowerMode: 3, fan: { ...sample.fan, cpu: { ...sample.fan.cpu, dutyPct: 100 } },
       nvidia: { ...sample.nvidia, name: "NVIDIA GeForce RTX 4060 Laptop GPU", memTotalMb: 8192 } });
   });
   await sampleLayout();
@@ -294,7 +285,7 @@ test("温度趋势按采样时刻定位，标出高温且缺测时断开折线�
   await expect(cpuPlot.locator(".ccc-trend-area")).toHaveCount(0);
   await page.evaluate(() => {
     const sample = window.__uiHardwareSnapshot();
-    window.__uiEmit("hardware-snapshot", { ...sample, sampledAtMs: sample.sampledAtMs + 100,
+    window.__uiEmitHardware({ ...sample, sampledAtMs: sample.sampledAtMs + 100,
       fan: { ...sample.fan, cpu: { ...sample.fan.cpu, tempC: 95 } } });
   });
   await expect(latestCpu).toHaveText("95 °C");
@@ -305,7 +296,7 @@ test("温度趋势按采样时刻定位，标出高温且缺测时断开折线�
     window.__overviewSnapshot = { ...sample, sampledAtMs: start };
     for (const [offset, cpu, gpu] of [[0, 45, 49], [500, 0, null], [1500, null, 54], [2500, 60.5, 55],
       [11500, 98, 87], [12500, 95, 88], [13500, 94.8, 89]]) {
-      window.__uiEmit("hardware-snapshot", {
+      window.__uiEmitHardware({
         ...sample, sampledAtMs: start + offset, fan: { ...sample.fan, cpu: { ...sample.fan.cpu, tempC: cpu } },
         nvidia: { ...sample.nvidia, tempC: gpu },
       });
@@ -335,7 +326,7 @@ test("温度趋势按采样时刻定位，标出高温且缺测时断开折线�
   await expect(cpuPlot.locator(".ccc-trend-tooltip")).toHaveCount(0);
   await page.evaluate(() => {
     const sample = window.__overviewSnapshot;
-    window.__uiEmit("hardware-snapshot", {
+    window.__uiEmitHardware({
       ...sample, sampledAtMs: sample.sampledAtMs + 14500, fan: { ...sample.fan, cpu: { ...sample.fan.cpu, tempC: null } },
       nvidia: null, nvidiaSuspended: true,
     });
@@ -414,58 +405,6 @@ test("磁盘卷的容量条与百分比按显示的已用百分比分档着色",
   await expect(detail.getByText("用到 80% 起提醒留意，90% 起建议清理空间。")).toBeVisible();
 });
 
-test("内存趋势随回读改变，保留采样缺口和五分钟时间范围", async ({ page }) => {
-  await page.clock.install();
-  await setup(page);
-  const ram = memory(page);
-  const chart = memoryChart(page);
-  const utilization = ram.locator(".ccc-overview-utilization");
-  const meter = utilization.getByRole("meter", { name: "当前内存使用率", exact: true });
-  const fill = utilization.locator(".ccc-meter-ring-fill");
-  const rate = utilization.locator("output");
-  const line = chart.locator('path[data-series="内存"]');
-  const area = chart.locator(".ccc-trend-area");
-  await expect(rate).toHaveText("50 %");
-  await expect(meter).toHaveAttribute("aria-valuenow", "50");
-  await expect(fill).toHaveAttribute("stroke-dasharray", "50 100");
-  await expect(chart.getByText("当前使用率", { exact: true })).toHaveCount(0);
-  await expect(ram.getByText(/^(?:5 分钟前|现在)$/)).toHaveCount(0);
-  await expect(chart.getByText(/^采样 \d{2}:\d{2}:\d{2}$/)).toHaveCount(0);
-  await expect(chart.getByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveCount(0);
-  await expect(line).toHaveAttribute("d", "M100.000 50.000");
-  await expect(area).toHaveCount(0);
-  await expect(ram.getByText("总容量", { exact: true })).toBeVisible();
-  await sampleMemory(page, 4 * GB);
-  await expect(rate).toHaveText("75 %");
-  await expect(fill).toHaveAttribute("stroke-dasharray", "75 100");
-  await expect(line).toHaveAttribute("d", /^M[\d.]+ 50\.000 L100\.000 25\.000$/);
-  await expect(area).toHaveAttribute("d", / L100\.000 100 L[\d.]+ 100 Z$/);
-  await expect(ram.getByLabel("内存已用容量")).toHaveText("12 GB");
-  await expect(ram.getByText("4 GB", { exact: true })).toBeVisible();
-
-  await sampleMemory(page, null);
-  await expect(rate).toHaveText("—");
-  await expect(utilization.getByRole("img", { name: "当前内存使用率：暂无读数", exact: true })).toBeVisible();
-  await expect(fill).toHaveCount(0);
-  await expect(ram.getByLabel("内存已用容量")).toHaveText("未知");
-  await expect(ram.getByLabel("内存频率", { exact: true })).toHaveText("5200 MT/s");
-  await expect(line).toHaveAttribute("d", /^M[\d.]+ 50\.000 L[\d.]+ 25\.000$/);
-
-  await sampleMemory(page, 12 * GB);
-  await expect(rate).toHaveText("25 %");
-  await expect(line).toHaveAttribute("d", /25\.000 M100\.000 75\.000$/);
-  await page.clock.fastForward(20_000);
-  await expect(line).toHaveAttribute("d", /75\.000 M100\.000 75\.000$/);
-
-  await page.evaluate(gigabyte => { window.__overviewMemory = { totalBytes: 16 * gigabyte, availableBytes: 16 * gigabyte }; }, GB);
-  await page.clock.fastForward(300_001);
-  await expect(rate).toHaveText("0 %");
-  await expect(meter).toHaveAttribute("aria-valuenow", "0");
-  await expect(fill).toHaveCount(0);
-  await expect(line).toHaveAttribute("d", "M100.000 100.000");
-  await expect(area).toHaveCount(0);
-});
-
 test("多磁盘时内存与存储上下排列，磁盘卷随宽度排布", async ({ page }) => {
   await page.clock.install();
   await setup(page);
@@ -481,7 +420,7 @@ test("多磁盘时内存与存储上下排列，磁盘卷随宽度排布", async
       if (index >= 122 && index <= 137) continue;
       const cpuTemp = Math.round(48 + Math.min(index, 210) * 0.238 + Math.sin(index / 6) * 2);
       const tempC = index >= 235 && index <= 248 ? null : Math.round(44 + Math.min(index, 200) * 0.218 + Math.sin(index / 8) * 1.5);
-      window.__uiEmit("hardware-snapshot", { ...sample, sampledAtMs: sample.sampledAtMs + index * 1000,
+      window.__uiEmitHardware({ ...sample, sampledAtMs: sample.sampledAtMs + index * 1000,
         fan: { ...sample.fan, cpu: { ...sample.fan.cpu, tempC: cpuTemp } }, nvidia: { ...sample.nvidia, tempC } });
     }
   });

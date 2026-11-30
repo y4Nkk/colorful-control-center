@@ -5,19 +5,17 @@
 .ccc-sensor-group { display: grid; grid-template-rows: subgrid; gap: var(--ccc-space-4); min-width: 0; padding: var(--ccc-space-4); }
 .ccc-hardware-identity {
   display: grid;
-  grid-template-columns: clamp(56px, 12cqi, 112px) minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
+  grid-template-columns: clamp(56px, 12cqi, 112px) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--ccc-space-2) var(--ccc-space-4);
 }
+.ccc-hardware-symbols { display: grid; gap: var(--ccc-space-2); min-inline-size: 0; }
 .ccc-hardware-emblem { display: grid; place-items: center; min-height: var(--ccc-control-height); padding: var(--ccc-space-1); border-radius: var(--ccc-radius-utility); background: var(--ccc-content-muted); }
 .ccc-hardware-description { display: grid; gap: var(--ccc-space-1); min-width: 0; }
 .ccc-hardware-description h3 { margin: 0; font-size: var(--ccc-text-xl); font-weight: 600; line-height: 1.4; }
 .ccc-hardware-description p { margin: 0; font-size: var(--ccc-text-xs); overflow-wrap: anywhere; }
 .ccc-hardware-mark { display: grid; justify-items: center; color: var(--ccc-chart-label); }
 .ccc-hardware-action { display: flex; }
-.ccc-capacity-card > .ccc-hardware-identity { grid-template-rows: auto; grid-auto-columns: max-content; }
-.ccc-capacity-card > .ccc-hardware-identity > .ccc-hardware-action { grid-column: 3; }
 .ccc-hardware-brand { display: inline-flex; align-items: center; justify-content: center; width: min(64px, 100%); height: var(--ccc-control-height-compact); padding: var(--ccc-space-1); border-radius: var(--ccc-radius-inline); background: var(--ccc-brand-surface); }
 .ccc-hardware-brand img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .ccc-hardware-brand.is-amd { background: var(--ccc-brand-dark-surface); }

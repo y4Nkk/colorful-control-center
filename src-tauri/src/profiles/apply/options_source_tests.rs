@@ -162,6 +162,6 @@ fn active_turbo_conflict_is_mode_dependent_and_zero_write_for_software_curves() 
         .unwrap();
     f.device.0.lock().unwrap().bios[10] |= 4;
     let error = crate::profiles::preview_mode(&context, &settings).unwrap_err();
-    assert!(error.to_string().contains("Turbo 风扇不能与"));
+    assert!(error.to_string().contains("风扇加速不能与"));
     assert!(f.device.0.lock().unwrap().events.is_empty());
 }

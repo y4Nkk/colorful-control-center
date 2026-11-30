@@ -19,7 +19,7 @@ export function gpuLock(value: GpuTurboLock) {
 }
 export function gpuTarget(value: GpuTurboTarget) {
   const limit = value.lockMhz === null ? "锁频保持" : value.lockMhz === 0 ? "解除锁频" : `锁频 ${value.lockMhz} MHz`;
-  const offsets = value.offsets === null ? "偏移保持" : value.offsets.map((v, i) => `GPU ${i + 1} 核心 ${v.coreMhz} / 显存 ${v.memoryMhz} MHz`).join("；");
+  const offsets = value.offsets === null ? "偏移保持" : value.offsets.map((v, i) => `显卡 ${i + 1} 核心 ${v.coreMhz} / 显存 ${v.memoryMhz} MHz`).join("、");
   return `${limit} · ${offsets}`;
 }
 export function gpuRestoredOffset(current: number | null | undefined, value: number | null) {

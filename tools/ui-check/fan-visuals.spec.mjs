@@ -146,7 +146,7 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   await handle.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "mouse", isPrimary: true, bubbles: true });
   await page.mouse.up();
   await expect(duty).toHaveValue("62");
-  await page.evaluate(async () => window.__uiEmit("hardware-snapshot", window.__uiHardwareSnapshot()));
+  await page.evaluate(async () => window.__uiEmitHardware(window.__uiHardwareSnapshot()));
   await expect(readings).toContainText("1800 RPM");
   await expect(gpuDuty).toHaveValue("33");
   await gpuDuty.fill("42");

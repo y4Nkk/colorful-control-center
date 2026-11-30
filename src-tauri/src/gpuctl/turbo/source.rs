@@ -60,7 +60,7 @@ impl SourceIo for Native<'_> {
     fn read(&self) -> Result<Source> {
         let _ = self.0;
         Err(anyhow::anyhow!(
-            "隔离 GPU Turbo 未注入来源，禁止访问真实固件和系统"
+            "隔离显卡加速未注入来源，禁止访问真实固件和系统"
         ))
     }
 }

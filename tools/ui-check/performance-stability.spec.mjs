@@ -144,7 +144,7 @@ test("切档复核状态，曲线应用失败保留草稿并拦截过期设置",
 
 test("CPU 独立调节不刷新其他卡片", async ({ page }) => {
   await expect(panel(page, "预设模式").locator(".ccc-preset-current")).toHaveText("性能模式");
-  await expect(panel(page, "散热控制").getByRole("switch", { name: "Turbo 风扇", exact: true })).toBeEnabled();
+  await expect(panel(page, "散热控制").getByRole("switch", { name: "风扇加速", exact: true })).toBeEnabled();
   await expect(slider(page, "核心频率偏移")).toBeVisible();
   await expect(slider(page, "加速偏移")).toBeEnabled();
   const others = ["read_oem_power_mode", "read_oem_performance_options", "read_gpu_profile", "read_fan_profile"];
@@ -177,7 +177,7 @@ test("风扇换档触发后台回读时保留预设插画与布局", async ({ pa
 test("后台读取失败保留面板和实读值，恢复后解除写入锁", async ({ page }) => {
   const cpu = slider(page, "持续功耗上限");
   const gpu = slider(page, "核心频率偏移");
-  const turbo = panel(page, "散热控制").getByRole("switch", { name: "Turbo 风扇", exact: true });
+  const turbo = panel(page, "散热控制").getByRole("switch", { name: "风扇加速", exact: true });
   for (const control of [cpu, gpu, turbo]) await expect(control).toBeEnabled();
   const handles = await Promise.all([cpu, gpu, turbo].map(control => control.elementHandle()));
   await page.evaluate(() => {
@@ -219,6 +219,6 @@ test("传感器采样暂停时保留风扇读数并标记来源", async ({ page 
   await expect(dial).toHaveAccessibleName("CPU 上次转速");
   expect(await readings.locator("dd").allTextContents()).toEqual(values);
   await expect(needle).toHaveAttribute("transform", direction);
-  await page.evaluate(async () => window.__uiEmit("hardware-snapshot", window.__uiHardwareSnapshot()));
+  await page.evaluate(async () => window.__uiEmitHardware(window.__uiHardwareSnapshot()));
   await expect(dial).toHaveAccessibleName("CPU 实测转速");
 });

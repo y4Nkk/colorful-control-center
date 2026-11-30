@@ -7,12 +7,10 @@ async function install(page, mode) {
   await page.addInitScript({ content: MOCK_IPC });
   await page.addInitScript(mode => {
     const data = window.__uiFixture;
-    const string = text => ({ kind: 1, bytes: [...text, "\0"].flatMap(letter => [letter.charCodeAt(0), 0]) });
-    data.lan = { revision: "lan-0", initial: [], lastError: null, blockedReason: null, frame: {
-      capabilities: { powerSaving: true, wakePatch: false }, recommendation: null, devices: [{
-        identity: { instance: "PCI\\ISOLATED\\1", driver: "{4d36e972-e325-11ce-bfc1-08002be10318}\\0001", netCfgId: string("id"), driverVersion: string("1"), matchingId: null },
-        name: "旧读取网卡", values: { powerSavingMode: string("0"), pnpCapabilities: null, wakeOnLink: null, s5WakeOnLan: null, shutdownWake: null, wakeOnSlot: null },
-      }] } };
+    data.lan.frame.devices = [{
+      identity: { instance: "00000000-0000-0000-0000-000000000001", pnpId: "PCI\\ISOLATED\\1", driver: "隔离驱动" },
+      name: "旧读取网卡", values: { selectiveSuspend: false },
+    }];
     data.pendingLanReads = []; data.lanReadCount = 0; data.deferAfterWrite = false;
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
@@ -46,15 +44,19 @@ test("严格模式及返回页面允许新读取，过时响应不能阻塞或�
 test("写入回读期间切页返回仍发布确认后的状态", async ({ page }) => {
   await install(page, "after-write");
   await expect(panel(page)).toContainText("旧读取网卡");
-  await panel(page).getByRole("combobox", { name: "网卡节能", exact: true }).click();
-  await page.getByRole("option", { name: "开启网卡节能", exact: true }).click();
+  await panel(page).getByRole("button", { name: "更改网卡设置" }).click();
+  const dialog = page.getByRole("dialog", { name: "更改网卡电源设置" });
+  await dialog.getByRole("switch", { name: "网卡按需休眠", exact: true }).click();
+  await dialog.getByRole("button", { name: "预览网卡更改" }).click();
+  await dialog.getByRole("button", { name: "确认应用网卡设置" }).click();
   await expect.poll(() => page.evaluate(() => window.__uiFixture.pendingLanReads.length)).toBe(1);
+  await page.keyboard.press("Escape");
   await openPowerArea(page, "配置档案"); await openPowerArea(page, "电源设置");
   await page.evaluate(() => {
     window.__uiFixture.deferAfterWrite = false;
     window.__uiFixture.pendingLanReads.splice(0).forEach(resolve => resolve());
   });
-  await expect(panel(page).getByRole("combobox", { name: "网卡节能", exact: true })).toHaveText("开启网卡节能");
+  await expect(panel(page).locator(".ccc-fact-status")).toHaveText("开启");
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
   expect(await page.evaluate(() => window.__uiFixture.calls.filter(call => call.command === "apply_lan_policy").length)).toBe(1);
 });

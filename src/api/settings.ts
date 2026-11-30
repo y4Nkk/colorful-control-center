@@ -1,5 +1,9 @@
-/** 应用设置（自启 + 档案导入导出，对应 src-tauri/src/commands/settings.rs）。 */
+/** 应用设置，见 src-tauri/src/commands/settings.rs。 */
 import { invoke } from "./client";
+
+export interface WebviewCacheUsage { bytes: number; thresholdBytes: number }
+export const getWebviewCacheUsage = (): Promise<WebviewCacheUsage> => invoke("get_webview_cache_usage");
+export const clearWebviewCache = (): Promise<void> => invoke("clear_webview_cache");
 
 export type AutostartLevel = "disabled" | "standard" | "administrator";
 export interface AutostartSnapshot { revision: string; level: AutostartLevel; elevated: boolean; canRestore: boolean; legacy: boolean }

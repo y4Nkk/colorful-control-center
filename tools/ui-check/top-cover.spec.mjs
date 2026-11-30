@@ -10,16 +10,15 @@ const cover = page => panel(page).getByRole("region", { name: "独立顶盖灯",
 const slider = page => cover(page).getByRole("slider", { name: "顶盖亮度", exact: true });
 const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(c => /^(apply|restore)_lighting_options$/.test(c.command)));
 async function apply(page) {
-  await previewConfiguration(page, "灯光策略与外围灯区");
-  await configurationView(page).getByRole("button", { name: "应用更改", exact: true }).click();
+  const view = await previewConfiguration(page, "灯光策略与外围灯区");
+  await view.getByRole("button", { name: "保存灯光参数", exact: true }).click();
 }
 async function restore(page) {
   await previewConfiguration(page, "灯光策略与外围灯区", true);
   await configurationView(page, true).getByRole("button", { name: "确认恢复", exact: true }).click();
 }
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript({ content: MOCK_IPC });
-  await page.addInitScript(installTopCoverFixture);
+  await page.addInitScript({ content: `${MOCK_IPC}\n(${installTopCoverFixture})();` });
   await page.goto("/"); await openWorkspace(page, "键盘与灯光");
 });
 
@@ -30,7 +29,7 @@ test("顶盖亮度与颜色先预览，确认写入后回读并恢复", async ({
   await expect(cover(page).getByRole("img").locator("rect").nth(1)).toHaveAttribute("fill", "#0a141e");
   await expect(await previewConfiguration(page, "灯光策略与外围灯区")).toContainText("亮度3级 · #0A141E → 亮度1级 · #00FE81");
   expect(await writes(page)).toHaveLength(0);
-  await configurationView(page).getByRole("button", { name: "应用更改", exact: true }).click();
+  await apply(page);
   expect((await writes(page))[0].args.request.values.topCover).toEqual({ brightness: 1, color: { r: 0, g: 254, b: 129 } });
   await expect(cover(page).getByRole("img", { name: "独立顶盖颜色预设", exact: true }).locator("rect").nth(1))
     .toHaveAttribute("fill", "#00fe81");

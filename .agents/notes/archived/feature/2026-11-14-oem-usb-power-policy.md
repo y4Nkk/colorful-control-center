@@ -2,6 +2,8 @@
 
 Status: implemented
 
+由 [Windows 电源与设备策略](../../implemented/architecture/2026-11-30-windows-power-and-device-policies.md) 取代。以下记录原厂接口分析与旧实现。
+
 ## 问题
 
 FnKey的USB平台功能不是USB充电开关。固件报告后，原厂powerlife.SetUSB同时修改三个标准Windows计划，需要独立表达固件建议、系统现值及可恢复的字段写集。

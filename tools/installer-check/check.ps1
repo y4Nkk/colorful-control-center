@@ -34,7 +34,7 @@ try {
   $output = $root + [IO.Path]::DirectorySeparatorChar
   $intermediate = (Join-Path $root 'obj') + [IO.Path]::DirectorySeparatorChar
   & $msbuild installer/ColorfulControlCenter.Installer.csproj /nologo /verbosity:minimal /t:Rebuild `
-    "/p:OutputPath=$output" "/p:IntermediateOutputPath=$intermediate" '/p:TargetName=installer-checks' `
+    "/p:OutputPath=$output" "/p:IntermediateOutputPath=$intermediate" '/p:AssemblyName=installer-checks' `
     "/p:InstallerEnginePath=$($payload.Engine)" "/p:InstallerBuildDirectory=$root" "/p:InstallerTestSource=$source" `
     '/p:StartupObject=InstallerChecks'
   if ($LASTEXITCODE -ne 0) { throw 'Installer check compilation failed.' }

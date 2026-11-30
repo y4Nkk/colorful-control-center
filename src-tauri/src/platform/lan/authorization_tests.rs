@@ -1,4 +1,8 @@
-use super::super::{model::Request, worker::Intent};
+use super::super::{
+    authorization::{Authorized, Binding, Task, prepare_with, report_failure, serve},
+    model::Request,
+    worker::{Intent, Invocation, Operation, hash_bytes},
+};
 use super::*;
 use crate::hal::authorization::session::{
     events::Events,
@@ -35,8 +39,10 @@ fn operation(path: std::path::PathBuf) -> Operation {
             request: Request {
                 expected_revision: "isolated".into(),
                 device_id: "isolated-device".into(),
-                power_saving: Some(true),
-                apply_wake_patch: false,
+                values: std::collections::BTreeMap::from([(
+                    crate::platform::lan::model::Field::SelectiveSuspend,
+                    true,
+                )]),
             },
         },
         recovery_file: path,
@@ -45,7 +51,7 @@ fn operation(path: std::path::PathBuf) -> Operation {
 fn prepare(value: Arc<AtomicBool>) -> (Box<dyn Authorized>, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
     let session = prepare_with(
-        operation(root.path().join("lan-recovery.json")),
+        operation(root.path().join("network-power-recovery.json")),
         move |arguments| {
             let invocation = Invocation::from_args(
                 &arguments.split(' ').map(str::to_owned).collect::<Vec<_>>(),
@@ -66,7 +72,7 @@ fn prepare(value: Arc<AtomicBool>) -> (Box<dyn Authorized>, tempfile::TempDir) {
 fn worker_rejection_before_ready_reports_this_sessions_actual_reason() {
     let root = tempfile::tempdir().unwrap();
     let error = prepare_with(
-        operation(root.path().join("lan-recovery.json")),
+        operation(root.path().join("network-power-recovery.json")),
         |arguments| {
             let invocation = Invocation::from_args(
                 &arguments.split(' ').map(str::to_owned).collect::<Vec<_>>(),
@@ -86,7 +92,7 @@ fn failed_process_wait_preserves_session_diagnostics_after_finalized_targets() {
     let value = Arc::new(AtomicBool::new(false));
     let copied = value.clone();
     let mut session = prepare_with(
-        operation(root.path().join("lan-recovery.json")),
+        operation(root.path().join("network-power-recovery.json")),
         move |arguments| {
             let invocation = Invocation::from_args(
                 &arguments.split(' ').map(str::to_owned).collect::<Vec<_>>(),
@@ -151,12 +157,19 @@ fn dropping_ready_or_applied_sessions_cancels_and_reaps_without_committing_targe
 fn launch_denial_and_exit_before_ready_are_not_execution() {
     let root = tempfile::tempdir().unwrap();
     assert!(
-        prepare_with(operation(root.path().join("lan-recovery.json")), |_| bail!(
-            "隔离授权取消"
-        ))
+        prepare_with(
+            operation(root.path().join("network-power-recovery.json")),
+            |_| bail!("隔离授权取消")
+        )
         .is_err()
     );
-    assert!(prepare_with(operation(root.path().join("lan-recovery.json")), |_| Ok(0)).is_err());
+    assert!(
+        prepare_with(
+            operation(root.path().join("network-power-recovery.json")),
+            |_| Ok(0)
+        )
+        .is_err()
+    );
 }
 #[test]
 fn cancellation_has_priority_over_an_old_execution_event() {
@@ -167,7 +180,7 @@ fn cancellation_has_priority_over_an_old_execution_event() {
         .prefix(&format!(".lan-session-{}-", binding.token))
         .tempdir_in(root.path())
         .unwrap();
-    let bytes = operation(root.path().join("lan-recovery.json"))
+    let bytes = operation(root.path().join("network-power-recovery.json"))
         .encoded()
         .unwrap();
     std::fs::write(directory.path().join("request.json"), &bytes).unwrap();
@@ -204,7 +217,7 @@ fn binding_legacy_arguments_and_reply_phase_sequence_are_strict() {
     );
     let bytes = serde_json::to_vec(&operation(std::path::PathBuf::new())).unwrap();
     let encoded = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    assert!(Invocation::from_args(&["--oem-lan-policy".into(), encoded]).is_err());
+    assert!(Invocation::from_args(&["--windows-network-policy".into(), encoded]).is_err());
     let reply = Reply {
         phase: Phase::Execute,
         sequence: 1,

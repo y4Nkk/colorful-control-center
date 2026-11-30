@@ -1,7 +1,7 @@
 mod controls;
 mod native;
 
-use crate::{preferences, shutdown};
+use crate::{monitoring, preferences, shutdown};
 use anyhow::Result;
 use native::{Action, MenuData, Tray};
 use serde::Serialize;
@@ -91,8 +91,11 @@ pub(crate) fn bind_window(app: &AppHandle) {
                 };
                 if exit {
                     shutdown::request();
-                } else if let Err(error) = close.hide() {
-                    log::error!("[tray] 隐藏失败：{error}");
+                } else {
+                    match close.hide() {
+                        Ok(()) => monitoring::window_changed(app),
+                        Err(error) => log::error!("[tray] 隐藏失败：{error}"),
+                    }
                 }
             }
         });
@@ -109,6 +112,7 @@ pub(crate) fn show_main(app: &AppHandle) {
     {
         let _ = window.show();
         let _ = window.unminimize();
+        monitoring::window_changed(app);
         let _ = window.set_focus();
     }
 }

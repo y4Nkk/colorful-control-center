@@ -60,12 +60,13 @@ export function captureProfilePower(data, settings) {
   }
   const pd = data.platform.powerDelivery;
   if (pd) {
-    if (!pd.currentValid || !pd.encoding || !pd.availableLevels.includes(pd.currentLevel)) throw new Error("当前PD档位无法捕获");
+    if (!pd.currentValid || !pd.encoding || !pd.availableLevels.includes(pd.currentLevel)) throw new Error("当前适配器供电档位无法捕获");
     settings.powerDelivery = { level: pd.currentLevel, encoding: pd.encoding, adapterWatts: pd.adapterWatts, availableLevels: pd.availableLevels };
   }
-  if (data.usb?.supported) {
-    if (!data.usb.plans.some(plan => plan.ac !== null || plan.dc !== null)) throw new Error("USB档案没有已知目标字段");
-    settings.usbPolicy = { plans: data.usb.plans };
+  if (data.usb.plans.length) {
+    const plans = data.usb.plans.filter(plan => plan.ac !== null || plan.dc !== null);
+    if (!plans.length) throw new Error("外设接口休眠档案没有已知目标字段");
+    settings.usbPolicy = { plans };
   }
   settings.lanPolicy = captureProfileLan(data);
 }

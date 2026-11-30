@@ -55,6 +55,7 @@ impl Controller {
         let _operation = self.lock()?;
         let io = Native::new(hal, clocks, power)?;
         let _gate = hal.begin_write()?;
+        hal.ensure_windows_rules_inactive()?;
         self.enable_in_control(&io, expected, display::now_ms(), &mut || {
             self.preflight(hal, display)
         })
@@ -70,6 +71,7 @@ impl Controller {
         let _operation = self.lock()?;
         let io = Native::new(hal, clocks, power)?;
         let _gate = hal.begin_write()?;
+        hal.ensure_windows_rules_inactive()?;
         let view = self.read_in_control(&io)?;
         if view.view.revision != expected || !view.can_resume {
             bail!("供电模式继续预览已变化或不可继续");

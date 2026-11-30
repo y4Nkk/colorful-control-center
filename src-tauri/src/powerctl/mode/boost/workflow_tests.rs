@@ -62,7 +62,7 @@ fn entertainment_saves_preferences_without_sending_the_mode_or_fan_command() {
     assert!(performance.turbo && performance.dtt);
     assert_eq!(performance.fan.mode(), Some(FAN_MODE_AUTO));
     let error = super::super::checkpoint(&f.hal, 2).err().unwrap();
-    assert!(error.to_string().contains("Dynamic Tuning"));
+    assert!(error.to_string().contains("未确认动态调校驱动"));
 }
 
 #[path = "workflow_tests/entertainment.rs"]

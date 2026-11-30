@@ -71,23 +71,23 @@ fn run(
     if let Some(uid) = source.nvsr_uid {
         permit()?;
         if io.current()? != source {
-            bail!("NVSR请求前面板来源已变化");
+            bail!("发送面板修复请求前，屏幕信息已变化");
         }
         permit()?;
         match io.nvsr(uid) {
-            Ok(()) => completed.push("已发送NVSR修复请求"),
-            Err(e) => errors.push(format!("NVSR：{e:#}")),
+            Ok(()) => completed.push("已发送面板修复请求"),
+            Err(e) => errors.push(format!("面板修复：{e:#}")),
         }
     }
     if source.oled && !startup {
         permit()?;
         if io.current()? != source {
-            bail!("OLED请求前面板来源已变化");
+            bail!("发送唤醒请求前，有机发光屏幕的信息已变化");
         }
         permit()?;
         match io.oled() {
-            Ok(()) => completed.push("已发送OLED唤醒请求"),
-            Err(e) => errors.push(format!("OLED：{e:#}")),
+            Ok(()) => completed.push("已发送有机发光屏幕唤醒请求"),
+            Err(e) => errors.push(format!("有机发光屏幕唤醒：{e:#}")),
         }
     }
     if !errors.is_empty() {

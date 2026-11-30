@@ -27,6 +27,7 @@ test.beforeEach(async ({ page }) => {
 test("完整来源预览，一次应用只发送显卡选择", async ({ page }) => {
   await select(page);
   const mux = muxPanel(page);
+  await expect(mux.getByRole("heading", { name: "显卡模式", exact: true })).toBeVisible();
   await expect(mux).toContainText("混合");
   await expect(mux).toContainText("需重启生效 · 单独确认重启");
   await expect(mux.getByRole("meter")).toHaveCount(0);

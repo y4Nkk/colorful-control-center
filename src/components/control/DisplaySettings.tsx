@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { applyDisplayRefresh, applyDisplayRotation, cancelDisplayTrial, keepDisplayMode, readDisplayModes, type DisplayMode, type DisplayPending } from "../../api/client";
 import { Button } from "../Button";
 import { DetailsDialog } from "../DetailsDialog";
-import { Icon } from "../Icon";
+import { GroupCard } from "../GroupCard";
 import { Loading } from "../Loading";
 import { OemConflictAction } from "../OemConflictAction";
 import { Select } from "../Select";
-import { Surface } from "../Surface";
 import { Switch } from "../Switch";
 import { DisplayModeVisual, displayDirection } from "./DisplayModeVisual";
 import { useDeviceSettings } from "./useDeviceSettings";
@@ -30,15 +29,13 @@ export function DisplaySettings({ active, revision, rotationRequest }: { active:
     setDevice(rotation.before.device);
   }, [active, rotationRequest, rotation, pending]);
 
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="屏幕显示" aria-busy={busy || undefined}>
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="display" />屏幕显示</h2>
-      {selected && <div className="ccc-module-tools"><DetailsDialog title="显示器详情" label="详情">
+  return <GroupCard title="屏幕显示" icon="display" aria-busy={busy || undefined}
+    actions={selected ? <DetailsDialog title="显示器详情" label="详情">
         <p className="ccc-control-caption">{selected.current.name} · {selected.current.device}</p>
         <p className="ccc-control-caption">支持刷新率 · {selected.frequencies.join(" / ")} Hz</p>
         {!canRotate && <p className="ccc-control-caption">{rotation ? "翻转只适用于主显示器。" : "当前主显示器无法翻转。"}</p>}
         <p>切换刷新率或翻转主屏后有 15 秒试用时间，期间可以保留，否则自动恢复。</p>
-      </DetailsDialog></div>}
-    </div>
+      </DetailsDialog> : loaded && <Button icon="refresh" variant="ghost" size="compact" disabled={busy} onClick={reread}>重新读取屏幕</Button>}>
     {(error || profile?.error) && <p role="alert" className="ccc-control-error">{error || profile?.error}</p>}
     {blocked && blocked !== error && <p className="ccc-control-caption">{blocked}</p>}
     <OemConflictAction issues={[blocked, error, profile?.error, pending?.error]} disabled={busy} onClosed={reread} />
@@ -76,9 +73,8 @@ export function DisplaySettings({ active, revision, rotationRequest }: { active:
       </div>
       <Switch label="翻转主屏" checked={selected.current.orientation === 2 && !!selected.primary}
         disabled={disabled || !canRotate || !!blocked} onChange={() => { if (canRotate) void run(() => applyDisplayRotation(rotation.before)); }} />
-    </div> : loaded ? <Button icon="refresh" variant="ghost" size="compact" disabled={busy} onClick={reread}>重新读取屏幕</Button>
-      : <Loading label="正在读取屏幕状态…" />}
-  </Surface>;
+    </div> : !loaded && <Loading label="正在读取屏幕状态…" />}
+  </GroupCard>;
 }
 
 function DisplayTrial({ pending, current, busy, run }: {

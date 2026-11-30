@@ -11,7 +11,7 @@ const quietPreference = p => p.getByRole("switch", { name: "娱乐档寂静偏�
 const switchTrack = control => control.locator("..").locator(".ccc-switch-track");
 
 async function expectPerformanceStatus(panel, status = "") {
-  for (const name of ["Turbo 风扇", "动态调校 DTT"]) {
+  for (const name of ["风扇加速", "动态调校"]) {
     await expect(panel.getByRole("switch", { name, exact: true })).toHaveAccessibleDescription(status);
   }
   const captions = panel.locator(".ccc-cooling-option .ccc-control-caption");
@@ -19,14 +19,21 @@ async function expectPerformanceStatus(panel, status = "") {
   else await expect(captions).toHaveCount(0);
 }
 
-test("散热控制统一回读风扇、Turbo 和 DTT", async ({ page }) => {
+test("散热开关和说明使用中文，两个选项均能应用和回读", async ({ page }) => {
   const p = panel(page);
   expect(await calls(page, "apply_oem_performance_options")).toBe(0);
-  await p.getByRole("switch", { name: "Turbo 风扇", exact: true }).click();
+  await p.getByRole("button", { name: "风扇说明与诊断", exact: true }).click();
+  const help = page.getByRole("dialog", { name: "风扇说明与诊断", exact: true });
+  await expect(help.getByText("风扇加速", { exact: true })).toBeVisible();
+  await expect(help.getByText("动态调校", { exact: true })).toBeVisible();
+  await expect(help).toContainText("由英特尔动态调校驱动自动调节功耗和散热");
+  await expect(help).not.toContainText(/Turbo|DTT|Dynamic Tuning/);
+  await page.keyboard.press("Escape");
+  await p.getByRole("switch", { name: "风扇加速", exact: true }).click();
   await confirm(page);
-  await expect(p.getByRole("switch", { name: "Turbo 风扇", exact: true })).toBeChecked();
-  await p.getByRole("switch", { name: "动态调校 DTT", exact: true }).check();
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toBeChecked();
+  await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toBeChecked();
+  await p.getByRole("switch", { name: "动态调校", exact: true }).check();
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toBeChecked();
   await expectPerformanceStatus(p);
   await expect(page.getByRole("region", { name: "性能选项", exact: true })).toHaveCount(0);
   expect(await calls(page, "apply_oem_performance_options")).toBe(2);
@@ -41,13 +48,13 @@ test("娱乐模式独立保存性能偏好，切换到性能模式时预览生�
     fixture.fan.currentMode = 1;
   });
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
-  await expect(p).toContainText("此设备可在娱乐档保存 Turbo 风扇和 DTT 偏好，切换到性能档后应用");
-  await p.getByRole("switch", { name: "Turbo 风扇", exact: true }).check();
-  await p.getByRole("switch", { name: "动态调校 DTT", exact: true }).check();
-  await expect(p.getByRole("switch", { name: "Turbo 风扇", exact: true })).toBeChecked();
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toBeChecked();
+  await expect(p).toContainText("此设备可在娱乐档保存风扇加速和动态调校偏好，切换到性能档后应用");
+  await p.getByRole("switch", { name: "风扇加速", exact: true }).check();
+  await p.getByRole("switch", { name: "动态调校", exact: true }).check();
+  await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toBeChecked();
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toBeChecked();
   await expectPerformanceStatus(p, "尚未生效");
-  for (const name of ["Turbo 风扇", "动态调校 DTT"]) {
+  for (const name of ["风扇加速", "动态调校"]) {
     await expect(switchTrack(p.getByRole("switch", { name, exact: true }))).toHaveCSS("background-color", "rgb(58, 131, 247)");
   }
   expect(await page.evaluate(() => {
@@ -63,8 +70,8 @@ test("娱乐模式独立保存性能偏好，切换到性能模式时预览生�
   const performance = page.getByRole("region", { name: "预设模式", exact: true }).getByRole("radio", { name: /^性能/ });
   await performance.click();
   await expect(performance).toBeChecked();
-  await expect(p.getByRole("switch", { name: "Turbo 风扇", exact: true })).toBeChecked();
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toBeChecked();
+  await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toBeChecked();
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toBeChecked();
   await expectPerformanceStatus(p);
   expect(await calls(page, "apply_oem_power_mode")).toBe(1);
   expect(await page.evaluate(() => window.__uiFixture.calls.find(call => call.command === "apply_oem_power_mode").args.expected))
@@ -81,10 +88,10 @@ test("已核对的固件在娱乐档确认、应用和关闭两个性能选项",
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
   await expect(p).not.toContainText("切换到性能模式后生效");
   const dialog = confirmation(page);
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
-  const dtt = p.getByRole("switch", { name: "动态调校 DTT", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
+  const dtt = p.getByRole("switch", { name: "动态调校", exact: true });
   await turbo.click();
-  await expect(dialog).toContainText("Turbo 风扇 · 开启");
+  await expect(dialog).toContainText("风扇加速 · 开启");
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
   expect(await calls(page, "apply_oem_performance_options")).toBe(0);
   for (const [option, command] of [[turbo, 67], [dtt, 195], [turbo, 131], [dtt, 3]]) {
@@ -108,8 +115,8 @@ test("娱乐档将缺少能力证据的开关标为未确认支持", async ({ pa
   });
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
   await expectPerformanceStatus(p, "未确认支持");
-  await expect(p.getByRole("switch", { name: "Turbo 风扇", exact: true })).toHaveAttribute("aria-disabled", "true");
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toHaveAttribute("aria-disabled", "true");
   expect(await calls(page, "apply_oem_performance_options")).toBe(0);
 });
 
@@ -122,8 +129,8 @@ test("娱乐档的 DTT 保留自定义曲线，Turbo 经确认交接", async ({ 
     data.fan.currentMode = 6;
   });
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
-  const dtt = p.getByRole("switch", { name: "动态调校 DTT", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
+  const dtt = p.getByRole("switch", { name: "动态调校", exact: true });
   const dialog = confirmation(page);
   await dtt.click();
   await dialog.getByRole("button", { name: "确认应用", exact: true }).click();
@@ -146,15 +153,15 @@ test("缺少驱动时禁用性能模式的 DTT，固件未声明时隐藏寂静�
   const p = panel(page);
   await page.evaluate(() => window.__uiFixture.performanceOptions.dttDriverAvailable = false);
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toHaveAttribute("aria-disabled", "true");
-  await expect(p).toContainText("Dynamic Tuning 驱动未就绪");
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(p).toContainText("动态调校驱动未就绪");
   await expect(quietMode(p)).toHaveCount(0);
   expect(await calls(page, "apply_oem_performance_options")).toBe(0);
 });
 
 test("性能模式的寂静模式与 Turbo 互斥", async ({ page }) => {
   const p = panel(page);
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
   const quiet = quietMode(p);
   await page.evaluate(() => {
     const f = window.__uiFixture;
@@ -165,7 +172,7 @@ test("性能模式的寂静模式与 Turbo 互斥", async ({ page }) => {
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
   await expect(turbo).toBeChecked();
   await quiet.click();
-  await expect(confirmation(page)).toContainText("Turbo 风扇 · 关闭");
+  await expect(confirmation(page)).toContainText("风扇加速 · 关闭");
   await expect(confirmation(page)).toContainText("风扇切换到「寂静模式」");
   await confirm(page);
   await expect(turbo).not.toBeChecked();
@@ -183,7 +190,7 @@ test("娱乐档寂静偏好、即时寂静和性能档记忆各自独立", async
   const p = panel(page);
   const quiet = quietMode(p);
   const preference = quietPreference(p);
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
   const presets = page.getByRole("region", { name: "预设模式", exact: true });
   const entertainment = presets.getByRole("radio", { name: /^娱乐/ });
   const performance = presets.getByRole("radio", { name: /^性能/ });
@@ -247,7 +254,7 @@ test("寂静模式支持键盘操作并能重新读取外部状态", async ({ pa
   await page.setViewportSize({ width: 390, height: 820 });
   const p = panel(page);
   const read = p.getByRole("button", { name: "重新读取散热控制", exact: true });
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
   const quiet = quietMode(p);
   await page.evaluate(() => window.__uiFixture.fan.availableModes.push(8));
   await read.click();
@@ -269,15 +276,15 @@ test("自定义风扇只阻止Turbo变更，软件曲线阻止整个选项操作
   const p = panel(page);
   await page.evaluate(() => window.__uiFixture.fan.currentMode = 6);
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
-  await expect(p.getByRole("switch", { name: "Turbo 风扇", exact: true })).toHaveAttribute("aria-disabled", "true");
-  await p.getByRole("switch", { name: "动态调校 DTT", exact: true }).check();
+  await expect(p.getByRole("switch", { name: "风扇加速", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await p.getByRole("switch", { name: "动态调校", exact: true }).check();
   await page.evaluate(() => window.__uiFixture.fan.software = {});
   await p.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toHaveAttribute("aria-disabled", "true");
   await expect(p).toContainText("在「风扇模式」选择「自动」后，可应用这些选项。");
 });
 test("拒绝过期选项修订并回读实际开关状态", async ({ page }) => {
-  const p = panel(page), dtt = p.getByRole("switch", { name: "动态调校 DTT", exact: true });
+  const p = panel(page), dtt = p.getByRole("switch", { name: "动态调校", exact: true });
   await expect(dtt).toBeEnabled();
   await page.evaluate(() => window.__uiFixture.performanceOptions.revision = "external-change");
   await dtt.click();
@@ -287,8 +294,8 @@ test("拒绝过期选项修订并回读实际开关状态", async ({ page }) => 
 
 test("重新读取显示偏好与当前启停的差异", async ({ page }) => {
   const p = panel(page);
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
-  const dtt = p.getByRole("switch", { name: "动态调校 DTT", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
+  const dtt = p.getByRole("switch", { name: "动态调校", exact: true });
   const reload = p.getByRole("button", { name: "重新读取散热控制", exact: true });
   await dtt.check();
   await page.evaluate(() => {
@@ -358,14 +365,14 @@ test("只修改 DTT 时保留已保存的 Turbo、风扇档位和两路曲线", 
   await p.getByRole("button", { name: "编辑曲线", exact: true }).click();
   const gpu = p.getByRole("group", { name: "GPU 1 曲线点" });
   const cpu = p.getByRole("group", { name: "CPU 曲线点" });
-  const turbo = p.getByRole("switch", { name: "Turbo 风扇", exact: true });
+  const turbo = p.getByRole("switch", { name: "风扇加速", exact: true });
   await expect(gpu).toBeVisible();
   await expect(turbo).toHaveAccessibleDescription("尚未生效");
   await expect(p.getByRole("button", { name: "应用已保存的性能选项", exact: true })).toHaveCount(0);
-  await p.getByRole("switch", { name: "动态调校 DTT", exact: true }).click();
-  await expect(confirmation(page)).not.toContainText("Turbo 风扇");
+  await p.getByRole("switch", { name: "动态调校", exact: true }).click();
+  await expect(confirmation(page)).not.toContainText("风扇加速");
   await confirm(page);
-  await expect(p.getByRole("switch", { name: "动态调校 DTT", exact: true })).toBeChecked();
+  await expect(p.getByRole("switch", { name: "动态调校", exact: true })).toBeChecked();
   await expect(turbo).toHaveAccessibleDescription("尚未生效");
   await expect(gpu).toBeVisible();
   await expect(cpu).toBeVisible();

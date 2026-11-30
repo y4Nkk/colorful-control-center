@@ -2,6 +2,7 @@
 pub mod mode;
 pub mod runtime;
 pub(crate) mod windows_plan;
+pub(crate) mod windows_rules;
 use crate::hal::Hal;
 use anyhow::{Result, anyhow, bail};
 use ccc_core::{

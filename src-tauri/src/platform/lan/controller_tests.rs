@@ -16,7 +16,7 @@ impl Fixture {
         Self { hal, lan }
     }
     fn request(&self) -> Request {
-        let profile = self.lan.controller.read(&self.hal.hal).unwrap().unwrap();
+        let profile = self.lan.controller.read(&self.hal.hal).unwrap();
         Request {
             expected_revision: profile.revision,
             ..request(&device())
@@ -25,7 +25,7 @@ impl Fixture {
 }
 
 #[test]
-fn missing_environment_never_falls_back_to_native_registry_or_authorization() {
+fn missing_environment_never_accesses_native_network_or_authorization() {
     let f = Fixture::new();
     let controller = Controller::new(f.lan.controller.path.clone());
     assert!(
@@ -52,8 +52,11 @@ fn apply_authorizes_outside_hal_then_executes_with_the_same_persistent_first_bas
     );
     assert!(!f.lan.controller.path.exists());
     f.lan.controller.apply(&f.hal.hal, &request).unwrap();
-    let profile = f.lan.controller.read(&f.hal.hal).unwrap().unwrap();
-    assert_eq!(profile.frame.devices[0].power_saving(), Some(true));
+    let profile = f.lan.controller.read(&f.hal.hal).unwrap();
+    assert_eq!(
+        profile.frame.devices[0].values[&Field::SelectiveSuspend],
+        Some(true)
+    );
     assert_eq!(profile.initial[0].fields.len(), 3);
     f.lan
         .controller
@@ -61,8 +64,8 @@ fn apply_authorizes_outside_hal_then_executes_with_the_same_persistent_first_bas
         .unwrap();
     assert_eq!(f.lan.io.frame.lock().unwrap().devices[0], device());
     assert_eq!(
-        store::read(&f.lan.controller.path).unwrap().devices[0].fields[&Field::PowerSavingMode],
-        Some(Value::string("0"))
+        store::read(&f.lan.controller.path).unwrap().devices[0].fields[&Field::SelectiveSuspend],
+        false
     );
     assert_eq!(f.lan.io.executions.load(Ordering::SeqCst), 2);
 }
@@ -81,13 +84,17 @@ fn authorization_changes_to_source_or_record_cancel_before_execution() {
             } else {
                 let mut frame = shared.frame.lock().unwrap();
                 match change {
-                    0 => frame.devices[0].identity.driver_version = Some(Value::string("2.0")),
+                    0 => frame.devices[0].identity.driver = "不同驱动".into(),
                     1 => {
                         frame.devices[0]
                             .values
-                            .insert(Field::WakeOnLink, Some(Value::string("external")));
+                            .insert(Field::WakeOnPattern, Some(true));
                     }
-                    _ => frame.capabilities.power_saving = false,
+                    _ => {
+                        frame.devices[0]
+                            .values
+                            .insert(Field::SelectiveSuspend, None);
+                    }
                 }
             }
         }));
@@ -105,22 +112,13 @@ fn authorization_changes_to_source_or_record_cancel_before_execution() {
     }
 }
 #[test]
-fn newly_running_owner_and_denied_authorization_leave_no_initial_record() {
-    for owner in [false, true] {
-        let f = Fixture::new();
-        let request = f.request();
-        if owner {
-            let shared = f.lan.io.clone();
-            *f.lan.io.on_authorize.lock().unwrap() = Some(Box::new(move || {
-                shared.owner.store(true, Ordering::SeqCst);
-            }));
-        } else {
-            f.lan.io.deny.store(true, Ordering::SeqCst);
-        }
-        assert!(f.lan.controller.apply(&f.hal.hal, &request).is_err());
-        assert_eq!(f.lan.io.executions.load(Ordering::SeqCst), 0);
-        assert!(!f.lan.controller.path.exists());
-    }
+fn denied_authorization_leaves_no_initial_record() {
+    let f = Fixture::new();
+    let request = f.request();
+    f.lan.io.deny.store(true, Ordering::SeqCst);
+    assert!(f.lan.controller.apply(&f.hal.hal, &request).is_err());
+    assert_eq!(f.lan.io.executions.load(Ordering::SeqCst), 0);
+    assert!(!f.lan.controller.path.exists());
 }
 #[test]
 fn worker_checks_the_source_again_after_parent_permits_execution() {
@@ -128,14 +126,12 @@ fn worker_checks_the_source_again_after_parent_permits_execution() {
     let request = f.request();
     let shared = f.lan.io.clone();
     *f.lan.io.before_execute.lock().unwrap() = Some(Box::new(move || {
-        shared.frame.lock().unwrap().devices[0]
-            .identity
-            .driver_version = Some(Value::string("3.0"));
+        shared.frame.lock().unwrap().devices[0].identity.driver = "替换驱动".into();
     }));
     assert!(f.lan.controller.apply(&f.hal.hal, &request).is_err());
     assert!(!f.lan.controller.path.exists());
     assert_eq!(
-        f.lan.io.frame.lock().unwrap().devices[0].power_saving(),
+        f.lan.io.frame.lock().unwrap().devices[0].values[&Field::SelectiveSuspend],
         Some(false)
     );
 }
@@ -143,8 +139,7 @@ fn worker_checks_the_source_again_after_parent_permits_execution() {
 fn noop_and_stale_preview_never_request_authorization() {
     let f = Fixture::new();
     let mut request = f.request();
-    request.power_saving = Some(false);
-    request.apply_wake_patch = false;
+    request.values = std::collections::BTreeMap::from([(Field::SelectiveSuspend, false)]);
     f.lan.controller.apply(&f.hal.hal, &request).unwrap();
     request.expected_revision = "stale".into();
     assert!(f.lan.controller.apply(&f.hal.hal, &request).is_err());
@@ -166,7 +161,7 @@ fn other_hal_work_can_run_during_authorization_without_allowing_a_stale_executio
         barrier.wait();
         {
             let _gate = f.hal.hal.begin_write().unwrap();
-            f.lan.io.owner.store(true, Ordering::SeqCst);
+            f.lan.io.frame.lock().unwrap().devices[0].identity.driver = "外部新驱动".into();
         }
         barrier.wait();
         assert!(operation.join().unwrap().is_err());

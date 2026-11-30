@@ -4,8 +4,8 @@ import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 
 const panel = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
-const facts = page => page.getByRole("region", { name: "原厂 PD 事件事实与预览", exact: true });
-const scope = editor => editor.getByRole("checkbox", { name: "原厂 PD 档位事件", exact: true });
+const facts = page => page.getByRole("region", { name: "原厂供电档位切换预览", exact: true });
+const scope = editor => editor.getByRole("checkbox", { name: "原厂供电档位切换", exact: true });
 const calls = (page, command) => page.evaluate(command => window.__uiFixture.calls.filter(call => call.command === command), command);
 async function setup(page) {
   await expect(panel(page).getByRole("button", { name: "配置热键", exact: true })).toBeEnabled();
@@ -40,7 +40,7 @@ test("预览设备及事件目标，零基设备显示正确档位", async ({ pa
   await finishHotkeyEdit(editor);
   await openHotkeyDetails(page);
   await expect(facts(page)).toContainText("当前档位等级 3");
-  const target = facts(page).locator("dl[aria-label='PD 事件目标']");
+  const target = facts(page).locator("dl[aria-label='供电档位切换目标']");
   await expect(target.locator("dt")).toHaveText("触发后设置");
   await expect(target.locator("dd")).toHaveText("等级 1");
   await expect(facts(page)).toContainText("适配器报告功率100 W");
@@ -68,13 +68,13 @@ test("PD事件独立授权且确认前不发送", async ({ page }) => {
 
 test("复用平台初始基线，恢复确认前不输出且失败可重试", async ({ page }) => {
   await applied(page);
-  await expect(facts(page).locator("dl[aria-label='PD 档位恢复'] dd")).toHaveText("等级 1 → 等级 3");
-  await page.evaluate(() => { window.__uiFixture.pdEventRestoreFault = "PD恢复失败"; });
+  await expect(facts(page).locator("dl[aria-label='适配器供电档位恢复'] dd")).toHaveText("等级 1 → 等级 3");
+  await page.evaluate(() => { window.__uiFixture.pdEventRestoreFault = "供电档位恢复失败"; });
   for (let attempt = 0; attempt < 2; attempt++) {
-    const restore = await previewHotkeyRestore(page, "初始 PD 档位");
+    const restore = await previewHotkeyRestore(page, "初始适配器供电档位");
     if (!attempt) expect(await calls(page, "restore_pd_event")).toEqual([]);
     await restore.getByRole("button", { name: "确认恢复", exact: true }).click();
-    if (!attempt) await expect(await openHotkeyDetails(page)).toContainText("PD恢复失败");
+    if (!attempt) await expect(await openHotkeyDetails(page)).toContainText("供电档位恢复失败");
   }
   expect(await calls(page, "restore_pd_event")).toHaveLength(2);
   const details = await openHotkeyDetails(page);

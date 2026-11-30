@@ -1,14 +1,15 @@
-import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { useEffect } from "react";
-import { ENERGY_POLICY_LABEL, restoreBatteryCalibration, startBatteryCalibration, stopBatteryCalibration, type CalibrationPhase, type CalibrationStatus } from "../../api/client";
+import { ENERGY_POLICY_LABEL, readBatteryHealth, restoreBatteryCalibration, startBatteryCalibration, stopBatteryCalibration, type CalibrationPhase, type CalibrationStatus } from "../../api/client";
 import { Button } from "../Button";
 import { ConfirmButton } from "../ConfirmButton";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { FactList } from "../FactList";
 import { OemConflictAction } from "../OemConflictAction";
-import { Surface } from "../Surface";
+import { GroupCard } from "../GroupCard";
 import { useBatteryCalibration } from "./useBatteryCalibration";
+import { BatteryHealthFacts } from "./BatteryHealthFacts";
+import { useDeviceSettings } from "./useDeviceSettings";
 
 const phases: { id: CalibrationPhase; label: string }[] = [
   { id: "discharge1", label: "第一次放电" }, { id: "charge1", label: "第一次充电" },
@@ -23,6 +24,7 @@ const elapsed = (ms: number) => {
 interface Props { active: boolean; locked: boolean; onChanged: () => void; onBusy: (busy: boolean) => void; onLocked: (locked: boolean) => void }
 export function BatteryCalibrationSettings({ active, locked, onChanged, onBusy, onLocked }: Props) {
   const model = useBatteryCalibration(active, onChanged, onBusy);
+  const health = useDeviceSettings(readBatteryHealth, active, 0, 15_000);
   const { profile, error, loaded, busy } = model;
   const ownsCharge = !!profile && (profile.workerRunning || profile.recoveryRequired);
   useEffect(() => onLocked(ownsCharge), [ownsCharge, onLocked]);
@@ -31,11 +33,14 @@ export function BatteryCalibrationSettings({ active, locked, onChanged, onBusy, 
   const revision = profile?.revision;
   const status = profile?.recoveryRequired ? profile.controlAcquired ? "上次校准尚需恢复" : "需要解除准备记录"
     : task ? statusNames[task.status] : profile?.workerRunning ? "正在准备" : null;
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="电池校准">
-    <div className="ccc-panel-head"><h3 className="ccc-panel-title"><Icon name="battery" />电池校准</h3>
-      <div className="ccc-module-tools"><Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取校准"
-        disabled={busy || locked} onClick={model.reread} /></div></div>
+  return <GroupCard title="电池校准" icon="battery" level="h3"
+    actions={<>
+      <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取校准"
+        disabled={busy || locked} onClick={() => { health.reread(); model.reread(); }} />
+    </>}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
+    {health.error && <p className="ccc-control-error" role="alert">{health.error}</p>}
+    {health.profile && <BatteryHealthFacts report={health.profile} reread={health.reread} />}
     <OemConflictAction issues={[error, profile?.unavailableReason, profile?.error]} disabled={busy || locked} onClosed={model.reread} />
     {profile ? <>
       {status && <div className="ccc-module-summary">
@@ -57,9 +62,8 @@ export function BatteryCalibrationSettings({ active, locked, onChanged, onBusy, 
         onConfirm={() => revision ? model.run(() => restoreBatteryCalibration(revision)) : undefined}>
         {profile.controlAcquired ? <CalibrationRestoreFacts profile={profile} /> : <p>解除未接管的校准准备记录。</p>}
       </ConfigurationAction>
-    </> : !error && (loaded ? <p className="ccc-control-caption" role="status">当前设备未提供电池校准。</p>
-      : <Loading label="正在读取校准能力与恢复记录…" />)}
-  </Surface>;
+    </> : !error && !loaded && <Loading label="正在读取校准能力与恢复记录…" />}
+  </GroupCard>;
 }
 
 function CalibrationRestoreFacts({ profile }: { profile: NonNullable<ReturnType<typeof useBatteryCalibration>["profile"]> }) {

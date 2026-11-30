@@ -44,7 +44,7 @@ impl Native<'_> {
             codec::Profile {
                 current: None,
                 initial: None,
-                error: Some("隔离测试未注入PC Beep传输".into()),
+                error: Some("隔离测试未注入蜂鸣提示音传输".into()),
                 restore_revision: None,
                 restore_error: None,
             }
@@ -81,14 +81,14 @@ impl Native<'_> {
             );
             ensure!(
                 enabled || audio.initial.is_none(),
-                "PC Beep能力已变化，请先恢复初始控件"
+                "蜂鸣提示音能力已变化，请先恢复初始控件"
             );
             let codec = if enabled {
                 let current = audio.current.as_ref().with_context(|| {
                     audio
                         .error
                         .clone()
-                        .unwrap_or_else(|| "PC Beep控件不可用".into())
+                        .unwrap_or_else(|| "蜂鸣提示音控件不可用".into())
                 })?;
                 Some(super::super::model::digest(&(
                     &current.endpoint,
@@ -118,7 +118,7 @@ impl Native<'_> {
         #[cfg(test)]
         {
             let _ = expected;
-            anyhow::bail!("隔离测试未注入PC Beep传输")
+            anyhow::bail!("隔离测试未注入蜂鸣提示音传输")
         }
     }
     pub fn cleanup_codec(&self) -> Result<()> {
@@ -130,7 +130,7 @@ impl Native<'_> {
             profile
                 .restore_error
                 .or(profile.error)
-                .unwrap_or_else(|| "PC Beep恢复不可用".into())
+                .unwrap_or_else(|| "蜂鸣提示音恢复不可用".into())
         })?)
     }
 }
@@ -176,7 +176,7 @@ impl engine::Io for Native<'_> {
         self.available()?;
         ensure!(
             self.hal.with_dchu(pc_beep)? == binding.pc_beep,
-            "原厂PC Beep能力已变化"
+            "原厂蜂鸣提示音能力已变化"
         );
         #[cfg(not(test))]
         {
@@ -188,7 +188,7 @@ impl engine::Io for Native<'_> {
                     &current.volume_part,
                     &current.mute_part
                 ))?) == binding.codec,
-                "PC Beep控件身份已变化"
+                "蜂鸣提示音控件身份已变化"
             );
             codec::change(&codec::Native, self.store, &current, value, permit)?;
             Ok(())
@@ -196,7 +196,7 @@ impl engine::Io for Native<'_> {
         #[cfg(test)]
         {
             let _ = (value, permit);
-            anyhow::bail!("隔离测试未注入PC Beep传输")
+            anyhow::bail!("隔离测试未注入蜂鸣提示音传输")
         }
     }
     fn play(&self, enabled: bool) -> Result<()> {

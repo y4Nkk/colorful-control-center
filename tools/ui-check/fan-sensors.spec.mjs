@@ -40,7 +40,7 @@ test("各路实测转速共用环形刻度，自定义档从编辑入口应用�
       sample.fan.gpu1 = { tempC: 57, rpm: 1500 - variation, dutyPct: null };
       sample.fan.gpu2 = { tempC: 62, rpm: index === 30 ? 6200 : 4321 + variation, dutyPct: 45 };
       sample.fan.sys = { tempC: 37, rpm: 0, dutyPct: 0 };
-      window.__uiEmit("hardware-snapshot", sample);
+      window.__uiEmitHardware(sample);
     }
   });
   for (const [name, temperature, value] of [["GPU 1", 57, 1.5], ["GPU 2", 62, 4.321], ["系统", 37, 0]]) {
@@ -91,7 +91,7 @@ test("各路实测转速共用环形刻度，自定义档从编辑入口应用�
   await page.evaluate(async () => {
     const sample = window.__uiHardwareSnapshot();
     sample.sampledAtMs += 100;
-    window.__uiEmit("hardware-snapshot", sample);
+    window.__uiEmitHardware(sample);
   });
   for (const name of ["系统", "GPU 2"]) {
     const empty = readings(name).getByRole("img", { name: `${name} 转速未读取` });

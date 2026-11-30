@@ -14,6 +14,19 @@ export interface WindowsPowerPlans {
 }
 
 export const readWindowsPowerPlans = () => invoke<WindowsPowerPlans>("read_windows_power_plans");
+export interface WindowsEnergySchedule {
+  plan: string; weekdays: number[]; startMinute: number; endMinute: number; batteryAtMost: number | null;
+}
+export interface WindowsPowerRules {
+  schedule: WindowsEnergySchedule | null; ac: string | null; battery: string | null; resume: string | null;
+}
+export interface WindowsRulesView {
+  revision: string; plans: WindowsPowerPlans; rules: WindowsPowerRules; issue: string | null;
+  scheduled: boolean; conflict: string | null;
+}
+export const readWindowsPowerRules = () => invoke<WindowsRulesView>("read_windows_power_rules");
+export const saveWindowsPowerRules = (expectedRevision: string, rules: WindowsPowerRules) =>
+  invoke<void>("save_windows_power_rules", { request: { expectedRevision, rules } });
 export const applyWindowsPowerPlan = (expectedRevision: string, targetId: string) =>
   invoke<void>("apply_windows_power_plan", { request: { expectedRevision, targetId } });
 
@@ -90,7 +103,7 @@ export const readOemPowerMode = (): Promise<OemPowerMode> => invoke("read_oem_po
 export const applyOemPowerMode = (expected: OemModeTarget, confirmedFnKey: FnKeyModeConfirmation | null = null):
   Promise<OpResult | { confirmFnKey: FnKeyModeConfirmation }> => invoke("apply_oem_power_mode", { expected, confirmedFnKey });
 export interface OemPerformanceValues { turboFan: boolean | null; dtt: boolean | null }
-export const PERFORMANCE_OPTION_LABELS = { turboFan: "Turbo 风扇", dtt: "动态调校 DTT" } as const satisfies Record<keyof OemPerformanceValues, string>;
+export const PERFORMANCE_OPTION_LABELS = { turboFan: "风扇加速", dtt: "动态调校" } as const satisfies Record<keyof OemPerformanceValues, string>;
 export interface OemPerformanceChange {
   values: OemPerformanceValues;
   quietFan: "current" | "entertainmentOn" | "entertainmentOff" | null;

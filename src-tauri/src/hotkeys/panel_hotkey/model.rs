@@ -35,7 +35,7 @@ impl Source {
             });
         }
         if inventory.monitors.is_empty() || !inventory.unresolved.is_empty() {
-            bail!("显示面板身份未完整确认，无法选择原厂非OLED行为");
+            bail!("屏幕型号尚未完全确认，无法确定适用的原厂快捷键动作");
         }
         let flags = flags.context("原厂屏幕按键能力未提供")?;
         if !pointer_wake_allowed(flags).map_err(anyhow::Error::msg)? {

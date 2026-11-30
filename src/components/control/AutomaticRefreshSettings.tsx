@@ -7,7 +7,7 @@ import { FactList } from "../FactList";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { OemConflictAction } from "../OemConflictAction";
-import { Surface } from "../Surface";
+import { GroupCard, SettingRow } from "../GroupCard";
 import { Switch } from "../Switch";
 import { useDeviceSettings } from "./useDeviceSettings";
 
@@ -34,9 +34,9 @@ export function AutomaticRefreshSettings({ active, revision }: { active: boolean
     void run(() => action(profile.revision));
   };
 
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="自动刷新率" aria-busy={busy || undefined}>
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="display" />自动刷新率</h2>
-      <div className="ccc-module-tools"><DetailsDialog title="刷新率规则与恢复" label="详情">
+  return <GroupCard title="自动刷新率" icon="display" aria-busy={busy || undefined}
+    actions={<>
+      <DetailsDialog title="刷新率规则与恢复" label="详情">
         {facts && <FactList compact facts={[{ label: "可选刷新率", value: `${facts.candidates.join(" / ")} Hz` }]} />}
         <p>{facts?.customer === 5 ? "切到「安静」或「省电」时降低刷新率，切回「娱乐」或「性能」时恢复。"
           : "用电池且预设模式为「省电」时降低刷新率。插拔电源或切换模式时，软件会按电脑的规则选择合适的刷新率。"}</p>
@@ -46,20 +46,19 @@ export function AutomaticRefreshSettings({ active, revision }: { active: boolean
         {issues.map(issue => <p key={issue} className="ccc-control-error"><Icon name="error" size={16} />{issue}</p>)}
       </DetailsDialog>
       {issues.length > 0 && <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取自动刷新率"
-        disabled={busy} onClick={reread} />}</div>
-    </div>
+        disabled={busy} onClick={reread} />}
+    </>}>
     <AutomaticRefreshReadout facts={facts} active={active} />
     {issues.length > 0 && <p className="ccc-control-error" role="alert">{issues[0]}</p>}
     <OemConflictAction issues={issues} disabled={busy} onClosed={reread} />
-    <div className="ccc-refresh-control">
-      <div><strong>按供电与模式切换</strong>
+    <SettingRow className="ccc-refresh-control" label="按供电与模式切换" detail={(waiting || status || hint) && <>
         {waiting ? <Loading label={waiting} /> : status && <span className="ccc-control-caption" role="status">{status}</span>}
         {hint && <span id={hintId} className="ccc-control-caption">{hint}</span>}
-      </div>
+      </>}>
       <Switch label="启用自动刷新率" describedBy={hint ? hintId : undefined} checked={held}
         disabled={busy || !mayChange} onChange={setEnabled} />
-    </div>
-  </Surface>;
+    </SettingRow>
+  </GroupCard>;
 }
 
 /** 扫描纹理是纯装饰：节奏固定，不表示实际刷新时序。 */

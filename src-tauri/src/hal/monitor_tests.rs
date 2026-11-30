@@ -76,20 +76,23 @@ fn display_snapshots_read_current_mode_and_keep_other_readings_when_it_fails() {
     let now = Instant::now();
     assert!(hal.snapshot().oem_power_mode.is_none());
     assert_eq!(
-        hal.display_snapshot(&mut sampling, now).oem_power_mode,
+        hal.display_snapshot(&mut sampling, now, DisplayScope::Window)
+            .oem_power_mode,
         Some(3)
     );
     MODE.store(2, Ordering::SeqCst);
-    let changed = serde_json::to_value(hal.display_snapshot(&mut sampling, now)).unwrap();
+    let changed =
+        serde_json::to_value(hal.display_snapshot(&mut sampling, now, DisplayScope::Window))
+            .unwrap();
     assert_eq!(changed["oemPowerMode"], 2);
     MODE.store(4, Ordering::SeqCst);
     assert!(
-        hal.display_snapshot(&mut sampling, now)
+        hal.display_snapshot(&mut sampling, now, DisplayScope::Window)
             .oem_power_mode
             .is_none()
     );
     MODE.store(u8::MAX, Ordering::SeqCst);
-    let failed = hal.display_snapshot(&mut sampling, now);
+    let failed = hal.display_snapshot(&mut sampling, now, DisplayScope::Window);
     assert!(failed.oem_power_mode.is_none());
     assert_eq!(failed.fan.cpu.temp_c, Some(60.0));
     assert!(
@@ -132,6 +135,26 @@ fn current_transport_failure_clears_availability_and_old_readings_then_can_recov
     assert_eq!(recovered.fan.cpu.temp_c, Some(60.0));
     assert_eq!(recovered.oem_memory.unwrap().reported_clock_mhz, Some(2400));
     assert_eq!(MEMORY_READS.load(Ordering::SeqCst), 4);
+}
+
+#[test]
+fn tray_history_reads_temperature_without_mode_or_firmware_memory() {
+    let _fixture = SHARED_FIXTURE.lock().unwrap();
+    FAIL.store(false, Ordering::SeqCst);
+    MEMORY_READS.store(0, Ordering::SeqCst);
+    MEMORY_FAIL.store(false, Ordering::SeqCst);
+    let hal = Hal::test_instance(oem_dchu::Dchu::test_io(buffer, read, set, write), None);
+    let mut sampling = DisplaySampling::default();
+    let now = Instant::now();
+    let tray = hal.display_snapshot(&mut sampling, now, DisplayScope::Tray);
+    assert_eq!(tray.fan.cpu.temp_c, Some(60.0));
+    assert!(tray.oem_power_mode.is_none());
+    assert!(tray.oem_memory.is_none());
+    assert_eq!(MEMORY_READS.load(Ordering::SeqCst), 0);
+
+    let window = hal.display_snapshot(&mut sampling, now, DisplayScope::Window);
+    assert!(window.oem_memory.is_some());
+    assert_eq!(MEMORY_READS.load(Ordering::SeqCst), 3);
 }
 
 #[test]
@@ -178,8 +201,13 @@ fn display_cache_reads_two_warm_fields_and_refreshes_independently() {
     let hal = Hal::test_instance(oem_dchu::Dchu::test_io(packet, settings, set, write), None);
     let t = Instant::now();
     let mut sampling = DisplaySampling::default();
-    let mut sample =
-        |seconds| hal.display_snapshot(&mut sampling, t + Duration::from_secs(seconds));
+    let mut sample = |seconds| {
+        hal.display_snapshot(
+            &mut sampling,
+            t + Duration::from_secs(seconds),
+            DisplayScope::Window,
+        )
+    };
     assert_eq!(sample(0).oem_memory.unwrap().reported_clock_mhz, Some(2400));
     assert_eq!(take(), [1, 12, 13, 23, 230]);
     assert_eq!(sample(1).oem_memory.unwrap().reported_clock_mhz, Some(2400));

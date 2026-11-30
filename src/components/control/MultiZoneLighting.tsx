@@ -1,7 +1,7 @@
-import { Icon } from "../Icon";
 import { applyMultiZoneLighting, restoreMultiZoneLighting, type MultiZoneValues } from "../../api/client";
 import { Button } from "../Button";
 import { ConfigurationAction } from "../ConfigurationAction";
+import { GroupCard } from "../GroupCard";
 import { OemConflictAction } from "../OemConflictAction";
 import { Surface } from "../Surface";
 import { MultiZoneColors } from "./MultiZoneColors";
@@ -21,9 +21,8 @@ export function MultiZoneLighting({ model }: { model: ReturnType<typeof useMulti
     const target = { capabilities: profile.capabilities, values: { ...current, ...patch } };
     void run(() => applyMultiZoneLighting(profile.revision, target), "多区键盘设置已回读", false);
   };
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label="多区键盘灯">
-    <div className="ccc-panel-head"><h2 className="ccc-panel-title"><Icon name="lighting" />多区键盘灯</h2>
-      <Button icon="refresh" variant="ghost" size="compact" disabled={busy} onClick={model.reread}>重新读取多区键盘</Button></div>
+  return <GroupCard title="多区键盘灯" icon="lighting"
+    actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取多区键盘" disabled={busy} onClick={model.reread} />}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     <OemConflictAction issues={[error, profile?.blockedReason]} disabled={busy} onClosed={model.reread} />
     {profile ? <div className="ccc-multi-zone-columns">
@@ -53,5 +52,5 @@ export function MultiZoneLighting({ model }: { model: ReturnType<typeof useMulti
           : <p className="ccc-control-caption">有效初始快照仍可用于恢复。</p>}
       </Surface>
     </div> : <p className="ccc-control-caption">读取失败，请重试。</p>}
-  </Surface>;
+  </GroupCard>;
 }

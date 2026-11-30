@@ -17,9 +17,9 @@ export function PanelHotkeyFacts({ profile, busy, run }: Props) {
             <p className="ccc-control-caption">已确认 {current.inventory.monitors.length} 块屏幕</p></div>
           <span className="ccc-control-caption">{current.kind === "blankSaver" ? "任意输入退出" : "鼠标唤醒 · 键盘取消"}</span>
           <DetailsDialog title="屏幕按键说明"><p className="ccc-control-caption">{current.kind === "blankSaver"
-            ? "这块屏幕符合原厂的 OLED 条件。按下按键后会显示 Windows 的空白屏幕保护，按任意键或动一下鼠标即可退出；屏幕并没有真正断电。"
+            ? "按下快捷键后，这块符合原厂条件的有机发光屏幕会显示空白屏幕保护。此时屏幕仍通电，按任意键或移动鼠标即可退出。"
             : "按下按键后开始等待：敲键盘会直接结束等待；动鼠标则会向屏幕发送一次唤醒请求。等待期间的按键和鼠标操作照常有效。"}</p></DetailsDialog>
-          {current.inventory.unresolved.length > 0 && <p className="ccc-control-caption">还有 {current.inventory.unresolved.length} 块屏幕无法确认型号；已确认是 OLED 的屏幕仍按上面的规则处理。</p>}
+          {current.inventory.unresolved.length > 0 && <p className="ccc-control-caption">还有 {current.inventory.unresolved.length} 块屏幕无法确认型号。已确认的有机发光屏幕仍按上述规则处理。</p>}
         </> : <p className="ccc-control-caption">本次适用行为不可用，请重新读取。</p>}
         {profile.error && <p className="ccc-control-error">{profile.error}</p>}
       </Surface>

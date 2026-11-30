@@ -1,6 +1,6 @@
 /** 一级工作区的唯一页面、标题与语义图标清单。 */
 import type { NavigationIconName } from "../components/Icon";
-export type PageId = "dashboard" | "performance" | "graphics" | "keyboard" | "power" | "settings";
+export type PageId = "dashboard" | "performance" | "graphics" | "keyboard" | "power" | "peripherals" | "settings";
 export interface PageDefinition { id: PageId; title: string; icon: NavigationIconName; workspace?: string }
 export const PAGES: readonly PageDefinition[] = [
   { id: "dashboard", workspace: "ControlWorkspace", title: "概览", icon: "overview" },
@@ -8,6 +8,7 @@ export const PAGES: readonly PageDefinition[] = [
   { id: "keyboard", title: "键盘与灯光", icon: "keyboard" },
   { id: "power", title: "电源与档案", icon: "power" },
   { id: "graphics", workspace: "DeviceConfigurationWorkspace", title: "设备配置", icon: "display" },
+  { id: "peripherals", title: "外设电量", icon: "battery" },
   { id: "settings", title: "设置", icon: "settings" },
 ];
 export function pageTitle(page: PageId): string { return PAGES.find(entry => entry.id === page)!.title; }

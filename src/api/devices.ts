@@ -1,4 +1,5 @@
 import { invoke, listenEvent } from "./client";
+import type { BatteryPowerStatus } from "./battery";
 export interface DisplayMode {
   device: string; identity: string; name: string; width: number; height: number; bits: number;
   orientation: number; x: number; y: number; flags: number; frequency: number;
@@ -66,7 +67,9 @@ export interface PowerDeliveryProfile {
   restoreBlockedReason: string | null;
   blockedReason: string | null;
 }
-export interface PlatformPowerProfile { powerDelivery: PowerDeliveryProfile | null; deepS5: boolean | null; warnings: string[] }
+export interface PlatformPowerProfile {
+  systemPower: BatteryPowerStatus | null; powerDelivery: PowerDeliveryProfile | null; deepS5: boolean | null; warnings: string[];
+}
 export const readPlatformPower = (): Promise<PlatformPowerProfile> => invoke("read_platform_power");
 export const applyPdLevel = (expectedRevision: string, level: number): Promise<void> => invoke("apply_pd_level", { request: { expectedRevision, level } });
 export const restorePdLevel = (expectedRevision: string): Promise<void> => invoke("restore_pd_level", { expectedRevision });

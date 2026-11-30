@@ -244,13 +244,13 @@ fn execute_gpu(
     let permit = || -> Result<()> {
         if cancelled(stopping) {
             stopped.set(true);
-            bail!("GPU Turbo 监听已停止");
+            bail!("显卡加速监听已停止");
         }
         if store::load(path)?.record != *approved {
-            bail!("GPU Turbo 策略许可已撤销");
+            bail!("显卡加速策略许可已撤销");
         }
         if app.state::<keymap::Controller>().recording_active()? {
-            bail!("按键录制中，GPU Turbo 执行已取消");
+            bail!("按键录制中，显卡加速执行已取消");
         }
         crate::hal::oem_owner::ensure_owner_absent()
     };
@@ -258,7 +258,7 @@ fn execute_gpu(
         .state::<crate::gpuctl::GpuController>()
         .run_turbo(&app.state::<crate::hal::Hal>(), identity, event, permit)
         .map(|detail| actions::Completion {
-            message: Some(osd::Message::result("原厂 GPU Turbo", detail)),
+            message: Some(osd::Message::result("原厂显卡加速", detail)),
             show_osd: true,
         });
     if cancelled(stopping) {

@@ -210,10 +210,7 @@ impl Device {
         Arc::new(Self(Mutex::new(State {
             bios,
             policy_tables: Default::default(),
-            usb_values: crate::hal::power_plan::SCHEMES
-                .into_iter()
-                .map(|id| (id, [0, 1]))
-                .collect(),
+            usb_values: Default::default(),
             usb_writes: 0,
             fail_usb_at: vec![],
             pd_level: [1, 0],

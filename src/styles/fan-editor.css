@@ -12,14 +12,6 @@
 .ccc-cooling-layout h3 { font-size: var(--ccc-text-lg); font-weight: 600; }
 .ccc-cooling-layout :is(h4, h5) { font-size: var(--ccc-text-md); font-weight: 600; }
 
-.ccc-cooling-strategy-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--ccc-space-1) var(--ccc-space-2);
-}
-
 .ccc-cooling-state {
   color: var(--ccc-text-muted);
   font-size: var(--ccc-text-xs);
@@ -31,7 +23,6 @@
   gap: var(--ccc-space-2);
   min-width: 0;
 }
-.ccc-cooling-field > [role="radiogroup"] { justify-self: start; }
 .ccc-cooling-options { padding-block-start: var(--ccc-space-2); }
 .ccc-cooling-option {
   display: grid;
@@ -226,7 +217,7 @@
     gap: var(--ccc-space-5);
   }
   .ccc-cooling-strategy { display: flex; flex-direction: column; }
-  .ccc-cooling-strategy > .ccc-actions { margin-block-start: auto; }
+  .ccc-cooling-strategy > .ccc-setting-control { margin-block-start: auto; }
   .ccc-fan-workspace:has(.ccc-fan-speed-grid) { align-content: stretch; }
   .ccc-fan-speed { grid-template-rows: auto 1fr; }
 }

@@ -11,7 +11,7 @@ const MAX_RECORD_BYTES: usize = 4 * 1024 * 1024;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Initial {
     pub identity: Identity,
-    pub fields: BTreeMap<Field, Option<Value>>,
+    pub fields: BTreeMap<Field, bool>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -48,18 +48,11 @@ impl Record {
         {
             bail!("LAN恢复记录版本或大小无效");
         }
-        let (mut identities, mut drivers) = (BTreeSet::new(), BTreeSet::new());
+        let mut identities = BTreeSet::new();
         for initial in &self.devices {
             initial.identity.validate()?;
-            if !identities.insert(&initial.identity.instance)
-                || !drivers.insert(&initial.identity.driver)
-                || initial.fields.is_empty()
-                || initial.fields.keys().any(|field| !field.writable())
-            {
+            if !identities.insert(&initial.identity.instance) || initial.fields.is_empty() {
                 bail!("LAN恢复记录设备或字段无效");
-            }
-            for value in initial.fields.values().flatten() {
-                value.validate()?;
             }
         }
         Ok(())
@@ -87,7 +80,7 @@ impl Record {
             self.devices[index]
                 .fields
                 .entry(change.field)
-                .or_insert_with(|| change.before.clone());
+                .or_insert(change.before);
         }
         self.validate()
     }
@@ -102,18 +95,7 @@ impl Record {
         if initial.identity != device.identity {
             bail!("LAN原驱动已变化，保留恢复记录并拒绝写入新驱动");
         }
-        let changes = initial
-            .fields
-            .iter()
-            .filter_map(|(field, target)| {
-                let before = device.values[field].clone();
-                (before != *target).then_some(Change {
-                    field: *field,
-                    before,
-                    target: target.clone(),
-                })
-            })
-            .collect::<Vec<_>>();
+        let changes = changes_for(device, &initial.fields)?;
         Ok((!changes.is_empty()).then(|| Plan {
             expected: device.clone(),
             changes,

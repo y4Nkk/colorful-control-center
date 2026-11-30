@@ -16,7 +16,13 @@ const BALANCED: u128 = 0x381b4222_f694_41f0_9685_ff5bb260df2e;
 const HIGH: u128 = 0x22222222_2222_2222_2222_222222222222;
 const CUSTOM: u128 = 0x55555555_5555_5555_5555_555555555555;
 
-struct Memory(Mutex<State>);
+pub(crate) struct Memory(Mutex<State>);
+impl Memory {
+    pub(crate) fn permit_switch(&self, allowed: bool) {
+        self.0.lock().unwrap().write_allowed = allowed;
+    }
+}
+
 struct State {
     plans: BTreeMap<u128, String>,
     active: u128,
@@ -69,6 +75,9 @@ impl PowerAccess for Memory {
     fn set_battery_level(&self, _: u128, _: BatteryLevel, _: bool, _: u32) -> Result<()> {
         unreachable!()
     }
+    fn check_usb_write(&self, _: bool) -> Result<()> {
+        anyhow::bail!("此隔离提供者未注入外设接口休眠权限")
+    }
     fn usb(&self, _: u128) -> Result<[u32; 2]> {
         unreachable!()
     }
@@ -89,7 +98,7 @@ impl PowerAccess for Memory {
     }
 }
 
-fn fixture() -> (Hal, Arc<Memory>) {
+pub(crate) fn fixture() -> (Hal, Arc<Memory>) {
     unsafe extern "system" fn packet(_: i32, _: *mut u8) -> i32 {
         unreachable!()
     }

@@ -60,7 +60,7 @@ pub(crate) fn repair(expected: u32) -> Result<()> {
     in_sta(move |cui| {
         let actual = uid(cui)?;
         if actual != expected {
-            bail!("NVSR适配器已变化，未发送请求");
+            bail!("面板修复所用的显示适配器已变化，未发送请求");
         }
         let mut packet = packet(actual);
         let mut status = 0;

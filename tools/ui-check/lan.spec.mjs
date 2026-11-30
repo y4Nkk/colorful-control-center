@@ -1,131 +1,92 @@
-import { availableAction, previewConfiguration, submitConfiguration } from "./configuration-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
-const panel = page => page.getByRole("region", { name: "网络驱动策略", exact: true });
-const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(call => /^(apply_lan_policy|restore_lan_policy)$/.test(call.command)));
-async function select(page, label, option) {
-  await panel(page).getByRole("combobox", { name: label, exact: true }).click(); await page.getByRole("option", { name: option, exact: true }).click();
-}
-const wake = page => panel(page).getByRole("button", { name: "关机唤醒补丁", exact: true });
-const power = page => panel(page).getByRole("combobox", { name: "网卡节能", exact: true });
+import { openPowerArea } from "./workspace.mjs";
+
+const card = page => page.getByRole("region", { name: "网络驱动策略", exact: true });
+const dialog = page => page.getByRole("dialog", { name: "更改网卡电源设置" });
+const edit = page => card(page).getByRole("button", { name: "更改网卡设置" }).click();
+const preview = page => dialog(page).getByRole("button", { name: "预览网卡更改" }).click();
+const submit = page => dialog(page).getByRole("button", { name: "确认应用网卡设置" }).click();
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: MOCK_IPC });
   await page.addInitScript(() => {
-    const string = text => ({ kind: 1, bytes: [...text, "\0"].flatMap(letter => [letter.charCodeAt(0), 0]) });
-    const device = number => ({ identity: { instance: `PCI\\ISOLATED\\${number}`, driver: `{4d36e972-e325-11ce-bfc1-08002be10318}\\000${number}`,
-      netCfgId: string(`isolated-${number}`), driverVersion: string("1"), matchingId: null }, name: `隔离网卡 ${number}`,
-      values: { powerSavingMode: string("0"), pnpCapabilities: null, wakeOnLink: null, s5WakeOnLan: null, shutdownWake: null, wakeOnSlot: string("1") } });
-    window.__uiFixture.lan = { revision: "lan-0", frame: { capabilities: { powerSaving: true, wakePatch: true }, recommendation: true,
-      devices: [device(1), device(2)] }, initial: [], lastError: null, blockedReason: null };
+    const values = { selectiveSuspend: false, wakeOnMagicPacket: false, wakeOnPattern: null,
+      deviceSleepOnDisconnect: null, arpOffload: null, nsOffload: null, d0PacketCoalescing: null, rsnRekeyOffload: null };
+    window.__uiFixture.lan.frame.devices = [
+      { name: "网卡一", identity: { instance: "00000000-0000-0000-0000-000000000001", pnpId: "PCI-A", driver: "驱动 1" }, values },
+      { name: "网卡二", identity: { instance: "00000000-0000-0000-0000-000000000002", pnpId: "PCI-B", driver: "驱动 2" },
+        values: { ...values, selectiveSuspend: null, wakeOnMagicPacket: null } },
+    ];
   });
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/");
+  await openPowerArea(page, "电源设置");
 });
 
-test("网卡节能直接提交，组合唤醒补丁独立预览及恢复", async ({ page }) => {
-  const region = panel(page);
-  await region.getByRole("button", { name: "使用原厂建议", exact: true }).click();
-  await expect(power(page)).toHaveText("开启网卡节能");
-  await wake(page).click();
-  const review = await previewConfiguration(page, "关机唤醒补丁");
-  await expect(review.locator(".ccc-fact-row")).toHaveCount(2);
-  expect(await writes(page)).toHaveLength(1);
-  await submitConfiguration(review);
-  const calls = await writes(page);
-  expect(calls.map(call => call.args.request)).toMatchObject([
-    { deviceId: "PCI\\ISOLATED\\1", powerSaving: true, applyWakePatch: false },
-    { deviceId: "PCI\\ISOLATED\\1", powerSaving: null, applyWakePatch: true },
-  ]);
-  expect(await page.evaluate(() => window.__uiFixture.lan.frame.devices[1].values.pnpCapabilities)).toBeNull();
-  const restore = await previewConfiguration(page, "网络驱动策略", true);
-  await submitConfiguration(restore, "确认恢复");
-  await expect(power(page)).toHaveText("关闭网卡节能");
-  expect(await page.evaluate(() => window.__uiFixture.lan.frame.devices[0].values.pnpCapabilities)).toBeNull();
-});
-
-test("切换网卡只更换读取目标并清除旧补丁预览", async ({ page }) => {
-  await wake(page).click();
-  await previewConfiguration(page, "关机唤醒补丁");
-  await select(page, "网络策略设备", "隔离网卡 2");
-  await expect(power(page)).toHaveText("关闭网卡节能");
-  await expect(availableAction(page, "关机唤醒补丁")).toHaveCount(0);
-  expect(await writes(page)).toHaveLength(0);
-});
-
-test("读失败撤销快照，过时驱动修订拒绝直接写入", async ({ page }) => {
-  const region = panel(page);
-  await expect(power(page)).toBeEnabled();
-  await page.evaluate(() => { window.__uiFixture.lan.revision = "external"; });
-  await select(page, "网卡节能", "开启网卡节能");
-  await expect(region.getByRole("alert")).toContainText("驱动或恢复记录已变化");
-  await page.evaluate(() => { window.__uiFixture.lanReadFault = "隔离LAN读取失败"; });
-  await region.getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(region.getByRole("alert")).toContainText("隔离LAN读取失败");
-  await expect(power(page)).toHaveCount(0);
-  await page.evaluate(() => { window.__uiFixture.lanReadFault = null; });
-  await region.getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(power(page)).toHaveText("关闭网卡节能");
-  expect(await writes(page)).toHaveLength(0);
-});
-
-test("权威预检失败不请求系统授权，重试成功才提交", async ({ page }) => {
-  await page.evaluate(() => { window.__uiFixture.lanPreviewFault = "隔离驱动字段预览失败"; });
-  await select(page, "网卡节能", "开启网卡节能");
-  await expect(panel(page).getByRole("alert")).toContainText("隔离驱动字段预览失败");
-  expect(await writes(page)).toHaveLength(0);
-  await page.evaluate(() => { window.__uiFixture.lanPreviewFault = null; });
-  await select(page, "网卡节能", "开启网卡节能");
-  await expect(power(page)).toHaveText("开启网卡节能");
-  expect(await writes(page)).toHaveLength(1);
-});
-
-test("部分失败保留原值，驱动更换后拒绝恢复", async ({ page }) => {
-  await page.evaluate(() => { window.__uiFixture.lanFault = "隔离写失败；补偿已尝试"; });
-  await select(page, "网卡节能", "开启网卡节能");
-  await expect(panel(page).getByRole("alert")).toContainText("隔离写失败");
-  await expect(availableAction(page, "网络驱动策略", true)).toBeEnabled();
-  await page.evaluate(() => { const lan = window.__uiFixture.lan; lan.frame.devices[0].identity.driverVersion = { kind: 1, bytes: [50, 0, 0, 0] }; lan.revision = "driver-update"; });
-  await panel(page).getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(panel(page)).toContainText("网卡或驱动已更换");
-  await expect(availableAction(page, "网络驱动策略", true)).toHaveCount(0);
-  await expect(power(page)).toBeDisabled();
-});
-
-test("未知字段禁用节能，无适用设备或固件能力时保留卡片状态", async ({ page }) => {
-  await expect(power(page)).toBeEnabled();
-  await page.evaluate(() => { const lan = window.__uiFixture.lan; lan.frame.devices[0].values.powerSavingMode = { kind: 4, bytes: [1, 0, 0, 0] }; lan.frame.devices[0].values.wakeOnSlot = null; lan.revision = "unknown"; });
-  await panel(page).getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(power(page)).toBeDisabled();
-  await expect(wake(page)).toHaveCount(0);
-  await page.evaluate(() => { window.__uiFixture.lan.frame.devices = []; });
-  await panel(page).getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(panel(page).getByRole("status")).toHaveText("未检测到可用网卡。");
-  await page.evaluate(() => { window.__uiFixture.lan = null; });
-  await panel(page).getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(panel(page).getByRole("status")).toHaveText("固件未声明网络驱动策略。");
-  await expect(power(page)).toHaveCount(0);
-  expect(await writes(page)).toHaveLength(0);
-});
-
-test("软件风扇互斥时禁用可能请求授权的操作", async ({ page }) => {
-  const region = panel(page);
-  await expect(power(page)).toBeEnabled();
-  await page.evaluate(() => { window.__uiFixture.lan.blockedReason = "请先退出软件风扇曲线，再请求网络策略系统授权"; });
-  await region.getByRole("button", { name: "重新读取网络策略", exact: true }).click();
-  await expect(region).toContainText("请先退出软件风扇曲线");
-  await expect(power(page)).toBeDisabled();
-  await expect(wake(page)).toBeDisabled();
-  expect(await writes(page)).toHaveLength(0);
-});
-
-test("宽窄窗口均可读取网卡控件和补丁预览", async ({ page }) => {
-  const region = panel(page);
-  await wake(page).click();
-  await previewConfiguration(page, "关机唤醒补丁");
-  for (const width of [360, 760, 1440]) {
-    await page.setViewportSize({ width, height: 1800 }); await region.scrollIntoViewIfNeeded();
-    expect(await region.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+test("宽窄窗口的网卡选择、编辑入口与当前状态对齐", async ({ page }) => {
+  const panel = card(page);
+  const picker = panel.getByRole("combobox", { name: "网卡", exact: true });
+  const editButton = panel.getByRole("button", { name: "更改网卡设置", exact: true });
+  const status = panel.getByText("关闭", { exact: true }).first();
+  for (const width of [1440, 360]) {
+    await test.step(width + " px", async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(picker).toBeVisible();
+      await expect(editButton).toBeVisible();
+      await expect(status).toBeVisible();
+      const [selection, action, value] = await Promise.all([picker.boundingBox(), editButton.boundingBox(), status.boundingBox()]);
+      expect(selection.height).toBe(32);
+      expect(action.height).toBe(selection.height);
+      expect(action.x + action.width).toBeCloseTo(selection.x + selection.width, 0);
+      expect(value.x + value.width).toBeCloseTo(selection.x + selection.width, 0);
+      expect(selection.x + selection.width).toBeLessThanOrEqual(width);
+    });
   }
-  await region.screenshot({ path: "target/ui-check/lan-policy.png", animations: "disabled" });
-  expect(await page.evaluate(() => window.__uiFixture.faults)).toEqual([]);
+});
+
+test("按网卡呈现驱动支持的项目，预览后同一批应用并回读", async ({ page }) => {
+  await edit(page);
+  await expect(dialog(page).getByRole("switch")).toHaveCount(2);
+  await dialog(page).getByRole("switch", { name: "网卡按需休眠" }).click();
+  await dialog(page).getByRole("switch", { name: "魔术包唤醒" }).click();
+  await preview(page);
+  await expect(dialog(page)).toContainText("所选网卡会短暂断开");
+  await expect(dialog(page).getByRole("group", { name: "目标值" })).toHaveCount(2);
+  expect(await page.evaluate(() => window.__uiFixture.calls.filter(call => call.command === "apply_lan_policy"))).toEqual([]);
+  await submit(page);
+  await expect.poll(() => page.evaluate(() => window.__uiFixture.lan.frame.devices[0].values.wakeOnMagicPacket)).toBe(true);
+  expect(await page.evaluate(() => window.__uiFixture.lan.frame.devices[1].values.wakeOnMagicPacket)).toBe(null);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 360, height: 900 });
+  const recovery = card(page).getByRole("group", { name: "初始设置", exact: true });
+  const restoreButton = recovery.getByRole("button", { name: "恢复网络驱动策略" });
+  await expect(restoreButton).toBeVisible();
+  const [label, action] = await Promise.all([recovery.getByText("初始设置", { exact: true }).boundingBox(), restoreButton.boundingBox()]);
+  expect(label.y + label.height / 2).toBeCloseTo(action.y + action.height / 2, 0);
+  await restoreButton.click();
+  const restore = page.getByRole("dialog", { name: "恢复网络驱动策略" });
+  await expect(restore).toContainText("网卡按需休眠");
+  await restore.getByRole("button", { name: "确认恢复" }).click();
+  await expect.poll(() => page.evaluate(() => window.__uiFixture.lan.frame.devices[0].values.wakeOnMagicPacket)).toBe(false);
+});
+
+test("没有可用字段的网卡提供明确状态", async ({ page }) => {
+  await card(page).getByRole("combobox", { name: "网卡" }).click();
+  await page.getByRole("option", { name: "网卡二", exact: true }).click();
+  await expect(card(page)).toContainText("当前驱动未提供可配置的电源管理设置");
+  await expect(card(page).getByRole("button", { name: "更改网卡设置" })).toHaveCount(0);
+});
+
+test("预览错误可重试，驱动变化后拒绝旧确认", async ({ page }) => {
+  await page.evaluate(() => { window.__uiFixture.lanPreviewFault = "Windows 无法确认驱动状态"; });
+  await edit(page);
+  await dialog(page).getByRole("switch", { name: "网卡按需休眠" }).click();
+  await preview(page);
+  await expect(dialog(page).getByRole("alert")).toContainText("Windows 无法确认驱动状态");
+  await page.evaluate(() => { window.__uiFixture.lanPreviewFault = null; });
+  await preview(page);
+  await page.evaluate(() => { window.__uiFixture.lan.revision = "new-driver"; });
+  await submit(page);
+  await expect(card(page).getByRole("alert")).toContainText("已变化");
+  expect(await page.evaluate(() => window.__uiFixture.lan.frame.devices[0].values.selectiveSuspend)).toBe(false);
 });

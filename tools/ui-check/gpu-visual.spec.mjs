@@ -4,7 +4,7 @@ import { MOCK_IPC } from "./mock-ipc.mjs";
 
 const power = page => page.getByRole("region", { name: "独显电源", exact: true });
 const hotkeys = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
-const turbo = page => page.getByRole("region", { name: "原厂 GPU Turbo 事实与预览", exact: true });
+const turbo = page => page.getByRole("region", { name: "原厂显卡加速预览", exact: true });
 const calls = (page, command) => page.evaluate(command => window.__uiFixture.calls.filter(call => call.command === command), command);
 
 test("独显图示等待实际回读，切换期间禁用重复操作", async ({ page }) => {
@@ -40,7 +40,7 @@ test("能力详情按需展示，取消草稿仍保留已有初始恢复入口",
   const done = () => editor.getByRole("button", { name: "完成编辑", exact: true }).click();
   const openDetails = () => hotkeys(page).getByRole("button", { name: "详情", exact: true }).click();
   await openEditor();
-  const scope = editor.getByRole("checkbox", { name: "原厂 GPU Turbo", exact: true });
+  const scope = editor.getByRole("checkbox", { name: "原厂显卡加速", exact: true });
   await expect(scope).not.toBeChecked();
   await expect(turbo(page)).toHaveCount(0);
   await scope.check();

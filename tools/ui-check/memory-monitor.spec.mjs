@@ -18,7 +18,7 @@ async function publish(page, reading, available = true) {
       const missing = { tempC: null, rpm: null, dutyPct: null };
       snapshot.fan = { cpu: { ...missing }, gpu1: { ...missing }, gpu2: { ...missing }, sys: { ...missing } };
     }
-    window.__uiEmit("hardware-snapshot", snapshot);
+    window.__uiEmitHardware(snapshot);
   }, { reading, available });
 }
 

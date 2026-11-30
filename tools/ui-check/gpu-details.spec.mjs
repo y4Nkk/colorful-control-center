@@ -48,7 +48,7 @@ test("独显暂停丢弃迟到结果，恢复后只读新连接，隐藏窗口�
 
   await page.evaluate(() => {
     window.__uiFixture.gpuPower.devices[0].enabled = false;
-    window.__uiEmit("hardware-snapshot", window.__uiHardwareSnapshot());
+    window.__uiEmitHardware(window.__uiHardwareSnapshot());
     window.finishGpuRead();
   });
   await expect(fact(page, "视频解码占用率")).toHaveCount(0);
@@ -64,7 +64,7 @@ test("独显暂停丢弃迟到结果，恢复后只读新连接，隐藏窗口�
       pcieLinkGeneration: null, pcieLinkWidth: null, pcieMaxLinkGeneration: null, pcieMaxLinkWidth: null,
       memoryTemperatureC: 58, fanTargetRpm: 0, clockLimitReasons: [],
     };
-    window.__uiEmit("hardware-snapshot", window.__uiHardwareSnapshot());
+    window.__uiEmitHardware(window.__uiHardwareSnapshot());
   });
   await expect(fact(page, "视频解码占用率")).toHaveText("0 %");
   await expect(fact(page, "显存温度")).toHaveText("58 °C");
