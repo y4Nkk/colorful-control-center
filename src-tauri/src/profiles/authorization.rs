@@ -1,5 +1,5 @@
 //! 后台档案许可只绑定完整文件和稳定模式意图，不保存单次传感器前态。
-use super::{ProfileFile, load_from, sanitize_name, validate_file};
+use super::{ProfileFile, read_source, sanitize_name, validate_file};
 use crate::powerctl::mode::profile::Grant;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -45,10 +45,11 @@ impl Binding {
     }
     pub(crate) fn load(&self, dir: &Path) -> Result<ProfileFile> {
         self.validate()?;
-        let file = load_from(dir, &self.profile)?;
-        if digest(&file)? != self.digest
-            || file.settings.oem_power_mode.is_some() != self.mode.is_some()
-        {
+        let source = read_source(dir, &self.profile)?;
+        let matches_legacy = source.legacy_binding_digest() == Some(self.digest.as_str());
+        let file = source.into_current()?;
+        let matches_file = digest(&file)? == self.digest || matches_legacy;
+        if !matches_file || file.settings.oem_power_mode.is_some() != self.mode.is_some() {
             bail!("档案内容已变化，请重新预览并确认后台规则");
         }
         Ok(file)

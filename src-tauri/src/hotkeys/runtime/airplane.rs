@@ -11,7 +11,7 @@ pub(super) fn execute(
     let stopped = Cell::new(false);
     let result = app
         .state::<crate::airplane::Controller>()
-        .toggle(&app.state::<crate::hal::Hal>(), identity, || {
+        .toggle(identity, || {
             if cancelled(stopping) {
                 stopped.set(true);
                 bail!("飞行模式事件已取消");

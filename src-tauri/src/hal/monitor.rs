@@ -1,4 +1,7 @@
-use super::{Hal, HardwareSnapshot, memory, nvidia::Nvidia, oem_dchu::Dchu};
+use super::{
+    Hal, HardwareSnapshot, cpu_package_power, memory, nvidia::Nvidia, oem_dchu::Dchu,
+    platform_power,
+};
 use anyhow::{Context, Result};
 use ccc_core::fan_sensors::{FanReadings, fan_channels};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -16,6 +19,8 @@ pub(crate) enum DisplayScope {
 pub(crate) struct DisplaySampling {
     sensors: DisplaySensors,
     retry_after: Option<Instant>,
+    package_power: cpu_package_power::Sampler,
+    platform_power: platform_power::Sampler,
 }
 
 #[derive(Default)]
@@ -49,6 +54,11 @@ impl<T: Copy> TimedReading<T> {
 }
 
 impl DisplaySampling {
+    pub(crate) fn stop_power_sampling(&mut self) {
+        self.package_power.stop();
+        self.platform_power.stop();
+    }
+
     fn sample_dchu(
         &mut self,
         hal: &Hal,
@@ -132,8 +142,19 @@ impl Hal {
         let dchu = sampling.sample_dchu(self, now, &mut snapshot, scope);
         record_transport(&mut snapshot, dchu);
         let read_gpu = match scope {
-            DisplayScope::Window => Nvidia::sample,
-            DisplayScope::Tray => Nvidia::sample_trend,
+            DisplayScope::Window => {
+                snapshot.cpu_package_power = sampling.package_power.sample(Instant::now());
+                snapshot.platform_power = sampling.platform_power.sample(self, Instant::now);
+                match crate::battery::health::read_power_w() {
+                    Ok(watts) => snapshot.battery_power_w = watts,
+                    Err(error) => log::debug!("[monitoring] 电池功率读取失败：{error:#}"),
+                }
+                Nvidia::sample
+            }
+            DisplayScope::Tray => {
+                sampling.stop_power_sampling();
+                Nvidia::sample_trend
+            }
         };
         self.sample_snapshot_gpu(&mut snapshot, read_gpu);
         let reading = self

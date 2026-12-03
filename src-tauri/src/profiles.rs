@@ -6,6 +6,7 @@ pub(crate) mod builtins;
 mod capture;
 mod devices;
 mod listing;
+mod migration;
 mod model;
 pub mod policy;
 mod preview;
@@ -55,6 +56,11 @@ pub fn sanitize_name(name: &str) -> Result<String> {
 }
 
 pub fn validate_file(file: &ProfileFile) -> Result<()> {
+    validate_file_header(file)?;
+    validate(&file.settings)
+}
+
+fn validate_file_header(file: &ProfileFile) -> Result<()> {
     if file.version != 1 {
         bail!("不支持的档案版本 {}", file.version);
     }
@@ -62,7 +68,19 @@ pub fn validate_file(file: &ProfileFile) -> Result<()> {
         bail!("档案时间戳超出界面可表示范围");
     }
     sanitize_name(&file.name)?;
-    validate(&file.settings)
+    Ok(())
+}
+
+pub(crate) fn import(json: &str) -> Result<ProfileFile> {
+    let source = migration::decode(json.as_bytes()).map_err(|error| {
+        if error.is::<serde_json::Error>() {
+            error.context("JSON 解析失败")
+        } else {
+            error
+        }
+    })?;
+    source.report_legacy_targets();
+    source.into_current()
 }
 
 pub(crate) fn profiles_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf> {
@@ -150,11 +168,17 @@ fn save_in(
 fn check_revision(path: &Path, name: &str, expected: Option<&str>) -> Result<()> {
     match std::fs::read(path) {
         Ok(bytes) => {
+            let source = migration::decode(&bytes);
+            if source
+                .as_ref()
+                .is_ok_and(|source| source.file.name == name && source.dust_only())
+            {
+                bail!("同名旧档案仅包含已移除的除尘计划，请使用其他名称，原档案将保留");
+            }
             let Some(expected) = expected else {
                 bail!("已存在同名档案，请重新读取并确认覆盖");
             };
-            let file: ProfileFile = serde_json::from_slice(&bytes).context("当前档案损坏")?;
-            validate_file(&file)?;
+            let file = source.context("当前档案损坏")?.into_current()?;
             if file.name != name || authorization::digest(&file)? != expected {
                 bail!("档案已变化，请重新读取并确认");
             }
@@ -183,12 +207,16 @@ pub fn load(app: &tauri::AppHandle, name: &str) -> Result<ProfileFile> {
 }
 
 fn load_from(dir: &Path, name: &str) -> Result<ProfileFile> {
-    let file: ProfileFile = serde_json::from_slice(&std::fs::read(profile_path(dir, name)?)?)?;
-    validate_file(&file)?;
-    if file.name != sanitize_name(name)? {
+    read_source(dir, name)?.into_current()
+}
+
+fn read_source(dir: &Path, name: &str) -> Result<migration::DecodedProfile> {
+    let bytes = std::fs::read(profile_path(dir, name)?)?;
+    let source = migration::decode(&bytes)?;
+    if source.file.name != sanitize_name(name)? {
         bail!("档案名与文件名不一致");
     }
-    Ok(file)
+    Ok(source)
 }
 
 pub(crate) fn delete(app: &tauri::AppHandle, name: &str, expected_revision: &str) -> Result<bool> {

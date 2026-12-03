@@ -32,7 +32,7 @@ export function useLightBarSettings(active: boolean, revision: number) {
     void (async () => { await reading.current?.catch(() => undefined); if (!disposed) await reload(); })().catch(() => {});
     return () => { disposed = true; ++generation.current; };
   }, [active, revision, reload]);
-  const reread = () => { setActionError(null); if (!writing.current) void reload().catch(() => {}); };
+  const onConflictClosed = () => { setActionError(null); if (!writing.current) void reload().catch(() => {}); };
   const run = async (action: () => Promise<void>, message: string, reset = true) => {
     if (!active || writing.current) return;
     writing.current = true; ++generation.current; setBusy(true); setActionError(null);
@@ -40,11 +40,11 @@ export function useLightBarSettings(active: boolean, revision: number) {
     catch (error) {
       setActionError(String(error));
       await reload(false, true).catch(() => {});
-      conflict.review([String(error)], reread);
+      conflict.review([String(error)], onConflictClosed);
     }
     finally { writing.current = false; setBusy(false); }
   };
-  return { profile, draft, setDraft, loaded, busy, run, error: [actionError, readError].filter(Boolean).join("；") || null, reread };
+  return { profile, draft, setDraft, loaded, busy, run, error: [actionError, readError].filter(Boolean).join("；") || null, onConflictClosed };
 }
 
 function reconcileLightBar(before: LightBarValues, draft: LightBarValues, current: LightBarValues | null): LightBarValues {

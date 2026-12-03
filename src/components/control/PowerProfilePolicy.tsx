@@ -1,8 +1,9 @@
-import { FactList } from "../FactList";
-import { SettingRow } from "../GroupCard";
+import { FactList, FactStatus } from "../FactList";
+import { GroupCard, SettingRow } from "../GroupCard";
 import { Loading } from "../Loading";
 import { ProfileModeAuthorization, ProfileModeExecutionNotes } from "../profiles/ProfileModeAuthorization";
 import type { PowerPolicyRecord } from "../../api/client";
+import { useProfileApplicationState } from "../../app/profile-application";
 import { Button } from "../Button";
 import { Switch } from "../Switch";
 import { ConfigurationAction } from "../ConfigurationAction";
@@ -12,9 +13,49 @@ import { ConfirmButton } from "../ConfirmButton";
 import { Select } from "../Select";
 import { ProfilePreview } from "../profiles/ProfilePreview";
 import { POWER_RULES, usePowerProfilePolicy } from "./usePowerProfilePolicy";
+import { StartupProfilePicker } from "./StartupProfilePicker";
+import { useStartupProfile } from "./useStartupProfile";
+
+const EDIT_RULES = "配置档案规则";
 
 export function PowerProfilePolicy({ active, revision }: { active: boolean; revision: number }) {
-  const p = usePowerProfilePolicy(active, revision);
+  const startup = useStartupProfile(active);
+  const policy = usePowerProfilePolicy(active, revision);
+  const { report } = useProfileApplicationState();
+  const displayConfirmationPending = !!report?.pending;
+  const { view } = policy;
+  const automatic = view?.record;
+  const blocked = !!view?.configurationError || view?.resetRevision != null;
+  const state = blocked ? "自动档案不可用" : automatic?.enabled
+    ? view?.paused ? "自动档案已暂停" : "自动档案已启用"
+    : automatic ? "自动档案已关闭" : view || policy.error ? "自动档案状态未知" : "正在读取";
+  const displayName = (name: string | null, reading: boolean) => name === null ? reading ? "正在读取" : "未知" : name || "不应用档案";
+  return <GroupCard title="档案应用"
+    actions={<FactStatus tone={automatic?.enabled && !view?.paused && !blocked ? "success" : "neutral"}>{state}</FactStatus>}>
+    <FactList label="当前档案规则" layout="cards" compact facts={[
+      { label: "启动时", value: displayName(startup.saved, !startup.ready) },
+      ...POWER_RULES.map(({ key, label }) => ({
+        label, value: displayName(automatic ? automatic[key]?.profile ?? "" : null, !view && !policy.error),
+      })),
+    ]} />
+    {startup.lastRun && <p className="ccc-control-caption" role="status">{startup.lastRun}</p>}
+    {view?.pending && <p className="ccc-control-caption" role="status">等待供电稳定或当前档案结束</p>}
+    {Array.from(new Set([startup.error, policy.error, view?.configurationError, view?.listenerError, view?.lastIssue].filter(Boolean)))
+      .map(issue => <p key={issue} className="ccc-control-error" role="alert">{issue}</p>)}
+    <div className="ccc-actions ccc-power-actions ccc-module-control-end">
+      {displayConfirmationPending
+        ? <Button icon="edit" variant="secondary" size="compact" disabled>{EDIT_RULES}</Button>
+        : <DetailsDialog title={EDIT_RULES} icon="edit" editor busy={startup.busy || policy.busy}>
+          <div className="ccc-detail-stack ccc-power-profile-editor">
+            <StartupProfilePicker model={startup} />
+            <AutomaticProfileRules model={policy} />
+          </div>
+        </DetailsDialog>}
+    </div>
+  </GroupCard>;
+}
+
+function AutomaticProfileRules({ model: p }: { model: ReturnType<typeof usePowerProfilePolicy> }) {
   const { view } = p;
   const reading = !view && !p.error;
   const status = view?.paused && view.record?.enabled ? "已暂停" : null;

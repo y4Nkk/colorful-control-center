@@ -6,29 +6,32 @@ test.beforeEach(async ({ page }) => { await page.addInitScript({ content: MOCK_I
 const calls = (page, command) => page.evaluate(command => window.__uiFixture.calls.filter(c => c.command === command).length, command);
 const mode = (panel, label) => panel.getByRole("button", { name: label, exact: true });
 
-test("四种显卡模式以不同的 SVG 通路示意，宽窄窗保留标签和选中态", async ({ page }) => {
+test("四种显卡模式按固件回读显示当前 SVG 通路，宽窄窗保留操作选项", async ({ page }) => {
   const panel = page.getByRole("region", { name: "显卡模式", exact: true });
-  for (const [label, count] of [["仅集显", 1], ["仅独显", 1], ["混合显卡", 2], ["动态切换", 3]]) {
-    const art = mode(panel, label).locator(".ccc-graphics-choice-art");
-    await expect(art).toHaveAttribute("aria-hidden", "true");
+  const art = panel.locator(".ccc-graphics-route-art");
+  const refresh = panel.getByRole("button", { name: "重新读取显卡模式", exact: true });
+  for (const [reported, route, label, nodes] of [
+    [1, "integrated", "仅集显", ["集显", "屏幕"]], [2, "discrete", "仅独显", ["独显", "屏幕"]],
+    [4, "dynamic", "动态切换", ["集显", "独显", "切换", "屏幕"]], [3, "hybrid", "混合显卡", ["独显", "集显", "屏幕"]],
+  ]) {
+    await page.evaluate(value => { window.__uiFixture.graphicsMode.current.mode = value; }, reported);
+    await refresh.click();
+    await expect(art).toHaveAttribute("data-route", route);
     await expect(art).toHaveAttribute("fill", "none");
-    const routes = art.locator("[data-routes]");
-    await expect(routes.locator(":scope > path")).toHaveCount(count);
-    if (label === "动态切换") await expect(routes).toHaveAttribute("stroke-dasharray", ".1 5.5");
-    // 强调填充只属于选中项里位于通路上的 GPU。
-    await expect(art.locator("[data-solid]")).toHaveCount(label === "混合显卡" ? 2 : 0);
+    await expect(art.locator("[data-node] > text")).toHaveText(nodes);
+    await expect(art.locator("[data-routes] > path")).toHaveCount(nodes.length - 1);
+    if (route === "dynamic") await expect(art.locator("[data-routes]")).toHaveAttribute("stroke-dasharray", "2 3");
+    await expect(mode(panel, label)).toHaveAttribute("aria-pressed", "true");
   }
   for (const [width, theme] of [[1440, "light"], [360, "dark"]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     const choices = panel.getByRole("group", { name: "切换显卡模式" });
-    const layout = await choices.getByRole("button").evaluateAll(buttons => buttons.map(button => {
+    await expect.poll(() => choices.getByRole("button").evaluateAll(buttons => buttons.map(button => {
       const box = button.getBoundingClientRect();
-      const art = button.querySelector("svg").getBoundingClientRect();
-      const text = button.querySelector("span").getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && art.width > 0 && art.bottom < text.top;
-    }));
-    expect(layout).toEqual([true, true, true, true]);
+      return box.left >= 0 && box.right <= innerWidth && box.width > 0;
+    })), { message: `${width}px 下四个显卡模式操作可见` }).toEqual([true, true, true, true]);
+    expect((await art.boundingBox()).y + (await art.boundingBox()).height).toBeLessThan((await choices.boundingBox()).y);
     await expect(mode(panel, "混合显卡")).toHaveAttribute("aria-pressed", "true");
     await panel.screenshot({ path: `target/ui-check/graphics-mode-art-${theme}-${width}.png` });
   }
@@ -46,7 +49,8 @@ test("显卡按钮直接发送选择，固件旧报告与待重启目标分开�
   expect(await calls(page, "apply_graphics_mode")).toBe(0);
   await mode(panel, "仅独显").press("Enter");
   await expect(panel.getByRole("status")).toContainText("仅独显 · 重启 Windows 后生效");
-  await expect(panel).toContainText(/固件报告\s*混合显卡/);
+  await expect(panel.getByText("固件报告 · 混合显卡", { exact: true })).toBeVisible();
+  await expect(panel.locator(".ccc-graphics-route-art")).toHaveAttribute("data-route", "hybrid");
   await expect(mode(panel, "仅独显")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("region", { name: "页面操作", exact: true })).toHaveCount(0);
   await panel.screenshot({ path: "target/ui-check/graphics-mode-pending.png" });
@@ -65,7 +69,7 @@ test("显卡按钮直接发送选择，固件旧报告与待重启目标分开�
   await panel.getByRole("button", { name: "重新读取显卡模式", exact: true }).click();
   await expect(panel.getByRole("status")).toContainText("重启后已确认");
   await mode(panel, "混合显卡").click();
-  await expect(panel).toContainText(/固件报告\s*仅独显/);
+  await expect(panel.getByText("固件报告 · 仅独显", { exact: true })).toBeVisible();
   await expect(panel.getByRole("status")).toContainText("混合显卡 · 重启 Windows 后生效");
   await expect(panel.getByRole("button", { name: "恢复初始设置", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.__uiFixture.faults)).toEqual([]);

@@ -3,7 +3,7 @@ import { Icon, type IconName } from "./Icon";
 import { Surface } from "./Surface";
 
 interface HeadingProps {
-  title: ReactNode;
+  title?: ReactNode;
   icon?: IconName;
   level?: "h2" | "h3";
   description?: ReactNode;
@@ -11,26 +11,32 @@ interface HeadingProps {
   titleRef?: Ref<HTMLHeadingElement>;
 }
 
+const shown = (node: ReactNode) => node != null && node !== false;
+
 export function GroupHeading({ title, icon, level: Heading = "h2", description, actions, titleRef, id }: HeadingProps & { id?: string }) {
+  const copy = shown(title) || shown(description);
+  if (!copy && !shown(actions)) return null;
   return <header className="ccc-panel-head ccc-group-heading">
-    <div className="ccc-group-copy" data-icon={icon ? true : undefined}>
-      <Heading className="ccc-panel-title" id={id} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+    {copy && <div className="ccc-group-copy" data-icon={icon && shown(title) ? true : undefined}>
+      {shown(title) && <Heading className="ccc-panel-title" id={id} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
         {icon && <Icon name={icon} />}<span>{title}</span>
-      </Heading>
-      {description != null && description !== false && <div className="ccc-control-caption ccc-group-description">{description}</div>}
-    </div>
-    {actions != null && actions !== false && <div className="ccc-module-tools">{actions}</div>}
+      </Heading>}
+      {shown(description) && <div className="ccc-control-caption ccc-group-description">{description}</div>}
+    </div>}
+    {shown(actions) && <div className="ccc-module-tools">{actions}</div>}
   </header>;
 }
 
-type CardProps = HeadingProps & {
+type CardProps = Omit<HeadingProps, "title"> & {
   id?: string;
   hidden?: boolean;
   "aria-busy"?: boolean;
-  "aria-label"?: string;
   className?: string;
   children?: ReactNode;
-};
+} & (
+  // 无标题的卡片以 aria-label 提供读屏名称；标题行只在有标题、说明或操作时渲染。
+  | { title: ReactNode; "aria-label"?: string }
+  | { title?: undefined; "aria-label": string });
 
 export function GroupCard({ title, icon, level, description, actions, titleRef, children, className,
   id, hidden, "aria-label": label, "aria-busy": busy }: CardProps) {

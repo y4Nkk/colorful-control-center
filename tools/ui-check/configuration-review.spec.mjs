@@ -137,17 +137,16 @@ test("设备修订变化拒绝旧请求，回读后可直接重试", async ({ pa
 test("显示试用期间锁定方向与刷新率，保留后可立即切换", async ({ page }) => {
   await openWorkspace(page, "设备配置");
   const screen = region(page, "屏幕显示");
-  const rate = screen.getByRole("combobox", { name: "目标刷新率" });
+  const rate = screen.getByRole("radiogroup", { name: "目标刷新率" }).getByRole("radio", { name: "144 Hz", exact: true });
   const rotate = screen.getByRole("switch", { name: "翻转主屏" });
   await rate.click();
-  await page.getByRole("option", { name: "144 Hz" }).click();
   await expect(screen.getByRole("button", { name: "保留刷新率" })).toBeEnabled();
   await expect(rotate).toBeDisabled();
   await expect(rate).toBeDisabled();
   expect(await writes(page)).toEqual(["apply_display_refresh"]);
   await screen.getByRole("button", { name: "保留刷新率" }).click();
   await rotate.click();
-  await expect(screen.getByRole("status")).toContainText("试用 横向（翻转）");
+  await expect(screen.getByRole("status")).toContainText("试用 横向 → 横向（翻转）");
   expect(await writes(page)).toEqual(["apply_display_refresh", "apply_display_rotation"]);
 });
 

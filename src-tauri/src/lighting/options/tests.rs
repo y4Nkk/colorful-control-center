@@ -22,7 +22,7 @@ impl Memory {
         page[92] = 1;
         page[96..100].copy_from_slice(&[1, 0, 0, 255]);
         page[100..104].copy_from_slice(&[1, 255, 0, 0]);
-        page[104..108].copy_from_slice(&[0, 0, 0, 255]);
+        page[104..108].copy_from_slice(&[1, 0, 0, 255]);
         Self {
             page: RefCell::new(page),
             caps: RefCell::new(Capabilities {
@@ -30,7 +30,7 @@ impl Memory {
                 peripheral_support_known: true,
                 boot_override: true,
                 logo: true,
-                light_bar: true,
+                ordinary_light_bar: true,
                 top_cover: false,
             }),
             words: Default::default(),
@@ -49,10 +49,6 @@ impl Memory {
             enabled: false,
             color: Rgb { r: 0, g: 255, b: 0 },
         });
-        values.light_bar = Some(Zone {
-            enabled: true,
-            color: Rgb { r: 0, g: 0, b: 127 },
-        });
         Request {
             expected_revision: before.revision(),
             values,
@@ -62,10 +58,12 @@ impl Memory {
 impl SettingsAccess for Memory {
     fn read(&self, page: u8, offset: usize, length: usize) -> Result<Vec<u8>, String> {
         assert_eq!(page, 2);
+        assert!(offset + length <= ORDINARY_LIGHT_BAR_SWITCH + 1);
         Ok(self.page.borrow()[offset..offset + length].to_vec())
     }
     fn write(&self, page: u8, offset: usize, bytes: &[u8]) -> Result<(), String> {
         assert_eq!(page, 2);
+        assert!(offset + bytes.len() <= ORDINARY_LIGHT_BAR_SWITCH);
         let index = self.writes.get();
         self.writes.set(index + 1);
         self.page.borrow_mut()[offset..offset + bytes.len()].copy_from_slice(bytes);
@@ -91,7 +89,7 @@ impl Io for Memory {
     }
 }
 #[test]
-fn exact_timer_boot_colors_and_light_bar_mask_match_source() {
+fn timer_boot_and_logo_only_preserve_the_current_ordinary_light_bar() {
     let io = Memory::new();
     let request = io.request();
     let mut baseline = None;
@@ -102,13 +100,53 @@ fn exact_timer_boot_colors_and_light_bar_mask_match_source() {
             (121, 0x181C1FFF),
             (121, 0x1E000001),
             (103, 0xF60000FF),
-            (103, 0xF3640000),
             (103, 0xE0059001)
         ]
     );
     assert_eq!(&io.page.borrow()[36..40], [1, 1, 59, 59]);
+    assert_eq!(&io.page.borrow()[104..108], [1, 0, 0, 255]);
     assert_eq!(capture(&io).unwrap().values().unwrap(), request.values);
     assert!(baseline.is_some());
+}
+
+#[test]
+fn retired_rgb_bytes_do_not_expire_a_current_logo_preview() {
+    let io = Memory::new();
+    let request = io.request();
+    io.page.borrow_mut()[105..108].copy_from_slice(&[19, 25, 33]);
+    transaction::apply(&io, &mut None, &request).unwrap();
+    assert_eq!(&io.page.borrow()[104..108], [1, 19, 25, 33]);
+}
+
+#[test]
+fn an_unknown_retired_switch_only_blocks_commands_that_need_it() {
+    let io = Memory::new();
+    io.page.borrow_mut()[104] = 255;
+    {
+        let mut caps = io.caps.borrow_mut();
+        caps.logo = false;
+    }
+    let before = capture(&io).unwrap();
+    let mut values = before.values().unwrap();
+    values.idle_timer.seconds = 60;
+    let request = Request {
+        expected_revision: before.revision(),
+        values,
+    };
+    let mut baseline = None;
+    transaction::apply(&io, &mut baseline, &request).unwrap();
+    transaction::restore(&io, &baseline, &capture(&io).unwrap().revision()).unwrap();
+    assert_eq!(&io.page.borrow()[104..108], [255, 0, 0, 255]);
+
+    {
+        let mut caps = io.caps.borrow_mut();
+        caps.logo = true;
+        caps.ordinary_light_bar = false;
+    }
+    io.words.borrow_mut().clear();
+    transaction::apply(&io, &mut None, &io.request()).unwrap();
+    assert_eq!(*io.words.borrow().last().unwrap(), (103, 0xE0059001));
+    assert_eq!(&io.page.borrow()[104..108], [255, 0, 0, 255]);
 }
 #[test]
 fn disabled_initial_timer_zero_and_boot_false_are_exactly_restored() {
@@ -127,7 +165,7 @@ fn disabled_initial_timer_zero_and_boot_false_are_exactly_restored() {
 }
 #[test]
 fn each_partial_command_and_save_failure_restores_all_owned_fields() {
-    for (command_failure, count) in [(true, 5), (false, 4)] {
+    for (command_failure, count) in [(true, 4), (false, 3)] {
         for n in 0..count {
             let io = Memory::new();
             let original = io.page.borrow().clone();
@@ -146,7 +184,7 @@ fn each_partial_command_and_save_failure_restores_all_owned_fields() {
                     .iter()
                     .any(|word| *word == (121, 0x18001EFF))
             );
-            assert_eq!(*io.words.borrow().last().unwrap(), (103, 0xE0053001));
+            assert_eq!(*io.words.borrow().last().unwrap(), (103, 0xE005B001));
         }
     }
 }
@@ -156,7 +194,17 @@ fn recovery_continues_after_raw_failure_and_retry_preserves_other_owners() {
     let original = io.page.borrow().clone();
     let mut baseline = None;
     transaction::apply(&io, &mut baseline, &io.request()).unwrap();
-    for (at, value) in [(32, 6), (33, 1), (35, 4), (84, 0), (97, 9), (128, 87)] {
+    let changed = [
+        (32, 6),
+        (33, 1),
+        (35, 4),
+        (84, 0),
+        (97, 9),
+        (104, 0),
+        (105, 234),
+        (128, 87),
+    ];
+    for (at, value) in changed {
         io.page.borrow_mut()[at] = value;
     }
     io.fail_all.set(true);
@@ -165,9 +213,10 @@ fn recovery_continues_after_raw_failure_and_retry_preserves_other_owners() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("灯光命令恢复"));
-    assert_eq!(io.words.borrow().len(), 5);
-    assert_eq!(&io.page.borrow()[100..108], &original[100..108]);
-    for (at, value) in [(32, 6), (33, 1), (35, 4), (84, 0), (97, 9), (128, 87)] {
+    assert_eq!(io.words.borrow().len(), 4);
+    assert_eq!(&io.page.borrow()[100..104], &original[100..104]);
+    assert_eq!(io.words.borrow().last().unwrap().1 & (1 << 15), 0);
+    for (at, value) in changed {
         assert_eq!(io.page.borrow()[at], value);
     }
     io.fail_all.set(false);
@@ -190,7 +239,7 @@ fn preview_binds_current_shared_mask_and_capabilities_before_writes() {
 }
 #[test]
 fn invalid_and_unsupported_targets_or_unknown_shared_flags_never_write() {
-    for case in 0..5 {
+    for case in 0..6 {
         let io = Memory::new();
         let mut request = io.request();
         match case {
@@ -198,8 +247,12 @@ fn invalid_and_unsupported_targets_or_unknown_shared_flags_never_write() {
             1 => request.values.idle_timer.seconds = 7200,
             2 => request.values.logo = None,
             3 => request.values.boot_override = None,
-            _ => {
+            4 => {
                 io.page.borrow_mut()[84] = 2;
+                request.expected_revision = capture(&io).unwrap().revision();
+            }
+            _ => {
+                io.page.borrow_mut()[104] = 255;
                 request.expected_revision = capture(&io).unwrap().revision();
             }
         }
@@ -210,12 +263,18 @@ fn invalid_and_unsupported_targets_or_unknown_shared_flags_never_write() {
 }
 #[test]
 fn off_keyboard_is_not_turned_on_by_peripheral_changes() {
-    let io = Memory::new();
-    io.page.borrow_mut()[80] = 0;
-    transaction::apply(&io, &mut None, &io.request()).unwrap();
-    assert_eq!(*io.words.borrow().last().unwrap(), (103, 0xE0000007));
-    assert_eq!(io.page.borrow()[35], 3);
-    assert_eq!(io.page.borrow()[80], 0);
+    for light_bar in [0u8, 1] {
+        let io = Memory::new();
+        io.page.borrow_mut()[80] = 0;
+        io.page.borrow_mut()[104] = light_bar;
+        transaction::apply(&io, &mut None, &io.request()).unwrap();
+        assert_eq!(
+            *io.words.borrow().last().unwrap(),
+            (103, 0xE0000007 | u32::from(light_bar) << 15)
+        );
+        assert_eq!(io.page.borrow()[35], 3);
+        assert_eq!(io.page.borrow()[80], 0);
+    }
 }
 #[test]
 fn current_contract_rejects_legacy_and_unknown_fields() {
@@ -224,6 +283,10 @@ fn current_contract_rejects_legacy_and_unknown_fields() {
     let mut json =
         serde_json::json!({"expectedRevision":request.expected_revision,"values":request.values});
     assert!(serde_json::from_value::<Request>(json.clone()).is_ok());
+    assert!(json["values"].get("lightBar").is_none());
+    let mut legacy = json.clone();
+    legacy["values"]["lightBar"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<Request>(legacy).is_err());
     json["values"]["tpColor"] = serde_json::json!({"r":1,"g":2,"b":3});
     assert!(serde_json::from_value::<Request>(json).is_err());
 }
@@ -250,15 +313,21 @@ fn capability_words_for_light_bar_and_dtt_are_distinct_and_versioned() {
     flags[11] = 16;
     let caps = native::decode(&keyboard, &flags).unwrap();
     assert!(caps.boot_override);
-    assert!(!caps.light_bar);
+    assert!(!caps.ordinary_light_bar);
     assert!(!caps.logo);
     flags[7] = 16;
     flags[8] = 4;
     let caps = native::decode(&keyboard, &flags).unwrap();
-    assert!(caps.light_bar && caps.logo);
+    assert!(caps.ordinary_light_bar && caps.logo);
+    assert!(
+        serde_json::to_value(&caps)
+            .unwrap()
+            .get("lightBar")
+            .is_none()
+    );
     keyboard[15] = 3;
     let caps = native::decode(&keyboard, &flags).unwrap();
-    assert!(!caps.light_bar && !caps.logo && caps.boot_override);
+    assert!(!caps.ordinary_light_bar && !caps.logo && caps.boot_override);
     flags[0] = 0;
     assert!(
         !native::decode(&keyboard, &flags)

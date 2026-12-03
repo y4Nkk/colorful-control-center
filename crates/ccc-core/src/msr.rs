@@ -3,6 +3,7 @@
 pub const PAWNIO_DEVICE_PATH: [u16; 11] = [92, 92, 46, 92, 80, 97, 119, 110, 73, 79, 0];
 pub const MSR_RAPL_POWER_UNIT: u32 = 0x606;
 pub const MSR_PKG_POWER_LIMIT: u32 = 0x610;
+pub const MSR_PLATFORM_ENERGY_STATUS: u32 = 0x64d;
 pub const OC_MAILBOX: u32 = 0x150;
 const BUSY: u64 = 1 << 63;
 const POWER_FIELDS: u64 = 0xffff | (0xffff << 32);
@@ -15,6 +16,10 @@ pub trait MsrAccess {
 
 pub fn power_unit(rapl: u64) -> f64 {
     2f64.powi(-((rapl & 15) as i32))
+}
+
+pub fn energy_unit(rapl: u64) -> f64 {
+    2f64.powi(-(((rapl >> 8) & 31) as i32))
 }
 
 pub fn decode_power_limits(value: u64, unit: f64) -> (f64, f64) {

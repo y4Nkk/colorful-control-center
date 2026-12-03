@@ -19,7 +19,7 @@ test("低电量亮度与动作共用相同读数，独立采样不一致时各�
       Object.assign(batteryLowBrightness, { onAc: false, percent: 21 });
       Object.assign(batteryLowAction, { onAc: false, percent: actionPercent });
     }, actionPercent);
-    await region.getByRole("button", { name: "重新读取热键", exact: true }).click();
+    await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
     await region.getByRole("button", { name: "详情", exact: true }).click();
     return page.getByRole("dialog", { name: "热键状态与诊断", exact: true });
   };
@@ -61,7 +61,8 @@ test("接管范围在所属卡片授权，桌面提示直接提交", async ({ pa
   await expect(review).toContainText("只切换 Fn 锁");
   expect(await writes(page)).toHaveLength(1);
   await submitConfiguration(review);
-  await expect(region).toContainText("正在监听");
+  await expect(region.getByRole("status")).toContainText("正在监听");
+  await expect(region.getByLabel("正在监听的热键示例")).toHaveCount(0);
   const details = await diagnostics(page);
   const capture = details.locator("dl[aria-label='热键接管摘要']");
   await expect(capture.locator("dt").first()).toHaveText("当前接管的动作");
@@ -74,12 +75,12 @@ test("接管范围在所属卡片授权，桌面提示直接提交", async ({ pa
   await configure(page);
   await expect(enabled).not.toBeChecked();
 });
-test("读取失败撤销快照，重读后保留编辑的授权范围", async ({ page }) => {
+test("读取失败撤销快照，自动回读后保留编辑的授权范围", async ({ page }) => {
   const region = panel(page), editor = await configure(page);
   await editor.getByRole("checkbox", { name: "键盘亮度", exact: true }).check();
   await finish(editor);
   await page.evaluate(() => { window.__uiFixture.hotkeysReadFault = "隔离策略损坏"; });
-  await region.getByRole("button", { name: "重新读取热键", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   const details = await diagnostics(page);
   await expect(details).toContainText("隔离策略损坏");
   await expect(availableAction(page, "原厂热键与屏显")).toHaveCount(0);
@@ -87,7 +88,7 @@ test("读取失败撤销快照，重读后保留编辑的授权范围", async ({
   expect(await page.evaluate(() => window.__uiFixture.calls.some(c => c.command === "stop_hotkeys"))).toBe(true);
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.__uiFixture.hotkeysReadFault = null; });
-  await region.getByRole("button", { name: "重新读取热键", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await configure(page);
   await expect(editor.getByRole("checkbox", { name: "键盘亮度", exact: true })).toBeChecked();
   expect(await writes(page)).toHaveLength(0);
@@ -186,7 +187,7 @@ test("键盘灯能力失效撤销接管资格，其他可用范围仍可编辑",
     Object.assign(hotkeys.facts.capabilities.find(cap => cap.scope === "keyboardSwitch"), { identity: null, reason: "隔离键盘身份变化" });
     hotkeys.revision = "switch-device-changed";
   });
-  await region.getByRole("button", { name: "重新读取热键", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(availableAction(page, "原厂热键与屏显")).toHaveCount(0);
   await configure(page);
   await expect(editor).toContainText("暂不可用");

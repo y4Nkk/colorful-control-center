@@ -315,16 +315,16 @@ fn startup_selection_binds_reviewed_device_settings_and_rejects_changed_file() {
         name: "完整设备".into(),
         saved_at_ms: 1,
         settings: crate::profiles::ProfileSettings {
-            dust_schedule: Some(crate::fanctl::dust::Schedule {
-                weekdays: 1,
-                hour: 9,
-                on_resume: false,
+            keyboard: Some(crate::keyboard::Values {
+                fn_locked: Some(false),
+                win_locked: None,
+                fn_win_swap: None,
             }),
             ..Default::default()
         },
     };
     let mut changed = reviewed.clone();
-    changed.settings.dust_schedule.as_mut().unwrap().hour = 10;
+    changed.settings.keyboard.as_mut().unwrap().fn_locked = Some(true);
     assert!(
         reviewed_selection(Some(reviewed.clone()), None, |_| Ok(changed))
             .unwrap_err()

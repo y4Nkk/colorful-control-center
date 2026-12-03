@@ -48,7 +48,6 @@ export function useKeyboardLighting(active: boolean, revision = 0) {
     if (active) void (async () => { await reading.current?.catch(() => undefined); if (!disposed) await load(); })().catch(() => {});
     return () => { disposed = true; ++generation.current; };
   }, [active, revision, load]);
-  const reload = () => { setError(null); void load().catch(() => {}); };
   const run = async (action: () => Promise<KeyboardApplyOutcome>, reset = true) => {
     if (!active || running.current) return;
     running.current = true; ++generation.current; setBusy(true); setError(null);
@@ -74,9 +73,9 @@ export function useKeyboardLighting(active: boolean, revision = 0) {
       || Object.entries(update).every(([key, value]) => JSON.stringify(value) === JSON.stringify(current[key as keyof Draft]))) return;
     const next = { ...current, ...update };
     const effect = next.effect;
-    if (effect) void run(() => applyKeyboardLighting({ family, ...next, effect }), false);
+    if (effect) return run(() => applyKeyboardLighting({ family, ...next, effect }), false);
   };
-  return { profile: profile ?? null, loaded: profile !== undefined, family, ...draft, request, dirty, error: error ?? readError, busy, reload, run,
+  return { profile: profile ?? null, loaded: profile !== undefined, family, ...draft, request, dirty, error: error ?? readError, busy, run,
     setBrightness: (brightness: number) => setDraft(previous => ({ ...previous, brightness })),
     chooseEffect: (effect: KeyboardEffect) => apply({ effect }),
     chooseBrightness: (brightness: number) => apply({ brightness }),

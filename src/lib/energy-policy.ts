@@ -2,7 +2,10 @@ import type { EnergyPolicy, EnergyPolicyProfile } from "../api/battery";
 export const ENERGY_DAYS = ["日", "一", "二", "三", "四", "五", "六"];
 export const ENERGY_FLOORS = [40, 50, 60, 70, 80, 90];
 export const ENERGY_CEILINGS = [60, 70, 80, 90, 100];
-export const energyHour = (value: number) => `${String(value).padStart(2, "0")}:00`;
+export function energyHour(value: number) {
+  const minutes = Math.round(value * 60);
+  return [Math.floor(minutes / 60), minutes % 60].map(unit => String(unit).padStart(2, "0")).join(":");
+}
 export function energyError(policy: EnergyPolicy, profile: EnergyPolicyProfile): string | null {
   if (policy.enabled && !policy.everyDay && !policy.weekdays) return "至少选择一天。";
   for (const slot of policy.slots) if (slot && slot.start >= slot.end) return "时段开始须早于结束。";

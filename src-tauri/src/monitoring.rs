@@ -4,10 +4,10 @@ use crate::{
     hal::{DisplaySampling, DisplayScope, Hal, overview},
     shutdown, tray,
 };
-use history::{History, MemorySample};
+use history::History;
 use std::{
     sync::{Condvar, Mutex},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -37,7 +37,7 @@ impl Controller {
         });
     }
 
-    fn window_changed(&self) {
+    fn wake(&self) {
         self.change(|demand| demand.revision = demand.revision.wrapping_add(1));
     }
 
@@ -74,9 +74,9 @@ impl Controller {
     }
 }
 
-pub(crate) fn window_changed(app: &AppHandle) {
+pub(crate) fn wake(app: &AppHandle) {
     if let Some(controller) = app.try_state::<Controller>() {
-        controller.window_changed();
+        controller.wake();
     }
 }
 
@@ -92,6 +92,12 @@ fn resume_events(app: &AppHandle) -> Option<crate::hal::power_events::Session> {
     Session::start(
         DisplayPolicy::Unknown,
         move |event| {
+            if app
+                .state::<crate::power_budget::Controller>()
+                .power_event(event)
+            {
+                wake(&app);
+            }
             if event == Event::Resume {
                 app.state::<Controller>().resume();
             }
@@ -106,6 +112,8 @@ fn resume_events(app: &AppHandle) -> Option<crate::hal::power_events::Session> {
 fn run(app: &AppHandle) {
     let controller = app.state::<Controller>();
     let hal = app.state::<Hal>();
+    let budget = app.state::<crate::power_budget::Controller>();
+    let mut budget_deadline = None;
     #[cfg(not(test))]
     let _resume_events = resume_events(app);
     let mut previous = Demand::default();
@@ -114,6 +122,7 @@ fn run(app: &AppHandle) {
 
     while !shutdown::closing() {
         let demand = controller.demand();
+        budget.service_deadline(&hal, &mut budget_deadline);
         let mode = window_mode(app, demand.active);
         let now = Instant::now();
         if demand.resume_revision != previous.resume_revision {
@@ -152,7 +161,10 @@ fn run(app: &AppHandle) {
             tray::sample_tooltip(app, &hal, fresh);
             worker.tooltip_at = Instant::now() + TOOLTIP_INTERVAL;
         }
-        controller.wait(demand, worker.next_deadline(mode, demand.active));
+        controller.wait(
+            demand,
+            worker.next_deadline(mode, demand.active, budget_deadline),
+        );
     }
 }
 
@@ -217,6 +229,7 @@ impl Worker {
 
     fn collect(&mut self, hal: &Hal, mode: Mode, now: Instant) -> (bool, bool) {
         let Some(interval) = mode.interval() else {
+            self.sampling.stop_power_sampling();
             return (false, false);
         };
         let hardware = now >= self.hardware_at;
@@ -257,7 +270,7 @@ impl Worker {
         } else {
             [
                 self.history.hardware_update().filter(|_| hardware),
-                self.history.memory_update().filter(|_| memory),
+                memory.then(|| self.history.memory_update()),
             ]
         };
         let result = updates
@@ -270,32 +283,25 @@ impl Worker {
         }
     }
 
-    fn next_deadline(&self, mode: Mode, active: bool) -> Instant {
-        if mode.interval().is_some() {
+    fn next_deadline(&self, mode: Mode, active: bool, budget: Option<Instant>) -> Instant {
+        let monitor = if mode.interval().is_some() {
             self.tooltip_at.min(self.hardware_at).min(self.memory_at)
         } else if active {
             self.tooltip_at.min(Instant::now() + DISPLAY_INTERVAL)
         } else {
             self.tooltip_at
-        }
+        };
+        budget.map_or(monitor, |at| at.min(monitor))
     }
 }
 
-fn read_memory() -> MemorySample {
-    let sampled_at_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    let capacity = match overview::read_memory() {
+fn read_memory() -> Option<overview::Capacity> {
+    match overview::read_memory() {
         Ok(capacity) => Some(capacity),
         Err(error) => {
             log::warn!("[monitoring] 读取内存容量：{error}");
             None
         }
-    };
-    MemorySample {
-        sampled_at_ms,
-        capacity,
     }
 }
 
@@ -338,8 +344,18 @@ mod tests {
         worker.hardware_at = now + TRAY_INTERVAL;
         worker.memory_at = now + MEMORY_INTERVAL;
         worker.tooltip_at = now + TOOLTIP_INTERVAL;
-        assert_eq!(worker.next_deadline(Mode::Idle, false), worker.tooltip_at);
-        assert_eq!(worker.next_deadline(Mode::Tray, false), worker.hardware_at);
+        assert_eq!(
+            worker.next_deadline(Mode::Idle, false, None),
+            worker.tooltip_at
+        );
+        assert_eq!(
+            worker.next_deadline(Mode::Tray, false, None),
+            worker.hardware_at
+        );
+        let budget = now + Duration::from_secs(1);
+        for mode in [Mode::Idle, Mode::Tray] {
+            assert_eq!(worker.next_deadline(mode, false, Some(budget)), budget);
+        }
         assert_eq!(
             next_sample_deadline(now, now + Duration::from_secs(4), TRAY_INTERVAL),
             now + TRAY_INTERVAL * 2,

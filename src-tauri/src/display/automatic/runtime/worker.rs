@@ -56,7 +56,12 @@ pub(super) fn tick(shared: &Shared, store: &FileStore, app: &tauri::AppHandle) -
         return Ok(());
     };
     let can_work = shared.lock()?.scheduler.polling_enabled();
-    if profile_busy || waiting_for_mode || !can_work || display.trial_pending()? {
+    if profile_busy
+        || waiting_for_mode
+        || !can_work
+        || display.trial_pending()?
+        || display.brightness_pending()?
+    {
         return Ok(());
     }
     let work = shared.lock()?.scheduler.take(display::now_ms());
@@ -107,6 +112,10 @@ fn execute(shared: &Shared, store: &FileStore, app: &tauri::AppHandle, work: Wor
     let hal = app.state::<Hal>();
     let display = app.state::<display::Controller>();
     let _gate = hal.begin_write()?;
+    if display.brightness_pending()? {
+        shared.lock()?.scheduler.defer(work);
+        return Ok(());
+    }
     let io = Native {
         hal: &hal,
         display: &display,

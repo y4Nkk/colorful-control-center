@@ -112,11 +112,7 @@ fn restore(io: &impl MsrAccess, snapshot: &Snapshot) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn voltage_if_changed(
-    io: &impl MsrAccess,
-    plane: u64,
-    units: i16,
-) -> std::result::Result<(), String> {
+fn voltage_if_changed(io: &impl MsrAccess, plane: u64, units: i16) -> std::result::Result<(), String> {
     if msr::read_voltage_units(io, plane)? == units {
         return Ok(());
     }
@@ -132,23 +128,16 @@ pub struct Plan {
 impl Plan {
     pub fn prepare(hal: &Hal, target: Settings) -> Result<Self> {
         validate(&target)?;
+        let fields = msr::power_field_mask(target.pl1_w.is_some(), target.pl2_w.is_some());
+        if fields & hal.budget_cpu_fields.load(std::sync::atomic::Ordering::Acquire) != 0 {
+            bail!("插电功耗分配正在管理这些 CPU 上限，请先在「性能与散热」停止并完成恢复");
+        }
         let io = hal.open_msr()?;
         let before = capture(&io, &target)?;
         Ok(Self { io, before, target })
     }
-    pub fn remember_baseline(&self, hal: &Hal) -> Result<()> {
-        let mut recovery = hal.recovery()?;
-        if let Some(pl) = self.before.pl {
-            recovery.runtime_pl.get_or_insert(pl);
-        }
-        for (&plane, &units) in &self.before.voltage {
-            recovery.voltage.entry(plane).or_insert(units);
-        }
-        Ok(())
-    }
     /// 调用方持有控制锁，并负责在跨域事务失败时调用 restore。
-    pub fn execute(&self, hal: &Hal) -> Result<()> {
-        self.remember_baseline(hal)?;
+    pub fn execute(&self) -> Result<()> {
         commit(&self.io, &self.target)
     }
     pub fn restore(&self) -> Result<()> {
@@ -158,7 +147,7 @@ impl Plan {
 
 pub fn apply(hal: &Hal, target: Settings) -> Result<()> {
     let plan = Plan::prepare(hal, target)?;
-    if let Err(error) = plan.execute(hal) {
+    if let Err(error) = plan.execute() {
         bail!(msr::with_recovery(
             format!("{error:#}"),
             plan.restore().map_err(|e| format!("{e:#}"))

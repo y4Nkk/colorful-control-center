@@ -37,7 +37,7 @@ impl LightingController {
     pub(crate) fn toggle_enabled(&self, hal: &Hal, expected: &str) -> Result<bool> {
         let mut scope = self.scope()?;
         let _gate = hal.begin_write()?;
-        let profile = hal.with_dchu(|d| Ok(build_profile(d, None)))?;
+        let profile = hal.with_dchu(|d| Ok(build_profile(d)))?;
         if identity(&profile)? != expected {
             anyhow::bail!("键盘类型已变化，请重新确认热键");
         }
@@ -53,7 +53,7 @@ impl LightingController {
             .lock()
             .map_err(|_| anyhow!("键盘灯控制状态异常"))?;
         let _gate = hal.begin_write()?;
-        let profile = hal.with_dchu(|d| Ok(build_profile(d, None)))?;
+        let profile = hal.with_dchu(|d| Ok(build_profile(d)))?;
         if identity(&profile)? != expected {
             anyhow::bail!("键盘类型已变化，请重新确认热键");
         }

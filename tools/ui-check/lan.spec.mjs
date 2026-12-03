@@ -27,7 +27,7 @@ test("宽窄窗口的网卡选择、编辑入口与当前状态对齐", async ({
   const panel = card(page);
   const picker = panel.getByRole("combobox", { name: "网卡", exact: true });
   const editButton = panel.getByRole("button", { name: "更改网卡设置", exact: true });
-  const status = panel.getByText("关闭", { exact: true }).first();
+  const status = panel.getByLabel("当前网卡电源管理", { exact: true });
   for (const width of [1440, 360]) {
     await test.step(width + " px", async () => {
       await page.setViewportSize({ width, height: 900 });
@@ -39,8 +39,27 @@ test("宽窄窗口的网卡选择、编辑入口与当前状态对齐", async ({
       expect(action.height).toBe(selection.height);
       expect(action.x + action.width).toBeCloseTo(selection.x + selection.width, 0);
       expect(value.x + value.width).toBeCloseTo(selection.x + selection.width, 0);
+      expect(value.y).toBeGreaterThanOrEqual(selection.y + selection.height);
+      expect(action.y).toBeGreaterThanOrEqual(value.y + value.height);
       expect(selection.x + selection.width).toBeLessThanOrEqual(width);
     });
+  }
+});
+
+test("开启与关闭的网卡状态在浅色与深色主题显示对应圆点", async ({ page }) => {
+  const panel = card(page);
+  await page.evaluate(() => { window.__uiFixture.lan.frame.devices[0].values.wakeOnMagicPacket = true; });
+  await panel.getByRole("button", { name: "重新读取网络驱动策略", exact: true }).click();
+  const facts = panel.getByLabel("当前网卡电源管理");
+  const enabled = facts.getByText("开启", { exact: true });
+  const disabled = facts.getByText("关闭", { exact: true });
+  await expect(enabled).toHaveAttribute("data-tone", "success");
+  await expect(disabled).toHaveAttribute("data-tone", "neutral");
+  const dotColor = status => status.evaluate(node => getComputedStyle(node, "::before").backgroundColor);
+  for (const [theme, green] of [["light", "rgb(30, 142, 62)"], ["dark", "rgb(48, 209, 88)"]]) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    expect(await dotColor(enabled)).toBe(green);
+    expect(await dotColor(disabled)).toBe(await disabled.evaluate(node => getComputedStyle(node).color));
   }
 });
 
@@ -48,7 +67,7 @@ test("按网卡呈现驱动支持的项目，预览后同一批应用并回读",
   await edit(page);
   await expect(dialog(page).getByRole("switch")).toHaveCount(2);
   await dialog(page).getByRole("switch", { name: "网卡按需休眠" }).click();
-  await dialog(page).getByRole("switch", { name: "魔术包唤醒" }).click();
+  await dialog(page).getByRole("switch", { name: "网络唤醒（Wake-on-LAN）", exact: true }).click();
   await preview(page);
   await expect(dialog(page)).toContainText("所选网卡会短暂断开");
   await expect(dialog(page).getByRole("group", { name: "目标值" })).toHaveCount(2);
@@ -68,6 +87,37 @@ test("按网卡呈现驱动支持的项目，预览后同一批应用并回读",
   await expect(restore).toContainText("网卡按需休眠");
   await restore.getByRole("button", { name: "确认恢复" }).click();
   await expect.poll(() => page.evaluate(() => window.__uiFixture.lan.frame.devices[0].values.wakeOnMagicPacket)).toBe(false);
+});
+
+test("窄窗下卡片优先显示断线休眠和网络唤醒，编辑器说明完整字段", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.evaluate(() => {
+    const values = window.__uiFixture.lan.frame.devices[0].values;
+    Object.assign(values, { deviceSleepOnDisconnect: false, wakeOnPattern: true, arpOffload: true, nsOffload: true });
+  });
+  const panel = card(page);
+  await panel.getByRole("button", { name: "重新读取网络驱动策略", exact: true }).click();
+  const fields = [
+    ["网络唤醒（Wake-on-LAN）", /专用唤醒包（Magic Packet）/],
+    ["IPv4 地址应答（ARP Offload）", /电脑睡眠时.+IPv4 地址/],
+    ["IPv6 地址应答（NS Offload）", /电脑睡眠时.+IPv6 地址/],
+  ];
+  const summary = panel.getByLabel("当前网卡电源管理", { exact: true });
+  await expect(summary.locator("dt")).toHaveText(["网卡断线休眠", "网络唤醒"]);
+  await expect(panel.getByText("IPv4 地址应答（ARP Offload）", { exact: true })).toHaveCount(0);
+  await edit(page);
+  const editor = dialog(page);
+  for (const [name, detail] of fields) {
+    const row = editor.getByRole("group", { name, exact: true });
+    const toggle = row.getByRole("switch", { name, exact: true });
+    await expect(toggle).toHaveAccessibleDescription(detail);
+    await toggle.click();
+    const [copy, control] = await Promise.all([row.locator(".ccc-setting-copy").boundingBox(), toggle.boundingBox()]);
+    expect(copy.x + copy.width).toBeLessThan(control.x);
+  }
+  await preview(page);
+  for (const [name] of fields) await expect(editor.getByText(name, { exact: true })).toHaveCount(2);
+  expect(await editor.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
 
 test("没有可用字段的网卡提供明确状态", async ({ page }) => {

@@ -1,5 +1,5 @@
 //! 显示/独显命令只调度；设备身份、预检及恢复归领域所有。
-use crate::{display, gpu_power, graphics_mode, hal::Hal};
+use crate::{display, graphics_mode, hal::Hal};
 use tauri::Manager;
 #[tauri::command]
 pub(crate) async fn read_graphics_mode(
@@ -137,6 +137,30 @@ pub(crate) async fn apply_display_refresh(
     .map_err(|e| format!("{e:#}"))
 }
 #[tauri::command]
+pub(crate) async fn read_display_brightness(
+    app: tauri::AppHandle,
+    device: String,
+) -> Result<display::brightness::Status, String> {
+    display::brightness::read(app, device)
+        .await
+        .map_err(|error| {
+            log::warn!("[display-brightness] 读取内屏亮度失败：{error:#}");
+            display::brightness::READ_FAILED.to_owned()
+        })
+}
+#[tauri::command]
+pub(crate) async fn apply_display_brightness(
+    app: tauri::AppHandle,
+    request: display::brightness::Request,
+) -> Result<(), String> {
+    display::brightness::apply(app, request)
+        .await
+        .map_err(|error| {
+            log::warn!("[display-brightness] 调整内屏亮度失败：{error:#}");
+            display::brightness::apply_failure(&error).to_owned()
+        })
+}
+#[tauri::command]
 pub(crate) async fn apply_display_rotation(
     app: tauri::AppHandle,
     expected: display::Mode,
@@ -180,38 +204,6 @@ pub(crate) async fn cancel_display_trial(
     crate::shutdown::blocking(move || {
         app.state::<display::Controller>()
             .cancel_runtime(&app.state::<Hal>(), trial_id)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| format!("{e:#}"))
-}
-#[tauri::command]
-pub(crate) async fn read_gpu_power(app: tauri::AppHandle) -> Result<gpu_power::Profile, String> {
-    crate::shutdown::blocking(move || {
-        app.state::<gpu_power::Controller>().read_runtime(
-            &app.state::<Hal>(),
-            &app.state::<crate::gpuctl::GpuController>(),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| format!("{e:#}"))
-}
-#[tauri::command]
-pub(crate) async fn apply_gpu_power(
-    app: tauri::AppHandle,
-    expected: gpu_power::Device,
-    enabled: bool,
-) -> Result<(), String> {
-    crate::shutdown::blocking(move || {
-        let hal = app.state::<Hal>();
-        app.state::<gpu_power::Controller>().apply_runtime(
-            &hal,
-            &app.state::<crate::gpuctl::GpuController>(),
-            &app.state::<display::Controller>(),
-            &expected,
-            enabled,
-        )
     })
     .await
     .map_err(|e| e.to_string())?

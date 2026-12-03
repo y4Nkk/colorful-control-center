@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { readFile } from "node:fs/promises";
@@ -68,7 +68,7 @@ test("导入保存网卡设置而不写入设备", async ({ page }) => {
   await page.locator('input[type="file"]').setInputFiles({ name: "网络.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await showProfileSettings(page);
   await expect(panel(page)).toContainText("网卡按需休眠");
-  await panel(page).getByRole("button", { name: "导入档案", exact: true }).click();
+  await panel(page).getByRole("button", { name: "确认导入", exact: true }).click();
   await expect(panel(page).getByRole("button", { name: "应用档案", exact: true })).toBeVisible();
   await showProfileSettings(page);
   const card = panel(page).getByRole("region", { name: "网络驱动策略", exact: true });
@@ -109,7 +109,7 @@ test("后续失败和网络补偿失败逐项展示，不报告全部成功", as
 });
 
 test("启动选择共享网络预览，保存选择不申请网络写入", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const startup = page.getByRole("region", { name: "启动档案", exact: true });
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

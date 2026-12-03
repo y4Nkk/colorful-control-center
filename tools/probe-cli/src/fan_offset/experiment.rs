@@ -19,7 +19,7 @@ pub(super) struct Baseline {
 
 pub(super) trait FanIo {
     fn read_package(&self, command: i32) -> Result<[u8; 256]>;
-    fn dust_running(&self) -> Result<Option<bool>>;
+    fn firmware_fan_cycle_running(&self) -> Result<Option<bool>>;
     fn read_offset(&self) -> Result<u8>;
     fn set_mode(&self, mode: u8) -> Result<()>;
     fn restore_mode(&self, mode: u8) -> Result<()>;
@@ -31,8 +31,8 @@ impl FanIo for Dchu {
         self.read_package(command)
     }
 
-    fn dust_running(&self) -> Result<Option<bool>> {
-        self.dust_running()
+    fn firmware_fan_cycle_running(&self) -> Result<Option<bool>> {
+        self.firmware_fan_cycle_running()
     }
 
     fn read_offset(&self) -> Result<u8> {
@@ -123,7 +123,9 @@ fn observe(io: &impl FanIo, expected_mode: u8, channels: u8) -> Result<Observati
     let packet = io.read_package(12).context("风扇传感读取失败")?;
     let sample = decode_sample(&packet, channels)?;
     ensure!(
-        io.dust_running().context("除尘状态读取失败")? != Some(true),
+        io.firmware_fan_cycle_running()
+            .context("除尘状态读取失败")?
+            != Some(true),
         "固件正在除尘"
     );
     Ok(Observation {

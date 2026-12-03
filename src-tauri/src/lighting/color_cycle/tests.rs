@@ -98,8 +98,9 @@ fn supported_types_emit_only_original_colors_and_preserve_all_other_settings() {
     }
 }
 #[test]
-fn peripheral_colors_are_replayed_without_being_changed_or_using_f4() {
+fn color_cycle_preserves_logo_and_leaves_the_ordinary_light_bar_untouched() {
     let mut page = preset();
+    page[104] = 255;
     page[105..108].copy_from_slice(&[8, 9, 10]);
     let io = io(page);
     io.cycle_logo.set(true);
@@ -111,19 +112,12 @@ fn peripheral_colors_are_replayed_without_being_changed_or_using_f4() {
     };
     apply(&io, &mut None, &info).unwrap();
     let commands = io.words.lock().unwrap();
-    assert_eq!(commands.len(), 5);
+    assert_eq!(commands.len(), 4);
     assert_eq!(
         commands[3],
         (
             103,
             encode_zone_color(0xF6, Rgb { r: 4, g: 5, b: 6 }, Some(22))
-        )
-    );
-    assert_eq!(
-        commands[4],
-        (
-            103,
-            encode_zone_color(0xF3, Rgb { r: 8, g: 9, b: 10 }, Some(22))
         )
     );
     assert_eq!(&io.page.lock().unwrap()[96..127], &page[96..127]);

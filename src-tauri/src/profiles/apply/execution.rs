@@ -16,9 +16,6 @@ pub(super) fn transact_locked(
     if before.graphics.deferred {
         bail!("独显尚未开启，不能跳过驱动与温度复核");
     }
-    if let Some(runtime) = &before.runtime {
-        runtime.remember_baseline(hal)?;
-    }
     let mut steps = Vec::new();
     let mut touched = Touched::default();
     let result = execute_targets(
@@ -169,7 +166,7 @@ fn apply_controls(
     if let Some(runtime) = &before.runtime {
         guard(steps, review)?;
         touched.runtime = true;
-        stage(steps, "即时 CPU 调校", runtime.execute(hal))?;
+        stage(steps, "即时 CPU 调校", runtime.execute())?;
     }
     Ok(())
 }
@@ -262,7 +259,6 @@ fn execute_targets(
     review: ModeReview<'_>,
 ) -> Result<()> {
     guard(steps, review)?;
-    dust_schedule(hal, devices, before, touched, steps, true, review)?;
     apply_controls(
         hal, devices, settings, before, patches, steps, touched, review,
     )?;
@@ -270,33 +266,8 @@ fn execute_targets(
         .platform
         .execute(hal, devices, &mut touched.platform, steps, review)?;
     guard(steps, review)?;
-    dust_schedule(hal, devices, before, touched, steps, false, review)?;
     apply_device_controls(hal, devices, before, touched, steps, review)?;
     finish_targets(hal, gpu, settings, devices, before, touched, steps, review)?;
     guard(steps, review)?;
-    Ok(())
-}
-
-fn dust_schedule(
-    hal: &Hal,
-    devices: &mut Scopes<'_>,
-    before: &Checkpoint,
-    touched: &mut Touched,
-    steps: &mut Vec<ApplyStep>,
-    disabling: bool,
-    review: ModeReview<'_>,
-) -> Result<()> {
-    if let Some(plan) = before
-        .dust
-        .as_ref()
-        .filter(|plan| plan.disables_schedule() == disabling)
-    {
-        guard(steps, review)?;
-        stage(
-            steps,
-            "除尘计划",
-            devices.dust.execute(hal, plan, &mut touched.dust),
-        )?;
-    }
     Ok(())
 }

@@ -2,6 +2,8 @@
 
 控制台使用 Tauri 2、React 19、TypeScript、Vite 与 Rust。界面走类型化 IPC，原生层按设备能力使用 InsydeDCHU、PawnIO、NVML 和 NVAPI。
 
+项目介绍站位于 `website/`，独立构建为静态前端。 [本地预览与 Vercel 配置](../website/README.md)
+
 ## 开发环境
 
 从 Windows x64 仓库根目录执行，准备 Node.js 24 和 Rustup。仓库通过 `rust-toolchain.toml` 选择 Windows GNU 工具链。运行桌面窗口需要 WebView2。
@@ -34,12 +36,12 @@ npm run build:installer
 
 Windows 版本资源和安装包名取自 `src-tauri/tauri.conf.json`。npm 清单与锁文件、Rust 应用清单和工作区根目录的 `Cargo.lock` 采用同一应用版本。属于本版的变更归入对应版本节，该节正文同时供 GitHub Release、更新清单和应用内日志读取。 [更新日志](../CHANGELOG.md)
 
-1. 构建前将候选标签传给版本预检。2.0.0 焕新版使用 `./scripts/stage-windows-release.ps1 -Tag v2.0.0 -CheckVersionOnly` 核对配置版本和更新日志。
+1. 构建前将候选标签传给版本预检。运行 `./scripts/stage-windows-release.ps1 -Tag v3.0.0 -CheckVersionOnly` 核对配置版本和更新日志。
 2. 构建后核对 `target/release/bundle/installer/verification.json` 中的版本、文件名和大小。用 `Get-FileHash -Algorithm SHA256` 核对最终安装包与记录一致。
 3. 用同一个候选包按 [真机验收清单](acceptance-checklist.md) 记录安装、更新、卸载和硬件验证结果。隔离检查结果随候选包记录。
-4. 推送与版本一致的 `v<版本>` 标签触发 [Windows installer 工作流](../.github/workflows/windows-release.yml)。工作流构建 Windows x64 安装向导、签名并发布对应的安装包、校验文件与更新说明。
+4. 推送与版本一致的 `v<版本>` 标签触发 [Windows installer 工作流](../.github/workflows/windows-release.yml)。工作流构建 Windows x64 安装向导、签名并把安装包、校验文件与更新说明上传至 Release 草稿。核验附件后发布为 Latest。
 
-可在 GitHub Actions 手动运行 **Windows installer** 下载验证用安装包。手动构建产物在运行详情的 Artifacts 中。标签构建在发布作业中重新核对摘要，已有同名 Release 由维护者管理。
+可在 GitHub Actions 手动运行 **Windows installer** 下载验证用安装包。手动构建产物在运行详情的 Artifacts 中。标签构建在上传草稿前重新核对摘要。发布后检查旧版更新和公开下载，再切换官网生产部署。
 
 ### 应用内更新发布
 

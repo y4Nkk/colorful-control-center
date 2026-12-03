@@ -33,12 +33,10 @@ function entry<T>(label: string, before: T | null | undefined, target: T | null 
     note: note ?? (current === next ? "部分参数有变化" : undefined) }];
 }
 
-function performance(s: ProfileSettings, b: ProfileSettings | null, review: ManualProfilePreview | null) {
-  const firmware = review?.modeTarget ? "包含原厂模式联动" : undefined;
+function performance(s: ProfileSettings, b: ProfileSettings | null) {
   const defaultConfig = <T>(label: string, before: T | null | undefined, target: T | null) =>
     entry(label, before, target, savedConfig, undefined, readConfig);
   return [
-    ...entry("原厂模式", b?.oemPowerMode, s.oemPowerMode, mode, firmware),
     ...entry("风扇模式", b?.fanSoftwareCurves ? -1 : b?.fanMode, s.fanSoftwareCurves ? -1 : s.fanMode,
       value => value === -1 ? "软件曲线" : fanModeLabel(value)),
     ...defaultConfig("性能选项", b?.performanceOptions, s.performanceOptions),
@@ -96,7 +94,6 @@ function devices(s: ProfileSettings, b: ProfileSettings | null) {
     ...entry(PD_LEVEL_LABEL, b?.powerDelivery?.level, s.powerDelivery?.level, value => `档位 ${value}`),
     ...settings(USB_POLICY_LABEL, b?.usbPolicy, s.usbPolicy),
     ...settings("网络驱动策略", b?.lanPolicy, s.lanPolicy),
-    ...settings("除尘计划", b?.dustSchedule, s.dustSchedule),
     ...entry("Fn 锁", b?.keyboard?.fnLocked, s.keyboard?.fnLocked, onOff),
     ...entry("Win 锁", b?.keyboard?.winLocked, s.keyboard?.winLocked, onOff),
     ...entry("Fn / Win 交换", b?.keyboard?.fnWinSwap, s.keyboard?.fnWinSwap, onOff),
@@ -106,7 +103,8 @@ function devices(s: ProfileSettings, b: ProfileSettings | null) {
   ];
 }
 
-export function profileDifferences(settings: ProfileSettings, review: ManualProfilePreview | null) {
+export function profileDifferences(settings: ProfileSettings, review: ManualProfilePreview | null, { includeMode = true } = {}) {
   const before = review?.before ?? null;
-  return [...performance(settings, before, review), ...display(settings, review), ...devices(settings, before)];
+  const firmware = includeMode ? entry("原厂模式", before?.oemPowerMode, settings.oemPowerMode, mode) : [];
+  return [...firmware, ...performance(settings, before), ...display(settings, review), ...devices(settings, before)];
 }

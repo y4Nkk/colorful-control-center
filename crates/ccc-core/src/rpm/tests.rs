@@ -87,14 +87,3 @@ fn reads_existing_zero_percent_without_fabricating_the_new_twenty_percent_floor(
     raw[62..64].copy_from_slice(&6000u16.to_be_bytes());
     assert!(decode_curve(&raw).is_err());
 }
-
-#[test]
-fn trusted_default_matches_oem_points_and_response_bytes() {
-    let raw = encode_default(&table(5000), 3, 3).unwrap();
-    assert_eq!(raw[0], 0xb3);
-    assert_eq!(decode_curve(&raw).unwrap()[0].rpm_pct, 0);
-    assert_eq!(&raw[82..92], &[26; 10]);
-    assert_eq!(&raw[92..102], &[10; 10]);
-    assert_eq!(&raw[102..112], &[0x61; 10]);
-    assert!(validate_curve(&decode_curve(&raw).unwrap()).is_err());
-}

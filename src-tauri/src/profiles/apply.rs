@@ -43,7 +43,6 @@ struct Checkpoint {
     mux: Option<crate::graphics_mode::profile::Review>,
     runtime: Option<powerctl::runtime::Plan>,
     light_bar: Option<lightbar::Plan>,
-    dust: Option<fanctl::dust::Plan>,
     keyboard: keyboard::Plan,
     microphones: Option<crate::microphone::Plan>,
     touchpad: Option<crate::touchpad::Plan>,
@@ -59,7 +58,6 @@ struct Touched {
     runtime: bool,
     gpu: bool,
     light_bar: bool,
-    dust: bool,
     keyboard: keyboard::Touched,
     microphones: bool,
     touchpad: bool,
@@ -235,25 +233,11 @@ fn rollback(
     before
         .platform
         .rollback(hal, devices, &mut touched.platform, steps);
-    if let Some(plan) = before
-        .dust
-        .as_ref()
-        .filter(|plan| touched.dust && plan.restores_before_fan())
-    {
-        let _ = stage(steps, "恢复除尘计划", devices.dust.rollback(hal, plan));
-    }
     restore_controls(hal, devices, before, touched, steps);
     if touched.fan {
         if let Some(fan) = &before.fan {
             let _ = stage(steps, "恢复风扇", fanctl::restore_checkpoint(hal, fan));
         }
-    }
-    if let Some(plan) = before
-        .dust
-        .as_ref()
-        .filter(|plan| touched.dust && !plan.restores_before_fan())
-    {
-        let _ = stage(steps, "恢复除尘计划", devices.dust.rollback(hal, plan));
     }
 }
 

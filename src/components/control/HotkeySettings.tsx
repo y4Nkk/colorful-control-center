@@ -1,13 +1,14 @@
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
+import { Surface } from "../Surface";
+import { KeyboardSettingsArtwork } from "./KeyboardSettingsArtwork";
 import { applyHotkeys, findOemConflict, resetInvalidHotkeys, type HotkeyScope } from "../../api/client";
-import { Button } from "../Button";
 import { Checkbox } from "../Checkbox";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { ConfirmButton } from "../ConfirmButton";
 import { DetailsDialog } from "../DetailsDialog";
 import { OemConflictAction } from "../OemConflictAction";
-import { GroupCard } from "../GroupCard";
+import { GroupHeading } from "../GroupCard";
 import { Switch } from "../Switch";
 import type { useHotkeySettings } from "./useHotkeySettings";
 import { HotkeyCurrent } from "./HotkeyCurrent";
@@ -69,7 +70,7 @@ function HotkeyChanges({ model }: { model: HotkeyModel }) {
     {draft.actions.includes("batteryLowAction") && <p className="ccc-control-caption">低电量时可能进入睡眠或休眠。</p>}
     {draft.actions.includes("panelHotkey") && <p className="ccc-control-caption" aria-label="屏幕按键接管预览">
       {profile.facts.panelHotkey?.current?.kind === "blankSaver" ? "按键启动空白屏保，正常输入退出。"
-        : profile.facts.panelHotkey?.current?.kind === "pointerWake" ? "按键开始等待；键盘按下取消，鼠标活动发送一次唤醒请求。" : "当前条件不可用，请重新读取。"}
+        : profile.facts.panelHotkey?.current?.kind === "pointerWake" ? "按键开始等待；键盘按下取消，鼠标活动发送一次唤醒请求。" : "当前条件不可用。"}
     </p>}
   </ConfigurationAction>;
 }
@@ -82,46 +83,42 @@ export function HotkeySettings({ model }: { model: HotkeyModel }) {
   const unavailable = profile ? ACTIONS.filter(action => !available.includes(action)) : [];
   const reading = !profile && !error;
   const status = !profile ? error ? "读取失败" : null : profile.status.running ? "正在监听"
-    : profile.current?.enabled ? "已停止监听" : null;
+    : profile.current?.enabled ? "已停止监听" : "未接管";
   const savedCount = profile?.current?.actions.length ?? 0;
   const conflictIssues = [profile?.facts.blockedReason, error];
   const conflictMessage = findOemConflict(conflictIssues);
-  return <GroupCard title="原厂热键与屏显" icon="keyboard"
-    actions={<>
-      <DetailsDialog title="热键状态与诊断" label="详情" wide>
-          {error && <p className="ccc-control-error">{error}</p>}
-          {profile?.recordError && <p className="ccc-control-error">{profile.recordError}</p>}
-          <HotkeyCurrent profile={profile} busy={busy} run={run} screenSelected={selected.has("screenBrightness")} panelSelected={selected.has("panelHotkey")} />
-          <HotkeyEventPreviews profile={profile} selected={selected} draftActions={draft?.actions ?? []} />
-          {unavailable.length > 0 && <section aria-label="不可用的热键动作"><h3>不可用的热键动作</h3>
-            {unavailable.map(action => <p key={action.scope}><strong>{action.title}</strong> · {
-              profile?.facts.capabilities.find(cap => cap.scope === action.scope)?.reason ?? "此设备未提供"}</p>)}
-          </section>}
-        </DetailsDialog>
-        <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取热键" disabled={busy} onClick={model.reread} />
-    </>}>
-    <div className="ccc-keyboard-summary">
-      <div className="ccc-module-summary" role="status">
-        {reading ? <Loading embedded label="正在读取…" /> : status && <strong>{status}</strong>}
-        {savedCount > 0 && <span className="ccc-control-caption">已保存 {savedCount} 项</span>}
-        {profile?.current?.enabled && !profile.authorized && <span className="ccc-control-caption">需要重新确认接管</span>}
-        {conflictMessage && <span className="ccc-control-error">{conflictMessage}</span>}
-        {!conflictMessage && (error || profile?.facts.blockedReason || profile?.status.error || profile?.osdError) &&
-          <span className="ccc-control-caption">查看热键诊断</span>}
-      </div>
-      <div className="ccc-actions">
-        {profile && draft && <DetailsDialog title="配置热键与屏显" label="配置热键" icon="edit" editor wide>
-          <HotkeyEditor model={model} available={available} />
-        </DetailsDialog>}
-        {profile?.recordError && <ConfirmButton icon="delete" key={profile.resetRevision} label="清除不可用热键策略"
-          confirmLabel="清除并停止监听" busy={busy} disabled={!profile.resetRevision}
-          onConfirm={() => run(() => resetInvalidHotkeys(profile.resetRevision!), "不可用策略已清除，热键监听已停止", true)}>
-          <p>保存关闭且未选择范围的策略，设备保持当前状态。</p>
-        </ConfirmButton>}
-      </div>
-    </div>
-    <OemConflictAction issues={conflictIssues} disabled={busy} onClosed={model.reread} />
+  const title = "原厂热键与屏显";
+  return <Surface as="section" variant="inset" className="ccc-keyboard-entry" aria-label={title}>
+    <GroupHeading title={title} level="h3" description={<div className="ccc-keyboard-settings-status" role="status">
+      {reading ? <Loading embedded label="正在读取…" /> : status && <strong>{status}</strong>}
+      {savedCount > 0 && <span>已保存 {savedCount} 项</span>}
+      {profile?.current?.enabled && !profile.authorized && <span>需要重新确认接管</span>}
+      {conflictMessage && <span className="ccc-control-error">{conflictMessage}</span>}
+      {!conflictMessage && (error || profile?.facts.blockedReason || profile?.status.error || profile?.osdError) &&
+        <span>查看热键诊断</span>}
+    </div>} actions={<>
+      {profile && draft && <DetailsDialog title="配置热键与屏显" label="配置热键" icon="edit" editor wide>
+        <HotkeyEditor model={model} available={available} />
+      </DetailsDialog>}
+      {profile?.recordError && <ConfirmButton icon="delete" key={profile.resetRevision} label="清除不可用热键策略"
+        confirmLabel="清除并停止监听" busy={busy} disabled={!profile.resetRevision}
+        onConfirm={() => run(() => resetInvalidHotkeys(profile.resetRevision!), "不可用策略已清除，热键监听已停止", true)}>
+        <p>保存关闭且未选择范围的策略，设备保持当前状态。</p>
+      </ConfirmButton>}
+      <DetailsDialog title="热键状态与诊断" label="详情" className="ccc-keyboard-entry-info" wide>
+        {error && <p className="ccc-control-error">{error}</p>}
+        {profile?.recordError && <p className="ccc-control-error">{profile.recordError}</p>}
+        <HotkeyCurrent profile={profile} busy={busy} run={run} screenSelected={selected.has("screenBrightness")} panelSelected={selected.has("panelHotkey")} />
+        <HotkeyEventPreviews profile={profile} selected={selected} draftActions={draft?.actions ?? []} />
+        {unavailable.length > 0 && <section aria-label="不可用的热键动作"><h3>不可用的热键动作</h3>
+          {unavailable.map(action => <p key={action.scope}><strong>{action.title}</strong> · {
+            profile?.facts.capabilities.find(cap => cap.scope === action.scope)?.reason ?? "此设备未提供"}</p>)}
+        </section>}
+      </DetailsDialog>
+    </>} />
+    <OemConflictAction issues={conflictIssues} disabled={busy} onClosed={model.onConflictClosed} />
     <HotkeyChanges model={model} />
     {profile && <HotkeyRecovery profile={profile} busy={busy} run={run} />}
-  </GroupCard>;
+    <KeyboardSettingsArtwork kind="hotkeys" />
+  </Surface>;
 }

@@ -48,7 +48,7 @@ impl LightingController {
     }
 }
 fn detected(hal: &Hal) -> Result<LightingProfile> {
-    let profile = hal.with_dchu(|d| Ok(build_profile(d, None)))?;
+    let profile = hal.with_dchu(|d| Ok(build_profile(d)))?;
     if !profile.available {
         bail!(
             profile

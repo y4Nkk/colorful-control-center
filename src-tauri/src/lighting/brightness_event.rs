@@ -35,7 +35,7 @@ impl Report {
 }
 
 fn native_info(hal: &Hal) -> Result<Info> {
-    let profile = hal.with_dchu(|d| Ok(build_profile(d, None)))?;
+    let profile = hal.with_dchu(|d| Ok(build_profile(d)))?;
     hotkey::identity(&profile)?;
     match profile.detected_type {
         Some(22) => Ok(Info {
@@ -71,16 +71,14 @@ fn patches(block: &SavedBlock) -> Vec<Patch> {
 
 fn emit(io: &impl LightingIo, block: &SavedBlock, light_bar: bool, brightness: bool) -> Result<()> {
     let current = block.snapshot();
+    let mask = encode_onoff_mask(block, &current.zones, current.enabled, light_bar)?;
     if brightness {
         io.write_word(
             CMD_RGB,
             encode_rgb_brightness_word(current.brightness_level, Some(22))?,
         )?;
     }
-    io.write_word(
-        CMD_RGB,
-        encode_onoff_mask(block, &current.zones, current.enabled, light_bar),
-    )
+    io.write_word(CMD_RGB, mask)
 }
 
 fn restore(io: &impl LightingIo, before: &SavedBlock, light_bar: bool) -> Result<()> {
@@ -133,6 +131,9 @@ fn cycle(
         after.bytes[idx(35)] = level;
     }
     after.bytes[idx(80)] = u8::from(level != 0);
+    if info.light_bar {
+        after.ordinary_light_bar_enabled()?;
+    }
     initial.get_or_insert(before);
     let result = emit(io, &after, info.light_bar, level != 0)
         .and_then(|_| io.apply_saved(&patches(&after)))

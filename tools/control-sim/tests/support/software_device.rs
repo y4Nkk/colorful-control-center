@@ -19,6 +19,7 @@ pub(super) struct Device {
     pub journal_hold: Option<fs::File>,
     pub control: [DirectControl; 2],
     pub mode: u8,
+    pub firmware_fan_cycle_running: bool,
     offset: u8,
     curves: [[u8; 14]; 3],
 }
@@ -44,6 +45,7 @@ impl Device {
             journal_hold: None,
             control: [DirectControl::Firmware; 2],
             mode: 0,
+            firmware_fan_cycle_running: false,
             offset: 0,
             curves: [CURVE, CURVE, [0; 14]],
         }
@@ -150,6 +152,10 @@ unsafe extern "system" fn exchange(
     let device = DEVICE.lock().unwrap();
     let mut p = [0; 257];
     match unsafe { *input } {
+        1 if unsafe { *input.add(1) == 0xa3 && *input.add(6) == 0xb8 } => {
+            p[0] = 0xb8;
+            p[1] = u8::from(device.firmware_fan_cycle_running);
+        }
         3 => {
             p[0x07] = device.cpu;
             p[0xe7] = device.offset;
@@ -220,7 +226,6 @@ unsafe extern "system" fn set(command: i32, data: *const u8, length: i32) -> i32
         }
         121 if bytes[3] == 1 => device.mode = bytes[0],
         121 if bytes[3] == 14 => device.offset = bytes[0],
-        121 if bytes[3] == 34 => device.curves = [CURVE, CURVE, [0; 14]],
         _ => {}
     }
     command

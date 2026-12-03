@@ -4,38 +4,50 @@ import { openWorkspace, openPowerArea } from "./workspace.mjs";
 import { supplyModeFixture } from "./supply-mode-fixture.mjs";
 import { installConfigurationFixture } from "./configuration-fixture.mjs";
 import { previewConfiguration } from "./configuration-review.mjs";
-import { colorButton, setPickerColor } from "./color-picker.mjs";
+import { colorHex, keyboardColor, lightingEffect, setKeyboardColor } from "./keyboard-lighting.mjs";
 const views = [
   { name: "概览", copy: ".ccc-hardware-description > p" },
-  { name: "性能与散热", copy: '[aria-label="CPU 功耗与电压"] > .ccc-group-heading .ccc-group-description' },
-  { name: "键盘与灯光", copy: ".ccc-lighting-mode > span:first-child" },
-  { name: "电源与档案", area: "电源设置", copy: ".ccc-power-setting .ccc-settings-label" },
+  { name: "性能与散热", copy: '[aria-label="CPU 调校"] .ccc-tuning-stage-copy > .ccc-control-caption' },
+  { name: "键盘与灯光", copy: ".ccc-color-picker-fields label > span" },
+  { name: "电源与档案", area: "电源设置", copy: ".ccc-charge-board .ccc-settings-label" },
   { name: "电源与档案", area: "配置档案", copy: ".ccc-profile-row .ccc-control-caption" },
-  { name: "设备配置", copy: ".ccc-config-field" },
+  { name: "设备配置", copy: ".ccc-display-settings .ccc-settings-label" },
   { name: "设置", copy: ".ccc-settings-label" },
 ];
+const stageTitleColors = {
+  ".ccc-tuning-heading .ccc-panel-title": "color-mix(in srgb, var(--ccc-series-from) 68%, var(--ccc-text))",
+  ".ccc-budget-stage .ccc-panel-title": "color-mix(in srgb, var(--ccc-series-from) 68%, var(--ccc-text))",
+  ".ccc-budget-grid h3": "color-mix(in srgb, var(--ccc-series-from) 78%, var(--ccc-text))",
+  ".ccc-keyboard-stage .ccc-panel-title": "var(--ccc-lighting-stage-ink)",
+  ".ccc-hardware-identity:not([data-kind='storage']) .ccc-hardware-description h3": "color-mix(in srgb, var(--ccc-series-from) 72%, var(--ccc-text))",
+  ".ccc-hardware-identity[data-kind='storage'] .ccc-hardware-description h3, .ccc-storage-info h4": "var(--ccc-storage-ink)",
+  ".ccc-battery-scene .ccc-panel-title": "var(--ccc-battery-stage-ink)",
+  ".ccc-device-display-scene > .ccc-group-heading .ccc-panel-title": "light-dark(var(--ccc-display-art-depth), var(--ccc-display-art-ice))",
+};
 async function setup(page) {
   await page.addInitScript({ content: MOCK_IPC });
   await page.addInitScript(installConfigurationFixture, supplyModeFixture());
   await page.goto("/");
 }
-const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(call => /^(apply_|set_|enable_|restore_|save_|start_fan|start_battery)/.test(call.command) && call.command !== "set_shortcut_recording"));
+const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(call => /^(apply_|set_|enable_|restore_|save_|start_battery)/.test(call.command) && call.command !== "set_shortcut_recording"));
 async function ready(page, name) {
   if (name === "性能与散热") {
-    await expect(page.locator("[data-dust-running]")).toBeVisible();
+    await expect(page.getByRole("radio", { name: "自动", exact: true })).toBeEnabled();
     await expect(page.getByRole("slider", { name: "持续功耗上限", exact: true })).toBeVisible();
   }
   if (name === "设备配置") await expect(page.locator('[data-mode-frequency="60"]').first()).toBeVisible();
   if (name === "键盘与灯光") {
-    await expect(page.getByRole("combobox", { name: "灯效", exact: true })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "灯效", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "按键映射与宏", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "原厂热键与屏显", exact: true })).toBeVisible();
+    const workspace = page.getByRole("main", { name, exact: true }).locator(".ccc-page:not([hidden])");
+    await expect(workspace.locator('button:has(> svg[data-icon="refresh"])')).toHaveCount(0);
   }
   if (name === "设备配置") await expect(page.getByRole("switch", { name: "Fn 锁", exact: true })).toBeVisible();
   if (name === "电源设置") {
     await expect(page.getByRole("img", { name: "适配器报告功率 · 100 W", exact: true })).toBeVisible();
     await expect(page.getByRole("switch", { name: "启用原厂自动切换", exact: true })).toBeEnabled();
-    await expect(page.getByRole("main", { name: "电源与档案", exact: true })).toContainText("保存一条规则后可开启自动档案");
+    await expect(page.getByRole("region", { name: "档案应用", exact: true })).toContainText("自动档案已关闭");
     const power = page.getByRole("main", { name: "电源与档案", exact: true });
     await expect(power.getByText("外接电源 · 未在充电", { exact: true })).toHaveCount(1);
     await expect(power.getByText("已插电", { exact: true })).toHaveCount(0);
@@ -91,8 +103,17 @@ for (const theme of ["light", "dark"]) {
         await expect(main.getByRole("heading").first()).toBeVisible();
         await expect(main.locator(copy).filter({ visible: true }).first()).toHaveCSS("color", copyColor);
         const wrongHeadingColors = await main.getByRole("heading").or(main.locator(".ccc-icon-title:visible"))
-          .evaluateAll((headings, color) => headings.filter(heading => getComputedStyle(heading).color !== color)
-            .map(heading => heading.textContent), headingColor);
+          .evaluateAll((headings, { headingColor, stageTitleColors }) => headings.filter(heading => {
+            const actual = getComputedStyle(heading).color;
+            const stage = Object.entries(stageTitleColors).find(([selector]) => heading.matches(selector));
+            if (!stage) return actual !== headingColor;
+            const sample = document.createElement("span");
+            sample.style.color = stage[1];
+            heading.append(sample);
+            const expected = getComputedStyle(sample).color;
+            sample.remove();
+            return actual !== expected || actual === headingColor;
+          }).map(heading => heading.textContent), { headingColor, stageTitleColors });
         expect(wrongHeadingColors, `${area ?? name} · 标题色`).toEqual([]);
         const wrongInfoButtons = await main.locator('button:has(> svg[data-icon="info"])').evaluateAll(buttons => buttons
           .filter(button => button.checkVisibility() && (button.textContent.trim() || !button.getAttribute("aria-label")
@@ -118,7 +139,7 @@ for (const theme of ["light", "dark"]) {
           .filter(row => row.checkVisibility())
           .flatMap(row => {
             const children = [...row.children].filter(child => child.checkVisibility());
-            const boxes = children.map(child => (child.matches(".ccc-group-copy") ? child.querySelector(".ccc-panel-title") : child).getBoundingClientRect());
+            const boxes = children.map(child => (child.matches(".ccc-group-copy") ? child.querySelector(".ccc-panel-title") ?? child : child).getBoundingClientRect());
             return boxes.flatMap((box, index) => boxes.slice(index + 1)
               .filter(next => box.top < next.bottom && next.top < box.bottom)
               .filter(next => Math.abs(box.top + box.height / 2 - next.top - next.height / 2) > 1)
@@ -151,14 +172,15 @@ test("显示SVG跟随IPC变化，读失败撤销画面与执行资格，重新�
   });
   await expect(panel.getByRole("alert")).toContainText("隔离读取失败");
   await expect(panel.locator("[data-mode-frequency]")).toHaveCount(0);
-  await expect(panel.getByRole("combobox", { name: "目标刷新率", exact: true })).toHaveCount(0);
+  const rates = panel.getByRole("radiogroup", { name: "目标刷新率", exact: true });
+  await expect(rates).toHaveCount(0);
   await panel.getByRole("button", { name: "重新读取屏幕", exact: true }).click();
   await expect(panel.getByRole("alert")).toContainText("隔离读取失败");
   await page.evaluate(() => {
     window.__displayReadFail = false;
     Object.assign(window.__uiFixture.display.displays[0].current, { width: 1080, height: 1920, orientation: 1, frequency: 144 });
   });
-  await expect(panel.getByRole("combobox", { name: "目标刷新率", exact: true })).toHaveText("144 Hz");
+  await expect(rates.getByRole("radio", { name: "144 Hz", exact: true })).toBeChecked();
   await expect(panel.locator('[data-mode-orientation="1"]')).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   expect(await writes(page)).toEqual([]);
@@ -171,6 +193,9 @@ test("白光SVG区分保存值和草稿，跨页与外部读数更新不混同",
   const panel = page.getByRole("region", { name: "键盘灯光", exact: true });
   await expect(panel.getByRole("img", { name: "当前保存亮度：3 级", exact: true })).toBeVisible();
   await expect(panel.getByText("3 级", { exact: true })).toHaveCount(1);
+  await expect(panel.getByRole("heading", { name: "灯效设置", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "灯效颜色", exact: true })).toHaveCount(0);
+  await expect(panel.locator('[data-zone-color="#ffffff"]')).toHaveCount(1);
   await panel.getByRole("slider", { name: "亮度", exact: true }).fill("5");
   await expect(panel.getByRole("img", { name: "目标亮度：5 级", exact: true })).toBeVisible();
   await expect(panel.locator(".ccc-backlight-visual strong")).toHaveCount(0);
@@ -180,9 +205,12 @@ test("白光SVG区分保存值和草稿，跨页与外部读数更新不混同",
   await expect(panel.getByRole("img", { name: "目标亮度：5 级", exact: true })).toBeVisible();
   await expect(await previewConfiguration(page, "键盘灯光")).toContainText("2 级 → 5 级");
   expect(await writes(page)).toEqual([]);
+  await panel.getByRole("button", { name: "应用键盘亮度", exact: true }).click();
+  await expect(panel.getByRole("img", { name: "当前保存亮度：5 级", exact: true })).toBeVisible();
+  await expect(panel.locator("[data-module-restore]")).toHaveCount(0);
 });
 
-test("适配器瓦数与除尘状态只取各自报告，未知不冒充零", async ({ page }) => {
+test("适配器瓦数随实际报告变化，未知不冒充零", async ({ page }) => {
   await setup(page); await openPowerArea(page, "电源设置");
   const pd = page.getByRole("region", { name: "平台电源", exact: true });
   await expect(pd.getByRole("img", { name: "适配器报告功率 · 100 W", exact: true })).toBeVisible();
@@ -190,16 +218,9 @@ test("适配器瓦数与除尘状态只取各自报告，未知不冒充零", as
   await pd.getByRole("button", { name: "重新读取平台电源", exact: true }).click();
   await expect(pd.getByRole("img", { name: "适配器报告功率 · 未报告功率", exact: true })).toBeVisible();
   await expect(pd).toContainText("未报告"); await expect(pd).not.toContainText("0 W"); await expect(pd).not.toContainText("已插电");
-  await openWorkspace(page, "性能与散热");
-  const dust = page.getByRole("region", { name: "风扇除尘", exact: true });
-  await expect(dust.locator('[data-dust-running="false"]')).toBeVisible();
-  await page.evaluate(() => { window.__uiFixture.dust.running = true; });
-  await dust.getByRole("button", { name: "重新读取除尘状态", exact: true }).click();
-  await expect(dust.locator('[data-dust-running="true"]')).toBeVisible();
-  await expect(dust.getByRole("button", { name: "立即除尘", exact: true })).toBeDisabled();
 });
 
-test("关灯保留真实档位，读取失败移除白光图形，重试保留亮度草稿", async ({ page }) => {
+test("关灯保留真实档位，读取失败撤销图形，重新进入页面保留亮度草稿", async ({ page }) => {
   await setup(page);
   await page.evaluate(() => { const data = window.__uiFixture; data.family = "white"; data.keyboard.current.enabled = false; data.keyboard.current.brightnessLevel = 4; });
   await openWorkspace(page, "键盘与灯光");
@@ -217,124 +238,203 @@ test("关灯保留真实档位，读取失败移除白光图形，重试保留�
   await expect(panel.getByRole("alert")).toContainText("隔离白光读取失败");
   await expect(panel.locator("[data-backlight-level]")).toHaveCount(0);
   await page.evaluate(() => { window.__lightingReadFail = false; });
-  await panel.getByRole("button", { name: "重新读取键盘灯", exact: true }).click();
+  await openWorkspace(page, "概览");
+  await openWorkspace(page, "键盘与灯光");
   await expect(panel.getByRole("img", { name: "目标亮度：5 级", exact: true })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   expect(await writes(page)).toEqual([]);
 });
 
-test("全键盘预览配色，开关、灯效和亮度按钮直接回读", async ({ page }) => {
+test("全键盘预览配色，开关、灯效和亮度提交后直接回读", async ({ page }) => {
   await setup(page); await openWorkspace(page, "键盘与灯光");
   const panel = page.getByRole("region", { name: "键盘灯光", exact: true });
   const board = panel.getByRole("img", { name: "全键盘背光示意" });
+  const stage = panel.locator(".ccc-keyboard-stage");
+  await expect(stage).toHaveCSS("background-image", "none");
+  await expect(stage.locator(".ccc-keyboard-stage-tint linearGradient")).toHaveCount(1);
+  await expect(board.locator(".ccc-lighting-deck-edge")).toHaveCount(1);
   await expect(board.locator(".ccc-lighting-board-key")).toHaveCount(102);
+  await expect(board.locator(".ccc-lighting-key-rim")).toHaveCount(102);
+  await expect(board.locator(".ccc-lighting-key-face")).toHaveCount(102);
+  await expect(board.locator(".ccc-lighting-key-label")).toHaveCount(102);
   await expect(board).toContainText("Num");
   await expect(panel.locator("[data-keyboard-zone]")).toHaveCount(3);
   await panel.getByRole("tab", { name: "右区", exact: true }).click();
-  await setPickerColor(panel, "右区颜色", "#123456");
+  await setKeyboardColor(panel, "右区颜色", "#123456");
   const right = panel.locator('[data-keyboard-zone="2"]');
   await expect(right).toHaveAttribute("data-selected", "true");
   await expect(right).toHaveAttribute("data-zone-color", "#123456");
   const key = right.locator(".ccc-lighting-board-key").first();
-  const face = key.locator("rect");
-  const label = key.locator("text");
+  const face = key.locator(".ccc-lighting-key-face");
+  const label = key.locator(".ccc-lighting-key-label");
+  const rim = right.locator(".ccc-lighting-key-rim").first();
   const fill = node => node.evaluate(el => getComputedStyle(el).fill);
+  await expect(rim).toHaveCSS("stroke", "rgb(18, 52, 86)");
+  await expect(face).toHaveCSS("fill-opacity", "1");
   const litFace = await fill(face);
+  expect(litFace).not.toBe("none");
+  expect(litFace).not.toBe("rgb(18, 52, 86)");
   const litLabel = await fill(label);
   await panel.getByRole("checkbox", { name: "右区开关" }).click();
   await expect(right).toHaveAttribute("data-zone-brightness", "0");
+  await expect(right.locator(".ccc-lighting-board-glow")).toHaveCount(0);
   const left = panel.locator('[data-keyboard-zone="0"]');
   await expect(left).toHaveAttribute("data-zone-brightness", "3");
   await expect(label).not.toHaveCSS("fill", litLabel);
   await expect(face).not.toHaveCSS("fill", litFace);
-  const offFace = await fill(face);
   const offLabel = await fill(label);
   await panel.getByRole("tab", { name: "左区", exact: true }).click();
   await expect(left).toHaveAttribute("data-selected", "true");
-  await expect(face).not.toHaveCSS("fill", offFace);
   await expect(label).toHaveCSS("fill", offLabel);
   await page.emulateMedia({ forcedColors: "active" });
   const selectedFace = left.locator(".ccc-lighting-key-face").first();
   await expect(selectedFace).not.toHaveCSS("fill", await fill(face));
   await page.emulateMedia({ forcedColors: "none" });
-  await panel.getByRole("combobox", { name: "灯效", exact: true }).click();
-  await page.getByRole("option", { name: "呼吸", exact: true }).click();
+  await lightingEffect(panel, "呼吸").click();
   await expect(await previewConfiguration(page, "键盘灯光")).toContainText("关闭 · #123456");
   await page.keyboard.press("Escape");
-  const levels = panel.getByRole("group", { name: "亮度", exact: true });
-  await expect(levels.getByRole("button", { pressed: true })).toHaveAccessibleName("3 级");
-  await expect(levels.getByRole("button")).toHaveCount(5);
-  await expect(panel.getByRole("slider", { name: "亮度", exact: true })).toHaveCount(0);
-  await levels.getByRole("button", { name: "关闭", exact: true }).click();
-  await expect(levels.getByRole("button", { pressed: true })).toHaveAccessibleName("关闭");
+  const brightness = panel.getByRole("slider", { name: "亮度", exact: true });
+  await expect(brightness).toHaveValue("3");
+  await expect(brightness).toHaveAttribute("max", "4");
+  await brightness.press("Home");
+  await expect(brightness).toHaveAttribute("aria-valuetext", "关闭");
+  await expect(panel.getByLabel("预览亮度")).toHaveText(/0\s*级/);
   await expect(panel.locator('[data-zone-brightness="0"]')).toHaveCount(3);
+  await expect(board.locator(".ccc-lighting-board-glow")).toHaveCount(0);
   await expect(panel.getByText("背光关闭", { exact: true })).toBeVisible();
-  await panel.getByRole("combobox", { name: "灯效", exact: true }).click();
-  await page.getByRole("option", { name: "波浪", exact: true }).click();
+  await lightingEffect(panel, "波浪").click();
   await expect(panel.locator('[data-zone-color="firmware"]')).toHaveCount(3);
   await expect(panel.getByText("固件配色", { exact: true })).toBeVisible();
   await expect(panel.getByRole("slider", { name: "色相" })).toHaveCount(0);
   const applied = (await writes(page)).filter(call => call.command === "apply_keyboard_lighting");
   expect(applied).toHaveLength(4);
   expect(applied[0].args.request.zones[2].color).toEqual({ r: 0, g: 100, b: 255 });
+  await expect(panel.locator("[data-module-restore]")).toHaveCount(0);
 });
 
-test("色环支持拖动和键盘，同色同步到整块键盘且先预览", async ({ page }) => {
+test("键盘灯圈随亮度变化，呼吸只在可见且允许动态时运行", async ({ page }) => {
+  await setup(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openWorkspace(page, "键盘与灯光");
+  const panel = page.getByRole("region", { name: "键盘灯光", exact: true });
+  const glow = page.locator(".ccc-lighting-board-glow");
+  const rim = panel.locator(".ccc-lighting-key-rim").first();
+  const brightness = panel.getByRole("slider", { name: "亮度", exact: true });
+  const opacity = () => rim.evaluate(el => Number(getComputedStyle(el).opacity));
+  await expect(glow).toHaveCount(3);
+  const high = await opacity();
+  await brightness.scrollIntoViewIfNeeded();
+  const rail = await brightness.locator("..").locator(".ccc-range-ticks").boundingBox();
+  const y = rail.y + rail.height / 2;
+  await page.mouse.move(rail.x + rail.width * .75, y);
+  await page.mouse.down();
+  await page.mouse.move(rail.x + rail.width * .25, y);
+  await expect(brightness).toHaveValue("1");
+  await expect.poll(opacity).toBeLessThan(high);
+  expect(await opacity()).toBeGreaterThan(0);
+  expect(await writes(page)).toEqual([]);
+  await page.mouse.up();
+  await expect.poll(async () => (await writes(page)).map(call => call.args.request.brightness)).toEqual([1]);
+  await expect(brightness).toHaveValue("1");
+  await lightingEffect(panel, "呼吸").click();
+  await expect(glow.first()).toHaveCSS("animation-name", "none");
+  await openWorkspace(page, "设置");
+  await page.getByRole("switch", { name: "减少动态效果", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "system");
+  await openWorkspace(page, "键盘与灯光");
+  const animations = () => glow.evaluateAll(nodes => nodes.flatMap(node => node.getAnimations().map(animation => animation.animationName)));
+  await expect.poll(animations).toEqual(Array(3).fill("ccc-keyboard-breathe"));
+  await openWorkspace(page, "概览");
+  await expect.poll(animations).toEqual([]);
+  await openWorkspace(page, "键盘与灯光");
+  await expect.poll(animations).toEqual(Array(3).fill("ccc-keyboard-breathe"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animations).toEqual([]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await lightingEffect(panel, "分区").click();
+  await expect.poll(animations).toEqual([]);
+});
+
+test("内联色域和色相跟随拖动与键盘，同色先预览再确认", async ({ page }) => {
   await setup(page); await openWorkspace(page, "键盘与灯光");
   const panel = page.getByRole("region", { name: "键盘灯光", exact: true });
-  await panel.getByRole("combobox", { name: "灯效", exact: true }).click();
-  await page.getByRole("option", { name: "同色", exact: true }).click();
-  const hue = panel.getByRole("slider", { name: "色相" });
-  const color = colorButton(panel, "键盘颜色");
-  await expect(color).toBeEnabled();
-  const { x, y, width, height } = await hue.boundingBox();
-  await page.mouse.move(x + width / 2, y + height / 10);
+  await lightingEffect(panel, "同色").click();
+  await setKeyboardColor(panel, "键盘颜色", "#FF0000");
+  const editor = keyboardColor(panel, "键盘颜色");
+  const hue = editor.getByRole("slider", { name: "色相", exact: true });
+  const hex = colorHex(editor);
+  const plane = editor.locator(".ccc-color-picker-plane");
+  await expect(hue).toHaveAttribute("aria-orientation", "vertical");
+  await plane.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await plane.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
   await page.mouse.down();
-  await expect(color).toHaveAccessibleDescription("#FF0000");
-  await page.mouse.move(x + width / 2, y + height * 0.9, { steps: 4 });
+  await expect(hex).not.toHaveValue("#FF0000");
+  await page.mouse.move(x + width + 3, y - 3, { steps: 4 });
   await page.mouse.up();
-  await expect(color).toHaveAccessibleDescription("#00FFFF");
-  await expect(panel.locator('[data-zone-color="#00ffff"]')).toHaveCount(3);
+  await expect(hex).toHaveValue("#FF0000");
+  await expect(panel.locator('[data-zone-color="#ff0000"]')).toHaveCount(3);
+  await hue.scrollIntoViewIfNeeded();
+  const rail = await hue.locator("..").locator(".ccc-range-ticks").boundingBox();
+  const railX = rail.x + rail.width / 2;
+  await page.mouse.move(railX, rail.y + rail.height * 0.2);
+  await page.mouse.down();
+  const initialHue = Number(await hue.inputValue());
+  await page.mouse.move(railX, rail.y + rail.height * 0.8, { steps: 4 });
+  await page.mouse.up();
+  expect(Number(await hue.inputValue())).toBeGreaterThan(initialHue);
   await hue.press("Home");
   await hue.press("ArrowRight");
-  await expect(color).toHaveAccessibleDescription("#FF0400");
+  await expect(hex).toHaveValue("#FF0400");
   await expect(hue).toBeFocused();
   await expect(await previewConfiguration(page, "键盘灯光")).toContainText("#ff0400");
   expect((await writes(page)).map(call => call.command)).toEqual(["apply_keyboard_lighting"]);
+  await panel.getByRole("button", { name: "应用键盘配色", exact: true }).click();
+  await expect(panel.locator("[data-module-action]")).toHaveCount(0);
+  expect((await writes(page)).at(-1).args.request.allColor).toEqual({ r: 255, g: 4, b: 0 });
 });
 
-test("色块是唯一的精确选色入口，色环与灯区草稿同步", async ({ page }) => {
+test("内联 HEX、RGB 与色相同步，各灯区保留草稿", async ({ page }) => {
   await setup(page); await openWorkspace(page, "键盘与灯光");
   const panel = page.getByRole("region", { name: "键盘灯光", exact: true });
-  const mode = panel.getByRole("combobox", { name: "灯效", exact: true });
-  await mode.click();
-  await page.getByRole("option", { name: "同色", exact: true }).click();
-  const hue = panel.getByRole("slider", { name: "色相" });
-  const swatch = colorButton(panel, "键盘颜色");
+  await lightingEffect(panel, "同色").click();
+  const editor = keyboardColor(panel, "键盘颜色");
+  const hue = editor.getByRole("slider", { name: "色相", exact: true });
+  const hex = colorHex(editor);
   await expect(panel.locator('input[type="color"]')).toHaveCount(0);
-  await expect(panel.getByRole("spinbutton")).toHaveCount(0);
-  await setPickerColor(panel, "键盘颜色", "#123456");
-  await expect(hue).toHaveAttribute("aria-valuenow", "210");
+  await expect(panel.getByRole("dialog")).toHaveCount(0);
+  await expect(editor.getByRole("spinbutton")).toHaveCount(3);
+  await setKeyboardColor(panel, "键盘颜色", "#123456");
+  await expect(hue).toHaveValue("210");
+  for (const [channel, value] of [["R", "18"], ["G", "52"], ["B", "86"]]) {
+    await expect(editor.getByRole("spinbutton", { name: channel, exact: true })).toHaveValue(value);
+  }
   await expect(panel.locator('[data-zone-color="#123456"]')).toHaveCount(3);
-
+  const red = editor.getByRole("spinbutton", { name: "R", exact: true });
+  await red.fill("20");
+  await red.press("Tab");
+  await expect(hex).toHaveValue("#143456");
+  await expect(panel.locator('[data-zone-color="#143456"]')).toHaveCount(3);
   await hue.press("Home");
-  await expect(swatch).toHaveAccessibleDescription("#FF0000");
+  await expect(hex).toHaveValue("#561414");
+  const preset = editor.getByRole("group", { name: "常用色", exact: true }).getByRole("button", { name: "紫色", exact: true });
+  await preset.click();
+  await expect(preset).toHaveAttribute("aria-pressed", "true");
+  await expect(hex).toHaveValue("#804CEF");
+  await expect(panel.locator('[data-zone-color="#804cef"]')).toHaveCount(3);
 
-  await mode.click();
-  await page.getByRole("option", { name: "呼吸", exact: true }).click();
+  await lightingEffect(panel, "呼吸").click();
   await panel.getByRole("tab", { name: "右区", exact: true }).click();
-  await setPickerColor(panel, "右区颜色", "#ff64ff");
+  await setKeyboardColor(panel, "右区颜色", "#ff64ff");
   await expect(panel.locator('[data-keyboard-zone="2"]')).toHaveAttribute("data-zone-color", "#ff64ff");
   await expect(panel.locator('[data-zone-color="#0064ff"]')).toHaveCount(2);
   await panel.getByRole("tab", { name: "左区", exact: true }).click();
-  await expect(colorButton(panel, "左区颜色")).toHaveAccessibleDescription("#0064FF");
-  await mode.click();
-  await page.getByRole("option", { name: "分区", exact: true }).click();
+  await expect(colorHex(keyboardColor(panel, "左区颜色"))).toHaveValue("#0064FF");
+  await lightingEffect(panel, "分区").click();
   await expect(panel.locator('[data-keyboard-zone="2"]')).toHaveAttribute("data-zone-color", "#ff64ff");
   await expect(await previewConfiguration(page, "键盘灯光")).toContainText("#ff64ff");
-  await mode.click();
-  await page.getByRole("option", { name: "波浪", exact: true }).click();
-  await expect(colorButton(panel, "左区颜色")).toHaveCount(0);
+  await lightingEffect(panel, "波浪").click();
+  await expect(panel.getByRole("region", { name: "灯效颜色", exact: true })).toHaveCount(0);
   expect((await writes(page)).map(call => call.command)).toEqual(Array(4).fill("apply_keyboard_lighting"));
 });
 
@@ -345,39 +445,46 @@ test("键盘灯光与设置卡片在深浅主题及不同宽度对齐", async ({
   await openWorkspace(page, "键盘与灯光");
   const main = page.getByRole("main", { name: "键盘与灯光", exact: true });
   const board = main.getByRole("img", { name: "全键盘背光示意" });
-  const panels = ["键盘灯光", "按键映射与宏", "原厂热键与屏显", "灯光策略与外围灯区"]
-    .map(name => main.getByRole("region", { name, exact: true }));
-  const swatch = colorButton(main, "键盘颜色");
-  const brightness = panels[0].getByRole("group", { name: "亮度", exact: true });
-  await expect(swatch).toHaveAccessibleDescription("#8400CD");
+  const lighting = main.getByRole("region", { name: "键盘灯光", exact: true });
+  const settings = main.getByRole("region", { name: "键盘设置", exact: true });
+  const rows = ["按键映射与宏", "原厂热键与屏显", "灯光策略与外围灯区"]
+    .map(name => settings.getByRole("region", { name, exact: true }));
+  const hex = colorHex(keyboardColor(lighting, "键盘颜色"));
+  const brightness = lighting.getByRole("slider", { name: "亮度", exact: true });
+  const bounds = async controls => Promise.all(controls.map(async control => {
+    await expect(control).toBeVisible();
+    return control.boundingBox();
+  }));
+  await expect(hex).toHaveValue("#8400CD");
+  await expect(rows[2].getByRole("button", { name: "配置灯光参数", exact: true })).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(rows[2].getByRole("switch", { name: "启用闲置关灯", exact: true })).not.toBeVisible();
   for (const theme of ["light", "dark"]) {
     await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
     for (const width of [1440, 900, 600, 480, 360]) {
       await page.setViewportSize({ width, height: width === 1440 ? 1200 : 960 });
       await expect(board).toBeVisible();
-      const [lighting, keymap, hotkeys, options, color, levels] = await Promise.all([...panels, swatch, brightness].map(panel => panel.boundingBox()));
-      expect(keymap.y).toBeGreaterThanOrEqual(lighting.y + lighting.height);
-      expect(keymap.x).toBeCloseTo(lighting.x);
-      expect(options.width).toBeCloseTo(lighting.width);
-      expect(options.y).toBeGreaterThanOrEqual(Math.max(keymap.y + keymap.height, hotkeys.y + hotkeys.height));
-      for (const control of [color, levels]) {
-        expect(control.x).toBeGreaterThanOrEqual(lighting.x);
-        expect(control.x + control.width).toBeLessThanOrEqual(lighting.x + lighting.width);
-      }
+      const [hero, group, keymap, hotkeys, options, color, levels] = await bounds([lighting, settings, ...rows, hex, brightness]);
+      expect(group.y).toBeGreaterThanOrEqual(hero.y + hero.height);
+      expect(group.x).toBeCloseTo(hero.x);
+      expect(group.width).toBeCloseTo(hero.width);
       if (width === 1440) {
-        expect(keymap.y).toBeCloseTo(hotkeys.y);
-        expect(keymap.width).toBeCloseTo(hotkeys.width);
-        expect(keymap.height).toBeCloseTo(hotkeys.height);
-        expect(hotkeys.x + hotkeys.width).toBeCloseTo(lighting.x + lighting.width);
-        const edits = [panels[1].getByRole("button", { name: "编辑映射", exact: true }), panels[2].getByRole("button", { name: "配置热键", exact: true })];
-        const [mapEdit, hotkeyEdit] = await Promise.all(edits.map(edit => edit.boundingBox()));
-        expect(mapEdit.y).toBeCloseTo(hotkeyEdit.y);
-        expect(keymap.x + keymap.width - mapEdit.x - mapEdit.width).toBeCloseTo(hotkeys.x + hotkeys.width - hotkeyEdit.x - hotkeyEdit.width);
-        const [idle, boot] = await Promise.all(["启用闲置关灯", "覆盖开机灯效"].map(name => panels[3].getByRole("switch", { name }).boundingBox()));
-        expect(idle.y).toBeCloseTo(boot.y);
-      } else if (width === 360) {
+        expect(hotkeys.y).toBeCloseTo(keymap.y);
+        expect(options.y).toBeCloseTo(keymap.y);
+        expect(hotkeys.x).toBeGreaterThanOrEqual(keymap.x + keymap.width);
+        expect(options.x).toBeGreaterThanOrEqual(hotkeys.x + hotkeys.width);
+      } else if (width <= 600) {
         expect(hotkeys.y).toBeGreaterThanOrEqual(keymap.y + keymap.height);
-        expect(hotkeys.width).toBeCloseTo(lighting.width);
+        expect(options.y).toBeGreaterThanOrEqual(hotkeys.y + hotkeys.height);
+        expect(options.x).toBeCloseTo(keymap.x);
+        expect(options.width).toBeCloseTo(keymap.width);
+      }
+      for (const row of [keymap, hotkeys, options]) {
+        expect(row.x + row.width).toBeLessThanOrEqual(group.x + group.width);
+        expect(row.y + row.height).toBeLessThanOrEqual(group.y + group.height);
+      }
+      for (const control of [color, levels]) {
+        expect(control.x).toBeGreaterThanOrEqual(hero.x);
+        expect(control.x + control.width).toBeLessThanOrEqual(hero.x + hero.width);
       }
       expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       expect(await board.evaluate(el => {
@@ -393,8 +500,8 @@ test("键盘灯光与设置卡片在深浅主题及不同宽度对齐", async ({
       }
     }
   }
-  for (const [index, action, title] of [[1, "编辑映射", "编辑按键映射与宏"], [2, "配置热键", "配置热键与屏显"], [3, "详情", "灯光策略说明"]]) {
-    await panels[index].getByRole("button", { name: action, exact: true }).click();
+  for (const [index, action, title] of [[0, "编辑映射", "编辑按键映射与宏"], [1, "配置热键", "配置热键与屏显"], [2, "详情", "灯光策略说明"]]) {
+    await rows[index].getByRole("button", { name: action, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: title, exact: true });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "关闭弹窗", exact: true }).click();

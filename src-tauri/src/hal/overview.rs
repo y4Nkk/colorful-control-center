@@ -16,6 +16,7 @@ pub struct CpuIdentity {
     pub logical_processors: Option<u32>,
     pub base_clock_mhz: Option<u32>,
     pub max_clock_mhz: Option<u32>,
+    pub windows_max_clock_mhz: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]

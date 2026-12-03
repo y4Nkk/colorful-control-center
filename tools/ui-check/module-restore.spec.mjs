@@ -96,24 +96,3 @@ test("涉及同一电源计划的两个热键亮度恢复目标互斥", async ({
   await expect(option(dialog, "初始电池音频")).toBeEnabled();
   expect(await calls(page)).toEqual([]);
 });
-
-test("风扇恢复使用确认前的修订，旧修订被拒绝并回读", async ({ page }) => {
-  await openWorkspace(page, "性能与散热");
-  const trigger = page.getByRole("button", { name: "恢复设置", exact: true });
-  const dialog = page.getByRole("dialog", { name: "恢复设置", exact: true });
-  const initial = option(dialog, "初始风扇设置");
-  await trigger.click();
-  await initial.check();
-  await page.evaluate(() => { window.__uiFixture.fanRestoreGeneration = 1; });
-  await confirm(dialog).click();
-  const error = page.getByRole("alert").filter({ hasText: "风扇恢复目标已变化" });
-  await expect(error).toBeVisible();
-  await trigger.click();
-  await initial.check();
-  await confirm(dialog).click();
-  await expect(error).toHaveCount(0);
-  const [stale, fresh] = await page.evaluate(() => window.__uiFixture.calls.filter(call => call.command === "restore_fan_settings"));
-  expect(stale.args.request.target).toBe("initial");
-  expect(fresh.args.request.target).toBe("initial");
-  expect(stale.args.request.expectedRevision).not.toBe(fresh.args.request.expectedRevision);
-});

@@ -1,5 +1,5 @@
 import { availableAction, previewConfiguration, submitConfiguration } from "./configuration-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 
@@ -20,7 +20,7 @@ async function setup(page, pending = false) {
       return invoke(command, args);
     };
   }, pending);
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await expect(panel(page)).toBeVisible();
 }
 async function clear(page) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { onHardwareMonitoring, updateHardwareMonitoring, toCommandError,
-  type HardwareMonitoringUpdate, type HardwareSnapshot, type MemorySample } from "../api/client";
+  type HardwareCapacity, type HardwareMonitoringUpdate, type HardwareSnapshot, type PlatformPower } from "../api/client";
 
 export const MONITORING_HISTORY_MS = 5 * 60_000;
 export const HARDWARE_HISTORY_GAP_MS = 5_000;
@@ -17,9 +17,10 @@ export function freshCpuReading(sample: HardwareSnapshot | null) {
 interface History {
   live: HardwareSnapshot | null;
   samples: readonly HardwareSnapshot[];
-  memoryHistory: readonly MemorySample[];
+  memoryCapacity: HardwareCapacity | null;
 }
-const emptyHistory: History = { live: null, samples: [], memoryHistory: [] };
+const emptyHistory: History = { live: null, samples: [], memoryCapacity: null };
+const unavailablePlatformPower: PlatformPower = { kind: "unavailable" };
 const emptyStatus = { connected: false, mode: null as number | null, fanOffline: false, gpuPaused: false,
   stale: false, error: null as string | null };
 let history = emptyHistory;
@@ -38,18 +39,17 @@ function updateStatus(changes: Partial<typeof status>) {
   if (changed.some(key => status[key] !== changes[key])) status = { ...status, ...changes };
 }
 
-function append<T extends { sampledAtMs: number }>(samples: readonly T[], sample: T, oldest: number) {
-  return [...samples.filter(value => value.sampledAtMs >= oldest && value.sampledAtMs < sample.sampledAtMs), sample];
-}
-
 function accept(update: HardwareMonitoringUpdate) {
   if (update.kind === "history") {
     history = { live: update.hardware[update.hardware.length - 1] ?? null,
-      samples: update.hardware, memoryHistory: update.memory };
+      samples: update.hardware, memoryCapacity: update.memory };
   } else if (update.kind === "hardware") {
-    history = { ...history, live: update.sample, samples: append(history.samples, update.sample, update.oldestSampledAtMs) };
+    const { sample, oldestSampledAtMs } = update;
+    const retained = history.samples.filter(value => value.sampledAtMs >= oldestSampledAtMs
+      && value.sampledAtMs < sample.sampledAtMs);
+    history = { ...history, live: sample, samples: [...retained, sample] };
   } else {
-    history = { ...history, memoryHistory: append(history.memoryHistory, update.sample, update.oldestSampledAtMs) };
+    history = { ...history, memoryCapacity: update.capacity };
   }
   const live = update.kind === "memory" ? null : history.live;
   if (live) {
@@ -89,15 +89,19 @@ function connect() {
     if (age >= STALE_MS) expire();
     else timer = setTimeout(expire, STALE_MS - age);
   };
-  void onHardwareMonitoring(update => {
+  const subscribe = async () => {
+    // A mount immediately released in the same turn needs no native listener.
+    await Promise.resolve();
     if (disposed) return;
-    if (accept(update)) arm();
-  }).then(stop => {
+    const stop = await onHardwareMonitoring(update => {
+      if (!disposed && accept(update)) arm();
+    });
     if (disposed) { stop(); return; }
     off = stop;
     requested = true;
-    return setDemand(true);
-  }).catch(fail);
+    await setDemand(true);
+  };
+  void subscribe().catch(fail);
   arm();
   return () => {
     disposed = true;
@@ -136,4 +140,30 @@ function useMonitoring<T>(active: boolean, snapshot: () => T, empty: T) {
 
 export const useHardwareHistory = (active: boolean) => useMonitoring(active, () => history, emptyHistory);
 export const useHardwareStatus = (active: boolean) => useMonitoring(active, () => status, emptyStatus);
+export const usePlatformPower = (active: boolean) =>
+  useMonitoring(active, () => history.live && !status.stale && status.error === null
+    ? history.live.platformPower : unavailablePlatformPower, unavailablePlatformPower);
+export const useBatteryPower = (active: boolean) =>
+  useMonitoring(active, () => history.live && !status.stale && status.error === null
+    ? history.live.batteryPowerW : null, null);
+const measuredReading = (value: number | null | undefined) =>
+  value != null && Number.isFinite(value) && value >= 0 ? value : null;
+const gpuModel = (name: string | null | undefined) => name?.trim().replace(/^nvidia\s+/i, "").toLowerCase();
+export function useTuningReadings(active: boolean, kind: "cpu" | "gpu", hardwareName: string | null, gpuId: string | null) {
+  const sample = useMonitoring(active, () => !status.stale && status.error === null ? history.live : null, null);
+  if (kind === "cpu") {
+    const power = sample?.cpuPackagePower;
+    return {
+      frequencyMhz: measuredReading(freshCpuReading(sample)?.clockMhz),
+      powerW: measuredReading(power?.kind === "measured" ? power.watts : null),
+    };
+  }
+  const gpu = sample?.nvidia;
+  const expectedModel = gpuModel(hardwareName);
+  if (!gpu || sample?.nvidiaSuspended || (gpuId && gpu.deviceUuid !== gpuId)
+    || (expectedModel && gpuModel(gpu.name) !== expectedModel)) {
+    return { frequencyMhz: null, powerW: null };
+  }
+  return { frequencyMhz: measuredReading(gpu.graphicsClockMhz), powerW: measuredReading(gpu.powerDrawW) };
+}
 export const retryHardwareMonitoring = () => reconnect?.();

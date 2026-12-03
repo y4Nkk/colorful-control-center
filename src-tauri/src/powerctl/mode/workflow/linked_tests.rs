@@ -259,7 +259,7 @@ fn unknown_original_fan_mode_cannot_become_a_rollback_target() {
 }
 
 #[test]
-fn dust_starting_after_preview_rejects_mode_before_any_write() {
+fn firmware_fan_cycle_starting_after_preview_rejects_mode_before_any_write() {
     let f = setup();
     f.device.0.lock().unwrap().bios[10] = 128;
     let _gate = f.hal.begin_write().unwrap();

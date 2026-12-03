@@ -1,5 +1,6 @@
 name: 问题反馈
 description: 报告软件运行、硬件读数、设置或安装问题
+labels: ["bug"]
 body:
   - type: textarea
     id: behavior

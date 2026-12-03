@@ -1,12 +1,14 @@
 //! 固件风扇事务、即时状态及独立进程监护。
 mod checkpoint;
 pub(crate) mod custom;
-pub mod dust;
+mod firmware_guard;
 mod policy;
 mod profile;
 pub mod rpm;
 pub(crate) mod saved;
 pub mod software;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     hal::{Hal, oem_dchu::Dchu},
@@ -19,10 +21,10 @@ use ccc_core::{
 };
 pub(crate) use checkpoint::StoredCheckpoint;
 pub use checkpoint::{FanCheckpoint, checkpoint, restore_checkpoint};
+use firmware_guard::ensure_software_control_allowed;
 pub(crate) use policy::ModePolicy;
 pub use profile::{CurveKind, CurvePoints, FanProfile};
 pub(crate) use profile::{OffsetSource, supports_noiseless};
-use sha2::{Digest, Sha256};
 
 pub const FAN_MODE_AUTO: u8 = 0;
 pub(crate) const FAN_MODE_FULL_SPEED: u8 = 1;
@@ -37,7 +39,7 @@ pub(crate) fn ensure_manual_allowed(hal: &Hal) -> Result<()> {
             && (!hal.software_fan_release_unverified()? || software::read(hal)?.is_some()),
         "尚未确认风扇已退出软件调速，暂不能修改风扇设置"
     );
-    dust::ensure_manual_allowed(hal)
+    hal.with_dchu(|io| firmware_guard::ensure_idle(io).map(|_| ()))
 }
 
 pub(crate) fn offset_supported(
@@ -85,7 +87,6 @@ pub fn read_profile(hal: &Hal) -> Result<FanProfile> {
     if profile.curve_kind == CurveKind::RpmTable && profile.custom_supported {
         profile.rpm_fans = rpm::read(hal)?;
     }
-    profile.can_restore = hal.recovery()?.fan.is_some();
     profile.safety_status = hal.safety_status();
     profile.software_supported = hal.software_fan_supported()
         && profile.fan_count == 2
@@ -221,17 +222,12 @@ pub fn set_mode(hal: &Hal, mode: u8) -> Result<u8> {
     Ok(mode)
 }
 
-pub(crate) fn apply_preset_policy(
-    hal: &Hal,
-    policy: ModePolicy,
-    before: &FanCheckpoint,
-) -> Result<()> {
+pub(crate) fn apply_preset_policy(hal: &Hal, policy: ModePolicy) -> Result<()> {
     ensure_manual_allowed(hal)?;
     policy.validate()?;
     if let Some(mode) = policy.mode() {
         boost::ensure_fan_allowed(hal, FanTarget::Firmware(mode))?;
     }
-    checkpoint::remember_preset_baseline(hal, before)?;
     hal.with_dchu(|io| {
         if policy.mode().is_some() {
             io.wait_preset_fan_mode()
@@ -307,95 +303,4 @@ fn write_offset(hal: &Hal, current: &FanProfile, pct: u32) -> Result<()> {
 fn write_offset_target(io: &Dchu, reviewed_dsdt: bool, slot: Option<usize>, pct: u8) -> Result<()> {
     io.set_fan_offset_verified(reviewed_dsdt, oem_duty_byte(f64::from(pct)))?;
     settings::write_verified(io, 4, &saved::offset(slot, pct), None).map_err(anyhow::Error::msg)
-}
-
-fn restore_initial(hal: &Hal) -> Result<()> {
-    ensure_manual_allowed(hal)?;
-    let Some(initial) = hal.recovery()?.fan.clone() else {
-        bail!("尚无初始风扇恢复记录，请重新读取");
-    };
-    boost::ensure_fan_allowed(hal, FanTarget::Firmware(initial.mode()))?;
-    let before = checkpoint(hal, initial.has_tables())?;
-    initial.check_restorable_from(&before)?;
-    checkpoint::with_rollback(hal, &before, restore_checkpoint(hal, &initial))?;
-    hal.recovery()?.fan = None;
-    Ok(())
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum RestoreTarget {
-    Initial,
-    FirmwareDefault,
-    InitialAndFirmwareDefault,
-}
-
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RestoreView {
-    #[serde(flatten)]
-    profile: FanProfile,
-    pub(crate) restore_revision: String,
-}
-
-pub(crate) fn read_restore_view(hal: &Hal) -> Result<RestoreView> {
-    let profile = read_profile(hal)?;
-    let initial = hal.recovery()?.fan.as_ref().map(FanCheckpoint::stored);
-    let state = serde_json::to_vec(&(&profile, profile.offset_raw, initial))?;
-    Ok(RestoreView {
-        profile,
-        restore_revision: format!("{:x}", Sha256::digest(state)),
-    })
-}
-
-pub(crate) fn restore(hal: &Hal, target: RestoreTarget, expected_revision: &str) -> Result<()> {
-    ensure_manual_allowed(hal)?;
-    ensure!(
-        read_restore_view(hal)?.restore_revision == expected_revision,
-        "风扇恢复目标已变化，请重新查看后确认"
-    );
-    match target {
-        RestoreTarget::Initial => restore_initial(hal),
-        RestoreTarget::FirmwareDefault => restore_default(hal),
-        RestoreTarget::InitialAndFirmwareDefault => {
-            restore_initial(hal)
-                .map_err(|error| anyhow::anyhow!("初始风扇设置恢复失败：{error:#}"))?;
-            restore_default(hal).map_err(|error| {
-                anyhow::anyhow!("初始风扇设置已恢复，固件默认设置恢复失败：{error:#}")
-            })
-        }
-    }
-}
-
-fn restore_default(hal: &Hal) -> Result<()> {
-    ensure_manual_allowed(hal)?;
-    let current = read_profile(hal)?;
-    if current.curve_kind == CurveKind::RpmTable {
-        return rpm::restore_default(hal);
-    }
-    let before = checkpoint::capture(hal, &current, true)?;
-    before.two_point_package()?;
-    let (caps, mut patches, offset) = hal.with_dchu(|io| {
-        let caps = io.read_bios_capabilities(0, 256)?;
-        let offset = offset_supported(io, &caps)?;
-        ensure!(
-            !offset || current.offset_raw.is_some(),
-            "无法确认写入前的 EC 风扇偏移"
-        );
-        Ok((caps, saved::mode(io, FAN_MODE_AUTO)?, offset))
-    })?;
-    checkpoint::transact(hal, &before, |io| {
-        io.set_data_sub(121, 34, 1)?;
-        let info = io.read_fan_info()?;
-        let defaults = profile::decode(&info, &caps)?;
-        let package = checkpoint::read_two_point_from(io, hal.reviewed_dsdt, &info)?;
-        patches.extend(profile::live_page_patches(&defaults, &package));
-        if offset {
-            io.set_fan_offset_verified(hal.reviewed_dsdt, 0)?;
-            patches.extend(saved::offset(current.offset_slot, 0));
-        }
-        io.set_fan_mode_verified(FAN_MODE_AUTO)?;
-        settings::apply(io, 4, &patches, None).map_err(anyhow::Error::msg)?;
-        Ok(())
-    })
 }

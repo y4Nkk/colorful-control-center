@@ -34,9 +34,9 @@ test("飞行模式开关直接提交并回读，写入期间锁定模块", async
 test("失败保留错误与当前状态，未知状态禁用开关", async ({ page }) => {
   const p = card(page);
   const toggle = p.getByRole("switch", { name: "飞行模式", exact: true });
-  await page.evaluate(() => { window.__uiFixture.airplaneFault = "原厂设备IOCTL失败"; });
+  await page.evaluate(() => { window.__uiFixture.airplaneFault = "Windows 无线电管理服务拒绝写入"; });
   await toggle.click();
-  await expect(p.getByRole("alert")).toContainText("原厂设备IOCTL失败");
+  await expect(p.getByRole("alert")).toContainText("Windows 无线电管理服务拒绝写入");
   await expect(toggle).not.toBeChecked();
   await page.evaluate(() => { window.__uiFixture.airplane.current = null; window.__uiFixture.airplane.error = "系统报告未知"; });
   await p.getByRole("button", { name: "重新读取飞行模式", exact: true }).click();
@@ -67,7 +67,7 @@ test("飞行模式左右卡片在窄屏与主题切换后保持可操作", async
     for (const theme of ["light", "dark"]) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       const p = card(page); await p.scrollIntoViewIfNeeded();
-      await expect(p.locator('[data-icon="airplane"]')).toHaveCount(1);
+      await expect(p.getByRole("heading", { name: "飞行模式", exact: true }).locator("svg")).toHaveCount(0);
       await expect(p.locator('svg.ccc-airplane-artwork')).toHaveCount(1);
       expect(await p.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       await p.screenshot({ path: `target/ui-check/airplane-${width}-${theme}.png` });

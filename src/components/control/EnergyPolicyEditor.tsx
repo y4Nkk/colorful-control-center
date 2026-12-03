@@ -26,7 +26,7 @@ export function EnergyPolicyEditor({ draft, profile, disabled, onChange, onAutom
     <div className="ccc-battery-thresholds ccc-energy-slots">{draft.slots.map((slot, index) => <SlotEditor key={index} slot={slot} index={index} disabled={disabled} onChange={value => {
       const slots = [...draft.slots] as EnergyPolicy["slots"]; slots[index] = value; onChange({ ...draft, slots });
     }} />)}</div>
-    <EnergyTimeline slots={draft.slots} label="待应用时段" />
+    <EnergyTimeline slots={draft.slots} label="待应用时段" palette="energy-schedule" />
     <Select label="节能阈值方式" value={draft.automatic ? "auto" : "manual"} disabled={disabled}
       options={[{ value: "auto", label: `${profile.capability.factoryDefaulted ? "原厂默认" : "原厂自动"} · ${profile.capability.factory.floor}–${profile.capability.factory.ceiling}%` }, { value: "manual", label: "自定义阈值" }]}
       onChange={value => onAutomaticChange(value === "auto")} />

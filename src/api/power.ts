@@ -54,7 +54,6 @@ export interface PowerProfile {
   defaultCoreOffsetMv: number | null;
   msrRuntimeAvailable: boolean;
   msrRuntimeError: string | null;
-  canRestore: boolean;
   runtime: PowerValues;
   runtimeWarnings: string[];
   warnings: string[];
@@ -128,4 +127,3 @@ export interface CpuControls {
 }
 export const applySavedCpu = (controls: CpuControls): Promise<OpResult> => invoke("apply_saved_cpu", { controls });
 export const applyRuntimeCpu = (controls: CpuControls): Promise<OpResult> => invoke("apply_runtime_cpu", { controls });
-export const restorePowerProfile = (): Promise<OpResult> => invoke("restore_power_profile");

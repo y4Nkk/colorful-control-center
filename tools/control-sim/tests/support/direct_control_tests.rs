@@ -15,7 +15,7 @@ fn reviewed_dsdt_without_control_readback_rejects_preflight_and_takeover_before_
     assert!(hal.reviewed_dsdt);
     let _write = hal.begin_write().unwrap();
     for result in [
-        fanctl::software::validate_configuration(hal, &curves()),
+        fanctl::software::validate(hal, &curves()),
         fanctl::software::apply(hal, &curves()),
         fanctl::software::apply_manual(hal, &curves()),
     ] {
@@ -66,8 +66,9 @@ fn a_c1_echo_without_confirmed_control_does_not_advance_the_session() {
 }
 
 #[test]
-fn a_running_curve_stops_before_another_output_when_turbo_or_dust_conflicts() {
-    for (field, flags, expected) in [(8, 1, "Turbo"), (10, 0x80, "除尘")] {
+fn a_running_curve_stops_before_another_output_when_turbo_or_firmware_conflicts() {
+    for (turbo, cycle, expected) in [(true, false, "风扇加速"), (false, true, "固件正在除尘")]
+    {
         let mut f = Fixture::new();
         configure_options(&mut f, 2, 0);
         let hal = f.hal();
@@ -77,11 +78,12 @@ fn a_running_curve_stops_before_another_output_when_turbo_or_dust_conflicts() {
         }
         {
             let mut device = DEVICE.lock().unwrap();
-            let page = if field == 8 { 4 } else { 7 };
-            device.pages[page][field] = flags;
+            device.pages[4][8] = u8::from(turbo);
+            device.pages[7][10] |= u8::from(cycle) << 7;
+            device.firmware_fan_cycle_running = cycle;
         }
         let error = fanctl::software::tick(hal).unwrap_err();
-        assert!(error.to_string().contains(expected));
+        assert!(error.to_string().contains(expected), "{error:#}");
         assert!(!fanctl::software::active(hal).unwrap());
         let command_count = DEVICE
             .lock()

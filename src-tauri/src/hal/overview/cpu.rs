@@ -3,6 +3,7 @@ use std::io::{Error, ErrorKind, Result};
 use windows_sys::Win32::{
     Foundation::ERROR_INSUFFICIENT_BUFFER,
     System::{
+        Power::{CallNtPowerInformation, PROCESSOR_POWER_INFORMATION, ProcessorInformation},
         SystemInformation::{GetLogicalProcessorInformationEx, RelationProcessorCore},
         Threading::GetActiveProcessorCount,
     },
@@ -16,6 +17,7 @@ pub(super) fn read(warnings: &mut Vec<String>) -> CpuIdentity {
         logical_processors: None,
         base_clock_mhz: None,
         max_clock_mhz: None,
+        windows_max_clock_mhz: None,
     };
     identify(&mut cpu);
     match physical_cores() {
@@ -25,6 +27,12 @@ pub(super) fn read(warnings: &mut Vec<String>) -> CpuIdentity {
     let logical = unsafe { GetActiveProcessorCount(u16::MAX) };
     if logical > 0 {
         cpu.logical_processors = Some(logical);
+        if cpu.base_clock_mhz.is_none() || cpu.max_clock_mhz.is_none() {
+            match windows_max_clock(logical) {
+                Ok(value) => cpu.windows_max_clock_mhz = value,
+                Err(status) => warnings.push(format!("Windows CPU 频率读取失败：0x{status:08X}")),
+            }
+        }
     } else {
         warnings.push(format!(
             "CPU 逻辑处理器数读取失败：{}",
@@ -34,22 +42,37 @@ pub(super) fn read(warnings: &mut Vec<String>) -> CpuIdentity {
     cpu
 }
 
+fn windows_max_clock(logical: u32) -> std::result::Result<Option<u32>, i32> {
+    let mut readings = vec![PROCESSOR_POWER_INFORMATION::default(); logical as usize];
+    let status = unsafe {
+        CallNtPowerInformation(
+            ProcessorInformation,
+            std::ptr::null(),
+            0,
+            readings.as_mut_ptr().cast(),
+            size_of_val(readings.as_slice()) as u32,
+        )
+    };
+    if status != 0 {
+        return Err(status);
+    }
+    Ok(highest_reported_clock(&readings))
+}
+
+fn highest_reported_clock(readings: &[PROCESSOR_POWER_INFORMATION]) -> Option<u32> {
+    readings
+        .iter()
+        .map(|reading| reading.MaxMhz)
+        .filter(|value| *value != 0 && *value != u32::MAX)
+        .max()
+}
+
 fn identify(cpu: &mut CpuIdentity) {
     #[cfg(target_arch = "x86_64")]
     {
         use std::arch::x86_64::__cpuid;
         let id = __cpuid(0);
-        let vendor = [
-            id.ebx.to_le_bytes(),
-            id.edx.to_le_bytes(),
-            id.ecx.to_le_bytes(),
-        ]
-        .concat();
-        cpu.vendor = match vendor.as_slice() {
-            b"GenuineIntel" => "intel",
-            b"AuthenticAMD" => "amd",
-            _ => "unknown",
-        };
+        cpu.vendor = decode_vendor(id);
         let mut bytes = Vec::new();
         if __cpuid(0x8000_0000).eax >= 0x8000_0004 {
             for leaf in 0x8000_0002..=0x8000_0004 {
@@ -64,11 +87,61 @@ fn identify(cpu: &mut CpuIdentity) {
             .trim()
             .to_string();
         cpu.name = (!name.is_empty()).then_some(name);
-        if cpu.vendor == "intel" && id.eax >= 0x16 {
-            let frequency = __cpuid(0x16);
-            cpu.base_clock_mhz = declared_frequency(frequency.eax);
-            cpu.max_clock_mhz = declared_frequency(frequency.ebx);
+        if cpu.vendor == "intel" {
+            let (base, max) = if id.eax >= 0x16 {
+                let leaf = __cpuid(0x16);
+                (leaf.eax, leaf.ebx)
+            } else {
+                (0, 0)
+            };
+            (cpu.base_clock_mhz, cpu.max_clock_mhz) =
+                intel_nominal_clocks(cpu.name.as_deref(), base, max);
         }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+fn decode_vendor(id: std::arch::x86_64::CpuidResult) -> &'static str {
+    match (
+        &id.ebx.to_le_bytes(),
+        &id.edx.to_le_bytes(),
+        &id.ecx.to_le_bytes(),
+    ) {
+        (b"Genu", b"ineI", b"ntel") => "intel",
+        (b"Auth", b"enti", b"cAMD") => "amd",
+        _ => "unknown",
+    }
+}
+
+fn intel_nominal_clocks(name: Option<&str>, base: u32, max: u32) -> (Option<u32>, Option<u32>) {
+    let base = declared_frequency(base);
+    let max = declared_frequency(max);
+    if base.is_some() && max.is_some() {
+        return (base, max);
+    }
+    // Intel 13th Gen Core Mobile Press Deck, slide 13. Performance-core base and max turbo, in MHz.
+    const HX_CLOCKS: [(&str, u32, u32); 9] = [
+        ("i9-13980HX", 2200, 5600),
+        ("i9-13950HX", 2200, 5500),
+        ("i9-13900HX", 2200, 5400),
+        ("i7-13850HX", 2100, 5300),
+        ("i7-13700HX", 2100, 5000),
+        ("i7-13650HX", 2600, 4900),
+        ("i5-13600HX", 2600, 4800),
+        ("i5-13500HX", 2500, 4700),
+        ("i5-13450HX", 2400, 4600),
+    ];
+    let sku = name.and_then(|name| {
+        HX_CLOCKS.iter().find(|(sku, _, _)| {
+            name.split_ascii_whitespace()
+                .any(|part| part.eq_ignore_ascii_case(sku))
+        })
+    });
+    match sku {
+        Some((_, published_base, published_max)) => {
+            (base.or(Some(*published_base)), max.or(Some(*published_max)))
+        }
+        None => (base, max),
     }
 }
 
@@ -129,6 +202,54 @@ fn count_core_records(mut bytes: &[u8]) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_report_uses_the_highest_valid_maximum_without_using_live_clock_or_limit() {
+        let reading = |max| PROCESSOR_POWER_INFORMATION {
+            MaxMhz: max,
+            CurrentMhz: 4300,
+            MhzLimit: 5000,
+            ..Default::default()
+        };
+        assert_eq!(
+            highest_reported_clock(&[reading(1800), reading(2500), reading(0), reading(u32::MAX)]),
+            Some(2500)
+        );
+        assert_eq!(
+            highest_reported_clock(&[reading(0), reading(u32::MAX)]),
+            None
+        );
+    }
+
+    #[test]
+    fn missing_intel_clocks_use_only_exact_published_hx_models() {
+        let name = Some("13th Gen Intel(R) Core(TM) i5-13500HX");
+        assert_eq!(intel_nominal_clocks(name, 0, 0), (Some(2500), Some(4700)));
+        assert_eq!(
+            intel_nominal_clocks(Some("Intel Core i7-13700HX"), 0, 0),
+            (Some(2100), Some(5000))
+        );
+        assert_eq!(
+            intel_nominal_clocks(Some("Intel Core i9-13980HX"), 0, 0),
+            (Some(2200), Some(5600))
+        );
+        assert_eq!(
+            intel_nominal_clocks(name, 2400, 0),
+            (Some(2400), Some(4700))
+        );
+        assert_eq!(
+            intel_nominal_clocks(name, 2400, 4600),
+            (Some(2400), Some(4600))
+        );
+        for unknown in [
+            None,
+            Some("Intel Core i5-13500H"),
+            Some("Intel Core i5-13500HX2"),
+        ] {
+            assert_eq!(intel_nominal_clocks(unknown, 0, 0), (None, None));
+        }
+    }
+
     fn record(size: u32) -> Vec<u8> {
         let mut bytes = vec![0; size as usize];
         bytes[..4].copy_from_slice(&RelationProcessorCore.to_le_bytes());
@@ -174,12 +295,14 @@ mod tests {
             logical_processors: Some(20),
             base_clock_mhz: Some(2400),
             max_clock_mhz: None,
+            windows_max_clock_mhz: Some(3200),
         };
         let cpu = serde_json::to_value(cpu).unwrap();
         assert_eq!(cpu["physicalCores"], 14);
         assert_eq!(cpu["logicalProcessors"], 20);
         assert_eq!(cpu["baseClockMhz"], 2400);
         assert!(cpu["maxClockMhz"].is_null());
+        assert_eq!(cpu["windowsMaxClockMhz"], 3200);
         let gpu = crate::hal::NvidiaSnapshot {
             graphics_clock_mhz: Some(1900),
             memory_clock_mhz: Some(8000),

@@ -1,4 +1,6 @@
 use super::*;
+#[path = "shared_switch_tests.rs"]
+mod shared_switch;
 #[path = "type38_tests.rs"]
 mod type38;
 use anyhow::bail;
@@ -25,6 +27,7 @@ impl settings::SettingsAccess for MockIo {
         Ok(self.page.lock().unwrap()[offset..offset + length].to_vec())
     }
     fn write(&self, _: u8, offset: usize, data: &[u8]) -> std::result::Result<(), String> {
+        assert!(offset + data.len() <= ORDINARY_LIGHT_BAR_SWITCH || offset >= 108);
         let n = self.saved_writes.get();
         self.saved_writes.set(n + 1);
         if self.ignore_saved_at.get() == Some(n) {
@@ -79,7 +82,9 @@ impl LightingIo for MockIo {
         if self.fail_read.get() {
             bail!("模拟保存块读取失败");
         }
-        SavedBlock::from_bytes(self.page.lock().unwrap()[32..108].to_vec())
+        SavedBlock::from_bytes(
+            self.page.lock().unwrap()[BLOCK_OFFSET..BLOCK_OFFSET + BLOCK_LEN].to_vec(),
+        )
     }
     fn apply_saved(&self, patches: &[Patch]) -> Result<()> {
         settings::apply(self, PAGE, patches, None)
@@ -376,69 +381,6 @@ fn detection_priority_does_not_guess_rgb() {
     assert_eq!(select_detection(Some(2), None).1, KeyboardFamily::ZoneRgb);
     assert_eq!(select_detection(Some(0), Some(22)).0, Some(22));
     assert_eq!(select_detection(None, None).1, KeyboardFamily::Unknown);
-}
-
-#[test]
-fn zone_restore_keeps_current_sleep_perkey_and_peripheral_values() {
-    let io = io(preset());
-    let mut baseline = None;
-    assert!(
-        LightingController::default()
-            .apply_io(&io, &mut baseline, &rgb(Effect::Solid), Some(2))
-            .ok
-    );
-    let changes = [
-        (33, 1),
-        (34, 2),
-        (36, 1),
-        (37, 1),
-        (41, 1),
-        (96, 0),
-        (100, 0),
-        (101, 99),
-        (104, 1),
-        (105, 87),
-    ];
-    for (at, value) in changes {
-        io.page.lock().unwrap()[at] = value;
-    }
-    io.words.lock().unwrap().clear();
-    assert!(transaction::restore_initial(&io, &baseline).ok);
-    for (at, value) in changes {
-        assert_eq!(io.page.lock().unwrap()[at], value);
-    }
-    assert_eq!(*words(&io).last().unwrap(), 0xE0051007);
-}
-
-#[test]
-fn shared_bit15_uses_light_bar_status_when_that_device_is_declared() {
-    let mut page = preset();
-    page[96] = 1;
-    page[104] = 0;
-    let block = SavedBlock::from_bytes(page[32..108].to_vec()).unwrap();
-    let zones = block.snapshot().zones;
-    assert_eq!(
-        encode_onoff_mask(&block, &zones, true, false) & (1 << 15),
-        1 << 15
-    );
-    assert_eq!(encode_onoff_mask(&block, &zones, true, true) & (1 << 15), 0);
-}
-
-#[test]
-fn changed_peripheral_capability_rejects_both_raw_and_saved_initial_restore() {
-    let io = io(preset());
-    let mut baseline = None;
-    assert!(
-        LightingController::default()
-            .apply_io(&io, &mut baseline, &rgb(Effect::Solid), Some(2))
-            .ok
-    );
-    io.words.lock().unwrap().clear();
-    let saved_writes = io.saved_writes.get();
-    io.light_bar.set(true);
-    assert!(!transaction::restore_initial(&io, &baseline).ok);
-    assert!(words(&io).is_empty());
-    assert_eq!(io.saved_writes.get(), saved_writes);
 }
 
 #[test]

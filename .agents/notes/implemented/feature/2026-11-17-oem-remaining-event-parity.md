@@ -8,6 +8,10 @@ Status: implemented
 
 ## 决定
 
+2026-12-01 飞行模式改由 Windows Radio Management Service 内部 `IRadioManager` COM 接口统一读写。保留卡片和 133 热键共用 Controller、提交前复核与提交后回读，移除原厂设备接口、DSDT 检查、121/26 固件同步和手动卡片的原厂进程互斥。热键仍需原厂事件接管授权，授权身份随能力更换而更新。后文的原厂飞行模式协议为历史记录。
+
+微软的 [无线电管理架构](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/mb-radio-state) 区分系统级飞行模式和单个无线电，[Windows.Devices.Radios](https://learn.microsoft.com/en-us/uwp/api/windows.devices.radios.radio.setstateasync) 提供单个无线电的公开 API，[设置 URI](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) 打开 Windows 设置页。应用内直接切换使用 [Windows 内部 COM 的接口定义](https://git.petertanner.dev/peter/SleepToAirPlane/commit/be89f1940f29ec936fa2d5ab13f0b047b85163fe)。本机 Windows 11 26100 系列已用独立只读探针确认 COM 激活和系统状态读取，未执行真实切换。
+
 原厂240/241只显示FlexiCharger开始/停止充电报告，归入既有状态通知，不修改充电或节能策略；通知能力标识更新，旧确认不隐式覆盖新增报告。132仅打开control.exe /name Microsoft.Recovery，新增独立systemRecovery授权，默认关闭，沿用预览确认和软件策略恢复，不自动执行系统还原/重置。系统目录与程序摘要绑定授权，执行前复核，取消、录制和原厂控制权互斥均先检查。
 
 其余本机分支已按原厂调用链实现：72为关机事件，192按计划执行合盖动作；84由NVSR/OLED条件决定；133使用121/26和原厂专属设备接口。最初已展开目录未包含两个原厂助手，安装包清单实际包含；已从本机FnKey.appxbundle的7.19.5.0 x64载荷精确提取并保存摘要。Windows无线API研究只作对照，不形成运行时替代或回退通道，不加载这两个OEM助手。
@@ -25,6 +29,8 @@ cc30wk SHA256与既有NVPCF证据一致，实际命名空间CC30Workaround；0x0
 事件核心语义、热键范围/授权、原生运行入口、类型化API、模拟IPC和范围预览同步更新。已有读数、硬件初始恢复和明确授权边界保留；新增入口不增加独立参数或第二套硬件状态。
 
 ## 验证
+
+2026-12-01 前端构建、`cargo check`、7 项飞行模式 Rust 检查和 17 项隔离 Chrome 检查通过。模拟覆盖 Windows 状态回读、部分失败补偿、过期前态拒绝，以及 FnKey 运行时手动卡片仍可切换。真机只读探测返回系统无线电已启用，即飞行模式关闭。
 
 217项相关Rust聚焦检查通过：热键189、飞行模式6、CUI固定ABI及请求包2、核心事件20；包含既有回归，不作为全新用例数。14项系统事件与飞行模式模拟页面检查通过，另3项独显页面通过。旧独显检查仍在显卡页寻找已经移到控制台的监控状态，已按真实页面所有权修正；共用模拟事件发送器复用唯一emit，不维护第二份监听循环。前端构建与workspace编译通过，676份Rust及363份前端相关文件的行数检查无错误。宽窄深浅飞行模式截图已检查。未进行实际事件监听、系统动作、无线接口、CUI请求、原厂DLL加载或硬件调试。
 

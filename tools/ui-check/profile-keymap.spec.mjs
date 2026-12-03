@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, profilePanel, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { MOCK_IPC } from "./mock-ipc.mjs";
@@ -71,7 +71,7 @@ test("程序监听导入明确说明应用后启用，预览不执行程序", as
 });
 
 test("启动档案共享映射目标，保存选择不应用或启用监听", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const startup = page.getByRole("region", { name: "启动档案", exact: true });
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

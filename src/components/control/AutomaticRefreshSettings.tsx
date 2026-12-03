@@ -34,8 +34,9 @@ export function AutomaticRefreshSettings({ active, revision }: { active: boolean
     void run(() => action(profile.revision));
   };
 
-  return <GroupCard title="自动刷新率" icon="display" aria-busy={busy || undefined}
+  return <GroupCard title="自动刷新率" className="ccc-device-refresh-scene" aria-busy={busy || undefined}
     actions={<>
+      {profile && !waiting && !status && <span className="ccc-refresh-state" data-enabled={enabled}>{enabled ? "运行中" : "关闭"}</span>}
       <DetailsDialog title="刷新率规则与恢复" label="详情">
         {facts && <FactList compact facts={[{ label: "可选刷新率", value: `${facts.candidates.join(" / ")} Hz` }]} />}
         <p>{facts?.customer === 5 ? "切到「安静」或「省电」时降低刷新率，切回「娱乐」或「性能」时恢复。"
@@ -108,7 +109,7 @@ function RefreshScanArtwork({ active }: { active: boolean }) {
       <rect className="ccc-refresh-scan-edge" y="-1.5" width="100%" height="1.5" fill={`url(#${id}-edge)`} />
     </g>
     <g className="ccc-refresh-scan-pulses" fill="none" stroke="var(--ccc-display-art-blue)" strokeWidth="1.5" strokeLinecap="round">
-      {[23.5, 47.5, 71.5].map(y => <line key={y} className="ccc-refresh-scan-pulse" x1="0" x2="100%" y1={y} y2={y} pathLength="100" />)}
+      {["25%", "50%", "75%"].map(y => <line key={y} className="ccc-refresh-scan-pulse" x1="0" x2="100%" y1={y} y2={y} pathLength="100" />)}
     </g>
   </svg>;
 }
@@ -144,17 +145,20 @@ function RefreshTargetsArtwork() {
 
 function AutomaticRefreshReadout({ facts, active }: { facts?: AutomaticRefreshFacts | null; active: boolean }) {
   return <div className="ccc-refresh-readout">
-    <div className="ccc-refresh-screen">
-      <RefreshScanArtwork active={active && !!facts} />
-      <span className="ccc-control-caption">当前主屏</span>
-      <strong className="ccc-mono">{facts ? <>{facts.display.frequency} <span>Hz</span></> : "—"}</strong>
-    </div>
     {facts && <div className="ccc-refresh-targets">
       <RefreshTargetsArtwork />
+      <span className="ccc-refresh-direction" aria-hidden="true">⇄</span>
       <dl className="ccc-refresh-rates">
         <div><dt>低刷新率</dt><dd className="ccc-mono">{facts.low} <span>Hz</span></dd></div>
         <div><dt>恢复刷新率</dt><dd className="ccc-mono">{facts.savedOrHighest} <span>Hz</span></dd></div>
       </dl>
     </div>}
+    <div className="ccc-refresh-screen">
+      <div className="ccc-refresh-current-reading">
+        <span className="ccc-control-caption">当前主屏</span>
+        <strong className="ccc-mono">{facts ? <>{facts.display.frequency} <span>Hz</span></> : "—"}</strong>
+      </div>
+      <RefreshScanArtwork active={active && !!facts} />
+    </div>
   </div>;
 }

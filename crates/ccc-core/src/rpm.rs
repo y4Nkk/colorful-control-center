@@ -102,28 +102,6 @@ pub fn encode_curve(
     points: &[RpmPoint; LEVELS],
 ) -> Result<Table, String> {
     validate_curve(points)?;
-    encode_points(before, fan_index, power_mode, points)
-}
-
-/// 原版 Load_default_profile_FanInfo 的固定工厂曲线；不能由用户目标绕过 20% 下限。
-pub fn encode_default(before: &Table, fan_index: usize, power_mode: u8) -> Result<Table, String> {
-    let points = std::array::from_fn(|i| RpmPoint {
-        temp_c: [35, 40, 45, 50, 60, 65, 70, 80, 90, 100][i],
-        rpm_pct: [0, 30, 40, 45, 50, 60, 70, 80, 90, 100][i],
-    });
-    let mut table = encode_points(before, fan_index, power_mode, &points)?;
-    table[82..92].fill(26);
-    table[92..102].fill(10);
-    table[102..112].fill(0x61);
-    Ok(table)
-}
-
-fn encode_points(
-    before: &Table,
-    fan_index: usize,
-    power_mode: u8,
-    points: &[RpmPoint; LEVELS],
-) -> Result<Table, String> {
     if fan_index >= FAN_IDS.len() || !crate::oem_events::is_power_mode(power_mode) {
         return Err("未知风扇或电源模式".into());
     }

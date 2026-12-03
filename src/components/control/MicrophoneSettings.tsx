@@ -7,6 +7,7 @@ import { Loading } from "../Loading";
 import { OemConflictAction } from "../OemConflictAction";
 import { SegmentedControl } from "../SegmentedControl";
 import { GroupCard } from "../GroupCard";
+import { Surface } from "../Surface";
 import { InputDeviceVisual } from "./InputDeviceVisual";
 import { useDeviceSettings } from "./useDeviceSettings";
 
@@ -34,16 +35,16 @@ export function MicrophoneSettings({ active, revision }: { active: boolean; revi
   const canChange = endpoints.length > 0 && !profile?.blockedReason;
   const value = current && endpoints.length > 0 && current.saved <= 1
     && mutedCount === (current.saved === 1 ? endpoints.length : 0) ? String(current.saved === 1) : "";
-  const summary = value ? null : !current ? "状态未知" : !endpoints.length ? "无活动麦克风"
-    : mutedCount === 0 ? "未静音" : mutedCount === endpoints.length ? "全部静音" : "部分静音";
+  const microphoneState = !endpoints.length ? "unknown" : mutedCount === 0 ? "available" : mutedCount === endpoints.length ? "muted" : "partial";
+  const summary = value ? null : !current ? "状态未知"
+    : { unknown: "无活动麦克风", available: "未静音", muted: "全部静音", partial: "部分静音" }[microphoneState];
   const change = (next: string) => {
     if (!profile || !canChange || next === value) return;
     const request = { expectedRevision: profile.revision, muted: next === "true" };
     void run(() => applyMicrophones(request), "麦克风设置已应用");
   };
-  return <GroupCard title={TITLE} icon="microphone" aria-busy={busy || undefined}
-    description={!loaded ? <Loading embedded label="正在读取麦克风状态…" />
-      : [summary, endpoints.length > 0 ? `${endpoints.length} 个设备` : null].filter(Boolean).join(" · ") || undefined}
+  return <GroupCard title={TITLE} className="ccc-device-microphone" aria-busy={busy || undefined}
+    description={!loaded && <Loading embedded label="正在读取麦克风状态…" />}
     actions={<>
       <DetailsDialog title="麦克风详情" label="详情">
         {current && <FactList compact facts={microphoneFacts(current)} />}
@@ -55,8 +56,16 @@ export function MicrophoneSettings({ active, revision }: { active: boolean; revi
     {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
     <OemConflictAction issues={[error, profile?.blockedReason]} disabled={busy} onClosed={reread} />
     {error && <p role="alert" className="ccc-control-error">{error}</p>}
-    <div className="ccc-device-status ccc-module-control-end">
-      <InputDeviceVisual kind="microphone" />
+    <div className="ccc-device-status">
+      <Surface as="div" variant="inset" className="ccc-device-status-preview">
+        <InputDeviceVisual kind="microphone" state={microphoneState} />
+        <div className="ccc-device-status-info">
+          {summary ? <>
+            {loaded && <output className="ccc-device-status-value" aria-label="当前麦克风状态">{summary}</output>}
+            {endpoints.length > 0 && <span className="ccc-control-caption">{endpoints.length} 个设备</span>}
+          </> : <strong className="ccc-device-status-value ccc-mono">{endpoints.length} <span>个设备</span></strong>}
+        </div>
+      </Surface>
       <div className="ccc-setting-control">
         <SegmentedControl label={TITLE} value={value} options={options} disabled={busy || !canChange} onChange={change} />
       </div>

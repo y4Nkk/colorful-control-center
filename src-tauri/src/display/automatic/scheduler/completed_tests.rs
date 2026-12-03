@@ -104,6 +104,31 @@ fn a_late_old_acknowledgement_does_not_consume_a_new_mode_completion() {
     assert_eq!(new.previous_mode, Some(1));
 }
 #[test]
+fn output_contention_defers_ordinary_work_and_mode_handoffs() {
+    let mut scheduler = ready();
+    scheduler.mode(3, 2_000).unwrap();
+    let ordinary = scheduler.take(3_000).unwrap();
+    assert!(ordinary.completion.is_none());
+    scheduler.defer(ordinary);
+    let retried = scheduler.take(3_000).unwrap();
+    assert_eq!(
+        (retried.epoch, retried.trigger),
+        (ordinary.epoch, ordinary.trigger)
+    );
+
+    scheduler
+        .completed(1, 3, true, ModeTrigger::Startup, true, 4_000)
+        .unwrap();
+    let handoff = scheduler.take(5_000).unwrap();
+    assert!(handoff.completion.is_some());
+    assert!(scheduler.take(5_000).is_none());
+    scheduler.defer(handoff);
+    let retried = scheduler.take(5_000).unwrap();
+    assert_eq!(retried.completion, handoff.completion);
+    scheduler.acknowledge(retried);
+    assert!(scheduler.take(5_000).is_none());
+}
+#[test]
 fn a_completion_can_arrive_before_listener_configuration_but_sleep_and_stop_discard_it() {
     let mut scheduler = Scheduler::default();
     scheduler

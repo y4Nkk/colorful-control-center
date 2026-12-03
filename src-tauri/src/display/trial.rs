@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::ensure;
 
 impl Controller {
     pub fn apply_rotation(&self, expected: &Mode, now: u64) -> Result<()> {
@@ -79,7 +80,7 @@ impl Controller {
     }
     pub(super) fn recover_automatic(&self, change: &guardian::Change) -> Result<()> {
         let state = self.lock()?;
-        self.ensure_idle(&state)?;
+        self.ensure_output_idle(&state)?;
         let actual = primary_mode(&self.io.list()?)?;
         if !actual.same_state(&change.before) && !actual.same_state(&change.target) {
             bail!("主屏模式已变化，未覆盖外部设置");
@@ -90,6 +91,14 @@ impl Controller {
         if state.trial.is_some() || state.retained.is_some() || state.automatic_outcome.is_some() {
             bail!("先保留或恢复当前显示试用与档案显示变更");
         }
+        Ok(())
+    }
+    pub(super) fn ensure_output_idle(&self, state: &State) -> Result<()> {
+        self.ensure_idle(state)?;
+        ensure!(
+            !state.brightness_pending,
+            "Windows 正在处理内屏亮度请求，请稍后重试"
+        );
         Ok(())
     }
     pub(super) fn check_changes(&self, changes: &[guardian::Change]) -> Result<()> {
@@ -123,7 +132,7 @@ impl Controller {
         owner: Owner,
         now: u64,
     ) -> Result<()> {
-        self.ensure_idle(state)?;
+        self.ensure_output_idle(state)?;
         let plan = guardian::Plan {
             changes,
             timeout_ms: 15_000,

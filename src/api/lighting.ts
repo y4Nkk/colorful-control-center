@@ -25,28 +25,25 @@ export interface KeyboardLightingProfile {
   detectedFamily: KeyboardFamily;
   detectionSource: string | null;
   current: KeyboardSnapshot | null;
-  baseline: KeyboardSnapshot | null;
   warnings: string[];
 }
 export interface KeyboardApplyOutcome { ok: boolean; message: string; rollbackError: string | null }
 export const readKeyboardLighting = (): Promise<KeyboardLightingProfile> => invoke("read_keyboard_lighting");
 export const applyKeyboardLighting = (request: KeyboardLightingRequest): Promise<KeyboardApplyOutcome> =>
   invoke("apply_keyboard_lighting", { request });
-export const restoreKeyboardLighting = (): Promise<KeyboardApplyOutcome> => invoke("restore_keyboard_lighting");
 
 export interface TopCoverValues { brightness: number; color: RgbColor }
 export interface LightingOptionsValues {
   idleTimer: { enabled: boolean; seconds: number };
   bootOverride: boolean | null;
   logo: KeyboardZone | null;
-  lightBar: KeyboardZone | null;
   topCover: TopCoverValues | null;
 }
 export interface LightingOptionsTarget { keyboardType: number; values: LightingOptionsValues }
 export interface LightingOptionsProfile {
   revision: string;
   current: LightingOptionsValues;
-  capabilities: { keyboardType: number; peripheralSupportKnown: boolean; bootOverride: boolean; logo: boolean; lightBar: boolean; topCover: boolean };
+  capabilities: { keyboardType: number; peripheralSupportKnown: boolean; bootOverride: boolean; logo: boolean; topCover: boolean };
   canRestore: boolean;
   initial: LightingOptionsValues | null;
 }

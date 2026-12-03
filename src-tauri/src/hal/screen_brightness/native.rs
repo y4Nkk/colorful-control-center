@@ -10,7 +10,7 @@ use windows::{
 };
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 
-fn property(object: &IWbemClassObject, name: PCWSTR) -> Result<VARIANT> {
+pub(super) fn property(object: &IWbemClassObject, name: PCWSTR) -> Result<VARIANT> {
     let mut value = VARIANT::default();
     unsafe {
         object.Get(name, 0, &mut value, None, None)?;

@@ -8,8 +8,9 @@ import { DetailsDialog } from "../DetailsDialog";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { FactList } from "../FactList";
 import { Tabs } from "../Tabs";
-import { GroupCard } from "../GroupCard";
+import { GroupHeading } from "../GroupCard";
 import { Surface } from "../Surface";
+import { KeyboardSettingsArtwork } from "../control/KeyboardSettingsArtwork";
 import { KeymapPreview } from "./KeymapPreview";
 import { KeymapActionEditor } from "./KeymapActionEditor";
 import { KeymapBindingList } from "./KeymapBindingList";
@@ -21,39 +22,35 @@ const devices = [{ value: "keyboard", label: "键盘" }, { value: "mouse", label
 export function KeymapSettings({ active, model }: { active: boolean; model: ReturnType<typeof useKeymap> }) {
   const { profile, draft, busy, error } = model;
   const [recording, setRecording] = useState(false);
-  if (!profile && !error) return null;
   const hasDraft = !!profile?.configuration && !!draft;
   const locked = busy || recording || !profile?.configuration || !!profile.blockedReason || profile.recoveryRequired;
   const invalid = draft ? configurationError(draft) : null, changes = profile && draft ? keymapChanges(profile, draft) : [];
   const target = profile && draft ? changedDevices(profile, draft) : null;
   const conflictIssues = [profile?.blockedReason, error];
   const conflictMessage = findOemConflict(conflictIssues);
-  return <GroupCard title="按键映射与宏" icon="keyboard"
-    actions={<>
-      <DetailsDialog title="映射详情" label="详情">
-          {profile && <FactList compact facts={[
-            { label: "映射来源", value: profile.sourceName },
-            { label: "键盘映射", value: profile.enabledFlags[0] ? "开启" : "关闭" },
-            { label: "鼠标映射", value: profile.enabledFlags[1] ? "开启" : "关闭" },
-            { label: "恢复目标", value: profile.baselineName ?? "首次应用前的原配置" },
-          ]} />}
-          {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
-          {profile?.warnings.map(warning => <p key={warning} className="ccc-control-caption is-warn"><Icon name="warning" size={16} />{warning}</p>)}
-          {error && <p className="ccc-control-error"><Icon name="error" size={16} />{error}</p>}
-        </DetailsDialog>
-        <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取映射" disabled={busy || recording} onClick={model.reread} />
-    </>}>
-    <div className="ccc-keyboard-summary">
-      <div className="ccc-module-summary" role="status">
-        <strong>{error ? "操作失败 · 查看详情" : !hasDraft ? "缺少可恢复的原配置"
-          : `${draft.devices.reduce((count, item) => count + item.bindings.length, 0)} 项映射`}</strong>
-        {conflictMessage && <span className="ccc-control-error">{conflictMessage}</span>}
-        {!conflictMessage && profile?.blockedReason && draft && <span className="ccc-control-caption">暂不可修改 · 查看详情</span>}
-        {profile?.recoveryRequired && <span className="ccc-control-error">请先恢复初始配置</span>}
-      </div>
+  const count = profile?.configuration?.devices.reduce((total, item) => total + item.bindings.length, 0);
+  const title = "按键映射与宏";
+  return <Surface as="section" variant="inset" className="ccc-keyboard-entry" aria-label={title}>
+    <GroupHeading title={title} level="h3" description={<div className="ccc-keyboard-settings-status" role="status">
+      <strong>{error ? "操作失败 · 查看详情" : count === undefined ? "缺少可恢复的原配置" : `${count} 项映射`}</strong>
+      {conflictMessage && <span className="ccc-control-error">{conflictMessage}</span>}
+      {!conflictMessage && profile?.blockedReason && draft && <span>暂不可修改 · 查看详情</span>}
+      {profile?.recoveryRequired && <span className="ccc-control-error">请先恢复初始配置</span>}
+    </div>} actions={<>
       <KeymapEditor model={model} active={active} locked={locked} recording={recording} onRecordingChange={setRecording} />
-    </div>
-    <OemConflictAction issues={conflictIssues} disabled={busy || recording} onClosed={model.reread} />
+      <DetailsDialog title="映射详情" label="详情" className="ccc-keyboard-entry-info">
+        {profile && <FactList compact facts={[
+          { label: "映射来源", value: profile.sourceName },
+          { label: "键盘映射", value: profile.enabledFlags[0] ? "开启" : "关闭" },
+          { label: "鼠标映射", value: profile.enabledFlags[1] ? "开启" : "关闭" },
+          { label: "恢复目标", value: profile.baselineName ?? "首次应用前的原配置" },
+        ]} />}
+        {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
+        {profile?.warnings.map(warning => <p key={warning} className="ccc-control-caption is-warn"><Icon name="warning" size={16} />{warning}</p>)}
+        {error && <p className="ccc-control-error"><Icon name="error" size={16} />{error}</p>}
+      </DetailsDialog>
+    </>} />
+    <OemConflictAction issues={conflictIssues} disabled={busy || recording} onClosed={model.onConflictClosed} />
     {hasDraft && <>
       {invalid && <p className="ccc-control-error" role="status">{invalid}</p>}
       <ConfigurationAction revision={JSON.stringify([profile.revision, target])} label="按键映射与宏" applyLabel="应用按键映射"
@@ -68,7 +65,8 @@ export function KeymapSettings({ active, model }: { active: boolean; model: Retu
       <p>恢复最初接管前的映射。</p>
       {profile.baselineName && <p className="ccc-control-caption">{profile.baselineName}</p>}
     </ConfigurationAction>}
-  </GroupCard>;
+    <KeyboardSettingsArtwork kind="mapping" />
+  </Surface>;
 }
 
 function KeymapEditor({ model, active, locked, recording, onRecordingChange }: {
@@ -101,7 +99,7 @@ function KeymapEditor({ model, active, locked, recording, onRecordingChange }: {
         }} />
     </Surface>}
   </div>;
-  return <div className="ccc-actions"><DetailsDialog title="编辑按键映射与宏" label="编辑映射" icon="edit" editor wide busy={recording}>
+  return <DetailsDialog title="编辑按键映射与宏" label="编辑映射" icon="edit" editor wide busy={recording}>
     <div className="ccc-keymap-workspace">
       {profile.programsRequired && <div className="ccc-keymap-program-status">
         {profile.recoveryRequired && <p className="ccc-control-caption" role="status">程序宏需先恢复配置</p>}
@@ -119,5 +117,5 @@ function KeymapEditor({ model, active, locked, recording, onRecordingChange }: {
         <KeymapFiles draft={draft} disabled={locked || !active} onImport={next => { model.setDraft(next); setSelected(null); }} />
       </Surface>
     </div>
-  </DetailsDialog></div>;
+  </DetailsDialog>;
 }

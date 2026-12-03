@@ -15,8 +15,14 @@ async function openDesktop(page, savedPin = false, administratorAccess = "canEle
       const ipc = window.__TAURI_INTERNALS__;
       ipc.metadata = { currentWindow: { label: "main" } };
       const invoke = ipc.invoke;
+      let maximized = false;
       ipc.invoke = async (command, args) => {
-        if (command === "window_is_maximized") return false;
+        if (command === "window_is_maximized") return maximized;
+        if (command === "window_toggle_maximize") {
+          maximized = !maximized;
+          window.__uiEmit("tauri://resize", { width: 1440, height: 720 });
+          return;
+        }
         if (command === "set_app_preferences") {
           if (data.holdPreferences) await new Promise(resolve => { data.finishPreferences = resolve; });
           if (data.preferencesFault) throw new Error(data.preferencesFault);
@@ -39,6 +45,7 @@ test("顶栏图钉与设置共用已确认的置顶值和保存锁", async ({ pa
   const tooltip = page.getByRole("tooltip");
   const original = await page.evaluate(() => window.__uiFixture.preferences);
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle.locator("svg")).toHaveCSS("rotate", "none");
   await toggle.focus();
   await expect(tooltip).toHaveText("置顶窗口");
   await page.evaluate(() => { window.__uiFixture.holdPreferences = true; });
@@ -62,6 +69,7 @@ test("顶栏图钉与设置共用已确认的置顶值和保存锁", async ({ pa
   await expect(setting).toBeChecked();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle.locator("svg")).toHaveCSS("rotate", "none");
   await expect(setting).not.toBeChecked();
   await setting.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -94,18 +102,39 @@ test("已保存置顶和窗口按钮在浅深主题及不同宽度下正常显�
   const toggle = pin(page);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   const controls = page.getByRole("group", { name: "窗口控制", exact: true });
+  const minimize = controls.getByRole("button", { name: "最小化窗口" });
+  const maximize = controls.getByRole("button", { name: "最大化窗口" });
+  const restore = controls.getByRole("button", { name: "还原窗口" });
+  const close = controls.getByRole("button", { name: "关闭窗口" });
   await expect(controls.getByRole("button").first()).toHaveAccessibleName(LABEL);
-  for (const theme of ["light", "dark"]) {
+  for (const [theme, gray, blue] of [
+    ["light", "rgb(224, 224, 224)", "rgb(58, 131, 247)"], ["dark", "rgb(51, 51, 51)", "rgb(41, 151, 255)"],
+  ]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    await expect(toggle).toHaveCSS("border-top-width", "0px");
+    await expect(toggle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(toggle.locator("svg")).toHaveCSS("rotate", "45deg");
+    await expect(toggle.locator("svg")).toHaveCSS("stroke", blue);
     for (const width of [360, 900, 1440]) {
       await page.setViewportSize({ width, height: 720 });
       await expect(controls).toBeInViewport({ ratio: 1 });
       const box = await controls.boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.x + box.width).toBe(width);
       await expect(toggle).toBeVisible();
     }
-    await page.locator(".ccc-topbar").screenshot({ path: testInfo.outputPath(`window-pin-${theme}.png`) });
+    for (const button of [minimize, maximize]) {
+      await button.hover();
+      await expect(button).toHaveCSS("background-color", gray);
+    }
+    await maximize.click();
+    await restore.hover();
+    await expect(restore).toHaveCSS("background-color", gray);
+    await restore.click();
+    await close.hover();
+    await expect(close).toHaveCSS("background-color", "rgb(232, 17, 35)");
+    await expect(close.locator("svg")).toHaveCSS("stroke", "rgb(255, 255, 255)");
+    await controls.screenshot({ path: testInfo.outputPath(`window-controls-${theme}.png`) });
   }
   expect(await page.evaluate(() => window.__uiFixture.faults)).toEqual([]);
 });

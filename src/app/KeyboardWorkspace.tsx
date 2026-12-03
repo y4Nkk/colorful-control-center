@@ -18,6 +18,7 @@ import { pageTitle } from "./navigation";
 import { useHotkeyNavigation } from "./useHotkeyNavigation";
 import type { HardwareWorkspaceProps } from "./useControlModel";
 import { Loading } from "../components/Loading";
+import { GroupCard } from "../components/GroupCard";
 
 type Props = HardwareWorkspaceProps & { navigationRequest: HotkeyNavigationRequest | null; onNavigated: (id: number) => Promise<boolean> };
 export function KeyboardWorkspace({ active, model, navigationRequest, onNavigated }: Props) {
@@ -43,11 +44,12 @@ export function KeyboardWorkspace({ active, model, navigationRequest, onNavigate
       {family === "perkey" ? <PerkeyLighting model={perkey} /> : family !== "multiZone" && <KeyboardLighting state={keyboard} />}
       <MultiZoneLighting model={multiZone} />
     </div>
-    <div className="ccc-module-grid" data-module-layout="adaptive">
-      <KeymapSettings active={active} model={keymap} />
-      <HotkeySettings model={hotkeys} />
-    </div>
-    <LightingOptions model={options} />
-    <LightBarSettings model={lightBar} />
+    <GroupCard title="键盘设置" className="ccc-keyboard-settings">
+      <div className="ccc-keyboard-settings-grid">
+        <KeymapSettings active={active} model={keymap} />
+        <HotkeySettings model={hotkeys} />
+        <LightingOptions model={options} lightBar={<LightBarSettings model={lightBar} />} />
+      </div>
+    </GroupCard>
   </div>;
 }

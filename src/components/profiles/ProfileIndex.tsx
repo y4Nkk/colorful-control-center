@@ -1,30 +1,34 @@
 import { useId, type ReactNode, type Ref } from "react";
-import type { ProfileMeta } from "../../api/client";
+import type { BuiltinProfileId, ProfileMeta } from "../../api/client";
 import type { ProfileTarget } from "../../app/useProfilePreview";
 import type { useProfiles } from "../../app/useProfiles";
 import { Button } from "../Button";
 import { GroupCard } from "../GroupCard";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
+import { Surface } from "../Surface";
+import { BuiltinProfileArtwork } from "./BuiltinProfileArtwork";
 import { PROFILE_GROUP_LABELS } from "./profile-groups";
 
 type Model = ReturnType<typeof useProfiles>;
 
-export function ProfileIndex({ model, actions, previewId, selectedRow, onSelect }: {
-  model: Model; actions: ReactNode; previewId: string;
+export function ProfileIndex({ model, actions, preview, previewId, selectedRow, onSelect }: {
+  model: Model; actions: ReactNode; preview: ReactNode; previewId: string;
   selectedRow: Ref<HTMLButtonElement>; onSelect: (target: ProfileTarget) => void;
 }) {
   const { builtin, target, imported, busy, pending } = model;
+  const personalPreview = !!imported || target?.kind === "saved";
   const rowProps = { disabled: busy || pending, previewId, selectedRow };
-  return <div className="ccc-profile-index">
-    <GroupCard title="内置档案" className="ccc-profile-section">
-      <div className="ccc-profile-list">
+  return <div className="ccc-profile-layout">
+    <GroupCard title="配置档案" className="ccc-profile-composer">
+      <section className="ccc-builtin-profile-list" aria-label="内置档案">
         {!builtin.catalog && builtin.loading && <Loading className="ccc-profile-message" label="正在读取内置档案…" />}
         {builtin.error && <ListError error={builtin.error} label="重新读取内置档案" onRetry={builtin.reload} />}
-        {builtin.catalog?.profiles.map(profile => <ProfileRow key={profile.id} {...rowProps} title={profile.name}
+        {builtin.catalog?.profiles.map(profile => <ProfileRow key={profile.id} {...rowProps} title={profile.name} builtin={profile.id}
           description={profile.description} selected={!imported && target?.kind === "builtin" && target.id === profile.id}
           onSelect={() => onSelect({ kind: "builtin", id: profile.id })} />)}
-      </div>
+      </section>
+      {!personalPreview && preview}
     </GroupCard>
     <GroupCard title="我的档案" className="ccc-profile-section" aria-label="档案列表" actions={actions}>
       <div className="ccc-profile-list">
@@ -38,28 +42,28 @@ export function ProfileIndex({ model, actions, previewId, selectedRow, onSelect 
           selected={!imported && target?.kind === "saved" && target.name === profile.name}
           onSelect={() => onSelect({ kind: "saved", name: profile.name })} />)}
       </div>
+      {personalPreview && preview}
     </GroupCard>
   </div>;
 }
 
-function ProfileRow({ title, description, ruleLabels, selected, disabled, previewId, selectedRow, onSelect }: {
-  title: string; description: string; ruleLabels?: ReactNode; selected: boolean; disabled: boolean;
+function ProfileRow({ title, description, ruleLabels, builtin, selected, disabled, previewId, selectedRow, onSelect }: {
+  title: string; description: string; ruleLabels?: ReactNode; builtin?: BuiltinProfileId; selected: boolean; disabled: boolean;
   previewId: string; selectedRow: Ref<HTMLButtonElement>; onSelect: () => void;
 }) {
   const descriptionId = useId();
-  return <div>
-    <Button ref={selected ? selectedRow : undefined} variant="ghost" className="ccc-profile-choice"
-      aria-label={`${title}，预览`} aria-describedby={descriptionId} aria-pressed={selected} aria-controls={previewId}
-      disabled={disabled} onClick={onSelect}>
-      <span className="ccc-profile-row">
-        <span className="ccc-setting-copy">
-          <span className="ccc-settings-label">{title}</span>
-          <span id={descriptionId} className="ccc-control-caption">{description}{ruleLabels}</span>
-        </span>
-        <Icon name="chevron-right" size={16} />
+  const button = <Button ref={selected ? selectedRow : undefined} variant="ghost" className="ccc-profile-choice"
+    aria-label={`${title}，预览`} aria-describedby={descriptionId} aria-pressed={selected} aria-controls={previewId}
+    disabled={disabled} onClick={onSelect}>
+    <span className="ccc-profile-row">
+      <span className="ccc-setting-copy">
+        <span className="ccc-settings-label">{title}</span>
+        <span id={descriptionId} className="ccc-control-caption">{description}{ruleLabels}</span>
       </span>
-    </Button>
-  </div>;
+      {builtin ? <BuiltinProfileArtwork profile={builtin} /> : <Icon name="chevron-right" size={16} />}
+    </span>
+  </Button>;
+  return builtin ? <Surface variant="card">{button}</Surface> : <div>{button}</div>;
 }
 
 function ProfileRuleLabels({ profile, rules }: { profile: ProfileMeta; rules: Model["rules"] }) {

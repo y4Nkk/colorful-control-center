@@ -11,8 +11,17 @@ fn software_process_switch_to_firmware_releases_guard_and_allows_hot_firmware_ch
     assert!(fanctl::software::read(hal).unwrap().is_none());
     assert_eq!(DEVICE.lock().unwrap().pages[4][5], 1);
     DEVICE.lock().unwrap().cpu = 99;
+    fanctl::set_mode(hal, 0).unwrap();
+    fanctl::set_manual_offset(
+        hal,
+        fanctl::OffsetSource {
+            mode: 0,
+            slot: None,
+        },
+        30,
+    )
+    .unwrap();
     fanctl::set_mode(hal, 6).unwrap();
-    fanctl::set_mode_offset(hal, 30).unwrap();
     assert_eq!(&DEVICE.lock().unwrap().pages[4][5..8], &[6, 0, 30]);
     assert!(!hal.fan_guard_armed().unwrap());
 
@@ -45,8 +54,17 @@ fn software_process_hot_firmware_curves_and_restore_need_no_guard() {
         device.pages[4][5] = 1;
     }
     DEVICE.lock().unwrap().cpu = 99;
-    let checkpoint = fanctl::checkpoint(hal, false).unwrap();
-    fanctl::set_mode_offset(hal, 20).unwrap();
+    let checkpoint = fanctl::checkpoint(hal, true).unwrap();
+    fanctl::set_mode(hal, 0).unwrap();
+    fanctl::set_manual_offset(
+        hal,
+        fanctl::OffsetSource {
+            mode: 0,
+            slot: None,
+        },
+        20,
+    )
+    .unwrap();
     let points = ccc_core::fan::OemCurvePoints {
         t2: 61.0,
         t3: 80.0,
@@ -57,7 +75,6 @@ fn software_process_hot_firmware_curves_and_restore_need_no_guard() {
     assert_eq!(DEVICE.lock().unwrap().pages[4][5], 6);
     fanctl::restore_checkpoint(hal, &checkpoint).unwrap();
     assert_eq!(DEVICE.lock().unwrap().pages[4][7], 0);
-    fanctl::restore_initial(hal).unwrap();
     assert_eq!(DEVICE.lock().unwrap().pages[4][5], 1);
     assert!(f.guards.lock().unwrap().is_empty());
     fanctl::set_mode(hal, 0).unwrap();

@@ -1,15 +1,21 @@
 import { useEffect, useRef } from "react";
 import { CoolingPanel } from "../components/control/CoolingPanel";
-import { FanDust } from "../components/control/FanDust";
-import { PowerPanel } from "../components/control/PowerPanel";
+import { usePowerControl } from "../components/control/usePowerControl";
 import { OemPowerMode } from "../components/control/OemPowerMode";
+import { CpuTuning } from "../components/performance/CpuTuning";
 import { GpuTuning } from "../components/performance/GpuTuning";
+import { PowerBudgetCard } from "../components/performance/PowerBudgetCard";
+import { usePowerBudget } from "../components/performance/usePowerBudget";
+import { useOverviewVisible } from "./useSystemOverview";
 import type { HardwareWorkspaceProps } from "./useControlModel";
 
 export function PerformanceWorkspace({ active, model, fanRequest, cpuName }: HardwareWorkspaceProps & {
   fanRequest: number; cpuName: string | null;
 }) {
   const { revisions } = model;
+  const visible = useOverviewVisible();
+  const budget = usePowerBudget(active && visible, revisions.power + revisions.gpu + revisions.mode, model.refreshAll);
+  const cpu = usePowerControl(active, revisions.power, budget.runtimeLimits, budget.draft.cpu !== null && !budget.running);
   const workspace = useRef<HTMLDivElement>(null);
   const fanSettings = useRef<HTMLDivElement>(null);
   const handled = useRef(0);
@@ -42,13 +48,13 @@ export function PerformanceWorkspace({ active, model, fanRequest, cpuName }: Har
   }, [active, fanRequest]);
   return <div className="ccc-control" ref={workspace}>
     <OemPowerMode active={active} revision={revisions.mode} onSettled={() => model.refreshAfterControl("mode")} />
-    <div className="ccc-module-grid">
-      <PowerPanel active={active} revision={revisions.power} cpuName={cpuName} />
-      <GpuTuning active={active} revision={revisions.gpu} onSettled={() => model.refreshAfterControl("gpu")} />
+    <div className="ccc-module-grid" data-module-layout="tuning">
+      <CpuTuning active={active} cpuName={cpuName} voltage={cpu.voltage} budgetBusy={budget.busy} />
+      <GpuTuning active={active} revision={revisions.gpu} onSettled={() => model.refreshAfterControl("gpu")} gpuId={budget.view?.gpu?.id} />
     </div>
+    <PowerBudgetCard model={budget} cpu={cpu.limits} />
     <div ref={fanSettings} className="ccc-control" tabIndex={-1}>
       <CoolingPanel active={active} revision={revisions.cooling} onSettled={model.refreshAfterControl} />
-      <FanDust active={active} revision={revisions.dust} onSettled={() => model.refreshAfterControl("dust")} />
     </div>
   </div>;
 }

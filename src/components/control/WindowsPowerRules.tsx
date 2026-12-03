@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { readWindowsPowerRules, saveWindowsPowerRules, type WindowsPowerRules as Rules, type WindowsRulesView,
   type WindowsEnergySchedule } from "../../api/client";
 import { Button } from "../Button";
@@ -10,21 +10,39 @@ import { Input } from "../Input";
 import { Loading } from "../Loading";
 import { Select } from "../Select";
 import { useDeviceSettings } from "./useDeviceSettings";
+import { energyHour } from "../../lib/energy-policy";
+import { EnergyTimeline } from "./EnergyTimeline";
 
-const labels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+// Windows 将周日记为 0，界面按周一到周日排列。
+const scheduleDays = [
+  { day: 1, label: "周一" },
+  { day: 2, label: "周二" },
+  { day: 3, label: "周三" },
+  { day: 4, label: "周四" },
+  { day: 5, label: "周五" },
+  { day: 6, label: "周六" },
+  { day: 0, label: "周日" },
+];
 const triggers = [
-  { id: "ac", title: "接入外接电源", icon: "plug" },
-  { id: "battery", title: "切到电池供电", icon: "battery" },
-  { id: "resume", title: "系统唤醒", icon: "power" },
+  { id: "ac", title: "接入外接电源", summary: "插电时" },
+  { id: "battery", title: "切到电池供电", summary: "使用电池时" },
+  { id: "resume", title: "系统唤醒", summary: "唤醒后" },
 ] as const;
 const emptySchedule: WindowsEnergySchedule = { plan: "", weekdays: [], startMinute: 18 * 60, endMinute: 23 * 60, batteryAtMost: null };
-const clock = (minutes: number) => [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
+const clock = (minutes: number) => energyHour(minutes / 60);
 const readClock = (value: string) => value ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : NaN;
 const planName = (view: WindowsRulesView, id: string) => view.plans.plans.find(plan => plan.id === id)?.name ?? id;
 type Save = (rules: Rules) => Promise<void>;
 
 function planOptions(view: WindowsRulesView) {
   return view.plans.plans.map(({ id, name }) => ({ value: id, label: name }));
+}
+
+function scheduleSlots(schedule: WindowsEnergySchedule) {
+  const start = schedule.startMinute / 60;
+  const end = schedule.endMinute / 60;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < 0 || start >= 24 || end >= 24 || start === end) return [];
+  return start < end ? [{ start, end }] : [{ start, end: 24 }, ...(end > 0 ? [{ start: 0, end }] : [])];
 }
 
 function SourceRuleEditor({ view, busy, save }: { view: WindowsRulesView; busy: boolean; save: Save }) {
@@ -58,12 +76,14 @@ function ScheduleEditor({ view, busy, save }: { view: WindowsRulesView; busy: bo
       <Select label="时段内的电源计划" value={draft.plan} options={options} placeholder="选择计划"
         disabled={busy} onChange={plan => update({ plan })} />
     </SettingRow>
-    <SettingRow label="重复日期">
-      {labels.map((label, day) => <Button key={label} variant={draft.weekdays.includes(day) ? "primary" : "secondary"}
-        aria-pressed={draft.weekdays.includes(day)} disabled={busy} size="compact" onClick={() => update({
-          weekdays: draft.weekdays.includes(day) ? draft.weekdays.filter(value => value !== day) :
-            [...draft.weekdays, day].sort((a, b) => a - b),
-        })}>{label}</Button>)}
+    <SettingRow className="ccc-windows-schedule-days" label="重复日期">
+      {scheduleDays.map(({ day, label }) => {
+        const selected = draft.weekdays.includes(day);
+        return <Button key={day} className="ccc-windows-schedule-day" variant={selected ? "primary" : "secondary"}
+          aria-pressed={selected} disabled={busy} size="compact" onClick={() => update({
+            weekdays: selected ? draft.weekdays.filter(value => value !== day) : [...draft.weekdays, day].sort((a, b) => a - b),
+          })}>{label}</Button>;
+      })}
     </SettingRow>
     <SettingRow label="开始时间">
       <Input type="time" aria-label="开始时间" disabled={busy} value={Number.isFinite(draft.startMinute) ? clock(draft.startMinute) : ""}
@@ -85,7 +105,9 @@ function ScheduleEditor({ view, busy, save }: { view: WindowsRulesView; busy: bo
   </>;
 }
 
-export function WindowsPowerRules({ active, revision, onChanged }: { active: boolean; revision: number; onChanged: () => void }) {
+export function WindowsPowerRules({ active, revision, onChanged, plans, batterySchedule }: {
+  active: boolean; revision: number; onChanged: () => void; plans: ReactNode; batterySchedule: ReactNode;
+}) {
   const { profile, busy, error, run, reread } = useDeviceSettings(readWindowsPowerRules, active, revision, 5000);
   const save: Save = async rules => {
     if (profile) await run(async () => {
@@ -96,37 +118,49 @@ export function WindowsPowerRules({ active, revision, onChanged }: { active: boo
   const schedule = profile?.rules.schedule;
   const issues = Array.from(new Set([error, profile?.issue, profile?.conflict, profile?.plans.blockedReason].filter(Boolean)));
   return <>
-    <GroupCard title="Windows 定时节能" icon="sleep"
-      actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取 Windows 电源规则" disabled={busy} onClick={reread} />}>
-      {issues.map(issue => <p key={issue} className="ccc-control-caption" role="status">{issue}</p>)}
-      {!profile && !error && <Loading label="正在读取 Windows 电源规则…" />}
-      {profile && <>
-        {schedule && <FactList compact facts={[
-          { label: "计划", value: planName(profile, schedule.plan) },
-          { label: "时段", value: schedule.weekdays.map(day => labels[day]).join("、") + " · " + clock(schedule.startMinute) + "–" + clock(schedule.endMinute) },
-          ...(schedule.batteryAtMost === null ? [] : [{ label: "电池电量", value: schedule.batteryAtMost + "% 及以下" }]),
-          { label: "规则状态", value: <FactStatus tone={profile.scheduled ? "success" : "neutral"}>{profile.scheduled ? "当前时段" : "等待条件"}</FactStatus> },
-        ]} />}
-        <div className="ccc-actions ccc-module-control-end">
-          {schedule && <Button variant="secondary" disabled={busy}
-            onClick={() => void save({ ...profile.rules, schedule: null })}>停用定时节能</Button>}
-          <DetailsDialog title="设置 Windows 节能时段" label={schedule ? "编辑时段" : "设置时段"} icon="edit" editor wide>
-            <ScheduleEditor key={profile.revision} view={profile} busy={busy} save={save} />
-          </DetailsDialog>
-        </div>
-      </>}
-    </GroupCard>
-    <GroupCard title="供电自动切换" icon="plug">
-      {profile && <>
-        <FactList compact facts={triggers.filter(({ id }) => profile.rules[id] !== null).map(({ id, title, icon }) => ({
-          label: title, icon, value: planName(profile, profile.rules[id]!),
-        }))} />
-        <div className="ccc-actions ccc-module-control-end">
-          <DetailsDialog title="设置供电切换规则" label="设置供电规则" icon="edit" editor>
-            <SourceRuleEditor key={profile.revision} view={profile} busy={busy} save={save} />
-          </DetailsDialog>
-        </div>
-      </>}
-    </GroupCard>
+    <div className="ccc-module-grid" data-module-layout="pair">
+      {plans}
+      <GroupCard title="供电自动切换"
+        actions={profile && <FactStatus>Windows 电源计划</FactStatus>}>
+        {profile ? <>
+          <FactList layout="cards" compact label="供电触发条件与目标计划"
+            facts={triggers.filter(({ id }) => id !== "resume" || profile.rules.resume !== null).map(({ id, summary }) => ({
+              label: summary, value: profile.rules[id] === null ? "未设置" : planName(profile, profile.rules[id]),
+            }))} />
+          <div className="ccc-actions ccc-power-actions ccc-module-control-end">
+            <DetailsDialog title="设置供电切换规则" label="设置供电规则" icon="edit" editor busy={busy}>
+              <SourceRuleEditor key={profile.revision} view={profile} busy={busy} save={save} />
+            </DetailsDialog>
+          </div>
+        </> : error ? <p className="ccc-control-error" role="alert">{error}</p> : <Loading label="正在读取供电规则…" />}
+      </GroupCard>
+    </div>
+    <div className="ccc-module-grid" data-module-layout="pair">
+      <GroupCard title="Windows 定时节能" className="ccc-power-schedule"
+        actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取 Windows 电源规则" disabled={busy} onClick={reread} />}>
+        {issues.map(issue => <p key={issue} className="ccc-control-caption" role="status">{issue}</p>)}
+        {!profile && !error && <Loading label="正在读取 Windows 电源规则…" />}
+        {profile && <>
+          <p className="ccc-control-caption ccc-power-schedule-status">{schedule ? <>
+            {scheduleDays.filter(({ day }) => schedule.weekdays.includes(day)).map(({ label }) => label).join("、")}
+            {" · "}<strong className="ccc-mono">{clock(schedule.startMinute)}–{clock(schedule.endMinute)}</strong>
+          </> : "按时段切换电源计划 · 未设置"}</p>
+          <EnergyTimeline slots={schedule ? scheduleSlots(schedule) : []} label="Windows 节能时段" palette="windows-energy-schedule" />
+          {schedule && <FactList compact facts={[
+            { label: "计划", value: planName(profile, schedule.plan) },
+            ...(schedule.batteryAtMost === null ? [] : [{ label: "电池电量", value: schedule.batteryAtMost + "% 及以下" }]),
+            { label: "规则状态", value: <FactStatus tone={profile.scheduled ? "success" : "neutral"}>{profile.scheduled ? "当前时段" : "等待条件"}</FactStatus> },
+          ]} />}
+          <div className="ccc-actions ccc-power-actions ccc-module-control-end">
+            {schedule && <Button variant="secondary" disabled={busy}
+              onClick={() => void save({ ...profile.rules, schedule: null })}>停用定时节能</Button>}
+            <DetailsDialog title="设置 Windows 节能时段" label={schedule ? "编辑时段" : "设置时段"} icon="edit" editor wide busy={busy}>
+              <ScheduleEditor key={profile.revision} view={profile} busy={busy} save={save} />
+            </DetailsDialog>
+          </div>
+        </>}
+      </GroupCard>
+      {batterySchedule}
+    </div>
   </>;
 }

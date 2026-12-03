@@ -48,6 +48,8 @@
 :root {
   --ccc-administrator-elevated: light-dark(#1e8e3e, #4cd964);
   --ccc-button-neutral-bg: color-mix(in srgb, var(--ccc-content) 92%, var(--ccc-text));
+  --ccc-window-caption-hover: light-dark(var(--ccc-hairline), var(--ccc-control-hover));
+  --ccc-window-close-hover: #e81123;
 
   --ccc-fact-label-text: color-mix(in srgb, var(--ccc-text-muted) 77%, var(--ccc-content));
   --ccc-fact-value-text: color-mix(in srgb, var(--ccc-text) 74%, var(--ccc-fact-label-text));
@@ -59,16 +61,10 @@
   --ccc-chart-track: light-dark(#ebebeb, oklch(26.9% 0 0));
   --ccc-chart-cursor: light-dark(oklch(87% 0 0), oklch(37.1% 0 0));
   --ccc-chart-label: light-dark(oklch(43.9% 0 0), oklch(70.8% 0 0));
-  --ccc-chart-blue: light-dark(oklch(62.3% 0.214 259.815), #3392ff);
-  --ccc-chart-teal: light-dark(oklch(60% 0.118 184.704), oklch(77.7% 0.152 181.912));
-  --ccc-chart-pink: light-dark(oklch(59.2% 0.249 0.584), oklch(71.8% 0.202 349.761));
-  --ccc-chart-purple: light-dark(oklch(62.7% 0.265 303.9), oklch(71.4% 0.203 305.504));
   --ccc-chart-warning: light-dark(oklch(55.8% 0.156 66.5), oklch(79.5% 0.184 86.047));
   --ccc-chart-alert: light-dark(oklch(57.7% 0.245 27.325), oklch(70.4% 0.191 22.216));
-  --ccc-chart-zone: color-mix(in srgb, var(--ccc-chart-alert) 7%, transparent);
   --ccc-chart-height: 112px;
-  --ccc-chart-height-wide: 144px;
-  --ccc-fan-dial-size: 180px;
+  --ccc-fan-dial-size: 240px;
 
   /* 自绘硬件材质；品牌图片保留资源自身配色。 */
   --ccc-hardware-art-board: #416d66;
@@ -80,14 +76,20 @@
   --ccc-hardware-art-metal: #c7d3df;
   --ccc-hardware-art-shadow: #142c39;
   --ccc-hardware-art-highlight: #f0f5fa;
-  --ccc-hardware-art-ink: #252a31;
-  --ccc-hardware-art-shell: #444a53;
-  --ccc-hardware-art-rim: #6a7077;
   --ccc-hardware-art-black: #11151a;
-  --ccc-hardware-art-label: #1b1d21;
-  --ccc-hardware-art-label-accent: #b84739;
-  --ccc-brand-surface: #ffffff;
-  --ccc-brand-dark-surface: #1d1d1f;
+  --ccc-storage-ring: light-dark(
+    color-mix(in srgb, var(--ccc-hardware-art-board) 82%, var(--ccc-content)),
+    color-mix(in srgb, var(--ccc-hardware-art-board) 48%, var(--ccc-text)));
+  --ccc-storage-ink: light-dark(var(--ccc-hardware-art-board),
+    color-mix(in srgb, var(--ccc-hardware-art-board) 31%, var(--ccc-text)));
+  --ccc-battery-stage-ink: light-dark(var(--ccc-hardware-art-board),
+    color-mix(in srgb, var(--ccc-hardware-art-board) 30%, var(--ccc-text)));
+  --ccc-peripheral-receiver-ink: light-dark(
+    color-mix(in srgb, var(--ccc-hardware-art-metal-shade) 62%, var(--ccc-display-art-depth)),
+    color-mix(in srgb, var(--ccc-hardware-art-metal) 77%, var(--ccc-display-art-blue)));
+  --ccc-hardware-art-board-light: light-dark(
+    color-mix(in srgb, var(--ccc-hardware-art-board) 60%, var(--ccc-hardware-art-highlight)),
+    color-mix(in srgb, var(--ccc-hardware-art-board) 81%, var(--ccc-hardware-art-highlight)));
 
   /* 深色安装向导的前景与控件，背景画面由安装器内嵌资源提供。 */
   --ccc-installer-surface: #131a29;
@@ -113,16 +115,19 @@
   --ccc-preset-light: light-dark(#bfc9d5, #a4b5cb);
   --ccc-preset-mid: light-dark(#8a99ab, #7286a0);
   --ccc-preset-low: light-dark(#59697d, #435672);
-  --ccc-preset-artwork-width: 480px;
-  --ccc-preset-artwork-height: 204px;
+  --ccc-preset-artwork-width: 600px;
+  --ccc-preset-artwork-height: 254px;
   --ccc-preset-artwork-compact-height: 148px;
 
   /* 键盘示意的实体材质与选色色谱。实际灯光颜色由灯效草稿提供。 */
-  --ccc-lighting-deck: #252527;
-  --ccc-lighting-well: #1d1d1f;
-  --ccc-lighting-cap: #333333;
-  --ccc-lighting-legend: #cccccc;
-  --ccc-lighting-wheel-size: 144px;
+  --ccc-lighting-deck: color-mix(in srgb, var(--ccc-hardware-art-black) 86%, var(--ccc-hardware-art-highlight));
+  --ccc-lighting-cap: var(--ccc-hardware-art-black);
+  --ccc-lighting-legend: var(--ccc-hardware-art-highlight);
+  --ccc-lighting-deck-highlight: color-mix(in srgb, var(--ccc-lighting-deck), var(--ccc-lighting-legend) 23%);
+  --ccc-lighting-deck-edge: color-mix(in srgb, var(--ccc-lighting-deck), var(--ccc-hardware-art-black) 65%);
+  --ccc-lighting-stage-light: color-mix(in srgb, var(--ccc-content), var(--ccc-display-art-violet) 9%);
+  --ccc-lighting-stage-shade: color-mix(in srgb, var(--ccc-content), var(--ccc-display-art-violet) 24%);
+  --ccc-lighting-stage-ink: color-mix(in srgb, var(--ccc-text), var(--ccc-display-art-violet) 35%);
 
   /* 设备配置的屏幕玻璃、光学背景与硬件通路示意。 */
   --ccc-display-art-metal-light: light-dark(#eef4fc, #7c8da5);
@@ -150,8 +155,16 @@
   --ccc-text-xl: 17px;
   --ccc-text-title: 21px;
   --ccc-text-reading: 24px;
+  --ccc-text-storage-title: clamp(var(--ccc-text-reading), 3.4cqw, 34px);
+  --ccc-text-workspace-title: clamp(28px, 5.1cqw, 53px);
+  --ccc-text-peripheral-name: clamp(var(--ccc-text-lg), 6cqw, 26px);
+  --ccc-text-peripheral-level: clamp(36px, 16cqw, 78px);
+  --ccc-text-battery-stage: clamp(42px, 10cqw, 104px);
+  --ccc-text-profile-mode: clamp(28px, 7.4cqw, 58px);
   --ccc-text-temperature: 34px;
   --ccc-text-mode: 40px;
+  --ccc-text-tuning-title: clamp(var(--ccc-text-reading), 6.4cqw, 29px);
+  --ccc-text-tuning-reading: clamp(var(--ccc-text-reading), 3.2cqw, 28px);
   --ccc-control-font: 400 var(--ccc-text-md)/1.29 var(--ccc-font-sans);
   --ccc-dialog-title-font: 600 var(--ccc-text-title)/1.19 var(--ccc-font-sans);
   --ccc-fact-label-font: 400 var(--ccc-text-md)/1.43 var(--ccc-font-sans);
@@ -239,43 +252,51 @@
   --ccc-motion-scan-loop: 3.6s;
   --ccc-motion-progress: 1.6s;
   --ccc-motion-spin: 800ms;
+  --ccc-motion-impeller: 3.6s;
+  --ccc-motion-keyboard-breath: 3.8s;
   --ccc-scrollbar-idle-delay: 900ms;
   --ccc-easing: cubic-bezier(0.4, 0, 0.2, 1);
 
 }
 
 [data-preset-palette="eco"] {
-  --ccc-preset-light: #d7ffeb;
-  --ccc-preset-mid: #69d2ae;
-  --ccc-preset-low: #238367;
-  --ccc-preset-deep: #115240;
+  --ccc-preset-light: #d6fbef;
+  --ccc-preset-mid: #64c7aa;
+  --ccc-preset-low: #217776;
+  --ccc-preset-deep: #143e50;
+  --ccc-preset-accent: #ffbe55;
   --ccc-motion-preset-loop: 3.6s;
   --ccc-preset-entry: translate(-32px, 18px) rotate(-12deg) scale(.83);
 }
 
 [data-preset-palette="quiet"] {
-  --ccc-preset-light: #e1edff;
-  --ccc-preset-mid: #81a7ed;
-  --ccc-preset-low: #466db8;
-  --ccc-preset-deep: #2a4384;
+  --ccc-preset-light: #faf7ff;
+  --ccc-preset-mid: #bbcce0;
+  --ccc-preset-low: #7a86a5;
+  --ccc-preset-deep: #46506b;
+  --ccc-preset-accent: #d7acb6;
   --ccc-motion-preset-loop: 4.8s;
   --ccc-preset-entry: translate(12px, 32px) rotate(-8deg) scale(.86);
 }
 
 [data-preset-palette="entertainment"] {
-  --ccc-preset-light: #f3dfff;
-  --ccc-preset-mid: #b279df;
-  --ccc-preset-low: #8350be;
-  --ccc-preset-deep: #503177;
+  --ccc-preset-rose: #ed83b5;
+  --ccc-mode-art-spectrum-blue: #719afc;
+  --ccc-preset-light: #f4ddff;
+  --ccc-preset-mid: #bc85f2;
+  --ccc-preset-low: #7950aa;
+  --ccc-preset-deep: #442c6a;
+  --ccc-preset-accent: #73f0c4;
   --ccc-motion-preset-loop: 2.8s;
   --ccc-preset-entry: rotate(-17deg) scale(.76);
 }
 
 [data-preset-palette="performance"] {
-  --ccc-preset-light: #fff0c4;
-  --ccc-preset-mid: #f1ac65;
-  --ccc-preset-low: #bd633b;
-  --ccc-preset-deep: #78391f;
+  --ccc-preset-light: #ffe1bd;
+  --ccc-preset-mid: #ff7950;
+  --ccc-preset-low: #c23d32;
+  --ccc-preset-deep: #742e39;
+  --ccc-preset-accent: #ffc454;
   --ccc-motion-preset-loop: 2.4s;
   --ccc-preset-entry: translate(-40px, 22px) scale(.92);
 }
@@ -320,10 +341,103 @@
   [data-preview-theme] { --ccc-field-edge: var(--ccc-control-edge); }
 }
 
-:is(.ccc-fan-workspace, .ccc-profile-curves) [data-fan="cpu"] { --ccc-fan-color: var(--ccc-chart-blue); }
-:is(.ccc-fan-workspace, .ccc-profile-curves) [data-fan="gpu1"] { --ccc-fan-color: var(--ccc-chart-teal); }
-:is(.ccc-fan-workspace, .ccc-profile-curves) [data-fan="gpu2"] { --ccc-fan-color: var(--ccc-chart-pink); }
-:is(.ccc-fan-workspace, .ccc-profile-curves) [data-fan="sys"] { --ccc-fan-color: var(--ccc-chart-purple); }
+/* 同一模块的图形、标记和图例继承这对端点。 */
+[data-palette="overview-cpu"] {
+  --ccc-series-from: light-dark(#46388e, #b5a1ff);
+  --ccc-series-to: light-dark(#1769a1, #75cdff);
+}
+[data-palette="overview-gpu"] {
+  --ccc-series-from: light-dark(#176348, #63d5b0);
+  --ccc-series-to: light-dark(#528016, #b6e47a);
+}
+[data-palette="power-budget"] {
+  --ccc-series-from: light-dark(#895026, #efb782);
+  --ccc-series-to: light-dark(#a95f38, #dc9062);
+}
+[data-palette="memory"] {
+  --ccc-series-from: light-dark(#633470, #d5a4e7);
+  --ccc-series-to: light-dark(#a23c73, #ff9cc0);
+}
+[data-palette="dial-cpu"] {
+  --ccc-series-from: light-dark(#673cba, #b394ff);
+  --ccc-series-to: light-dark(#c13a76, #ff93bd);
+}
+[data-palette="dial-gpu1"] {
+  --ccc-series-from: light-dark(#087a71, #58e4bf);
+  --ccc-series-to: light-dark(#2451a9, #87b7ff);
+}
+[data-palette="dial-gpu2"] {
+  --ccc-series-from: light-dark(#a1530d, #f5c35e);
+  --ccc-series-to: light-dark(#ab392f, #ff987c);
+}
+[data-palette="dial-sys"] {
+  --ccc-series-from: light-dark(#4b7133, #c4e188);
+  --ccc-series-to: light-dark(#187580, #73d8cb);
+}
+[data-palette="curve-cpu"] {
+  --ccc-series-from: light-dark(#935016, #f5ba7a);
+  --ccc-series-to: light-dark(#b54049, #ff999b);
+}
+[data-palette="curve-gpu1"] {
+  --ccc-series-from: light-dark(#1a6970, #6edacc);
+  --ccc-series-to: light-dark(#3b50a2, #a5b1ff);
+}
+[data-palette="curve-gpu2"] {
+  --ccc-series-from: light-dark(#5c478e, #c4a7f0);
+  --ccc-series-to: light-dark(#9a4589, #f19ed4);
+}
+[data-palette="curve-sys"] {
+  --ccc-series-from: light-dark(#466120, #c3d88b);
+  --ccc-series-to: light-dark(#337453, #8edbae);
+}
+[data-palette="profile-fan-cpu"] {
+  --ccc-series-from: light-dark(#814336, #efb4a0);
+  --ccc-series-to: light-dark(#ae535b, #f7a1ab);
+}
+[data-palette="profile-fan-gpu1"] {
+  --ccc-series-from: light-dark(#345178, #abc0ea);
+  --ccc-series-to: light-dark(#39738a, #8ed5df);
+}
+[data-palette="profile-fan-gpu2"] {
+  --ccc-series-from: light-dark(#60426b, #d3b1dc);
+  --ccc-series-to: light-dark(#915377, #edaeca);
+}
+[data-palette="profile-fan-sys"] {
+  --ccc-series-from: light-dark(#425d51, #adcbbd);
+  --ccc-series-to: light-dark(#6b712e, #d5d58a);
+}
+[data-palette="screen-brightness"] {
+  --ccc-series-from: light-dark(#92521e, #efb47d);
+  --ccc-series-to: light-dark(#aa6a08, #f7d36d);
+}
+[data-palette="low-battery-brightness"] {
+  --ccc-power-graph: light-dark(#664177, #c6a1d6);
+}
+[data-palette="battery-threshold"] {
+  --ccc-power-graph: light-dark(#7b4356, #e4a3bb);
+}
+[data-palette="profile-charge-start"] {
+  --ccc-power-graph: light-dark(#236560, #9ed7cc);
+}
+[data-palette="profile-charge-stop"] {
+  --ccc-power-graph: light-dark(#515383, #b9b7e9);
+}
+[data-palette="energy-schedule"] {
+  --ccc-power-graph: light-dark(#413b83, #ada0e7);
+}
+[data-palette="profile-energy-schedule"] {
+  --ccc-power-graph: light-dark(#503e72, #c3a7df);
+}
+[data-palette="windows-energy-schedule"] {
+  --ccc-power-graph: var(--ccc-battery-stage-ink);
+}
+
+@media (forced-colors: active) {
+  [data-palette] {
+    --ccc-series-from: Highlight;
+    --ccc-series-to: Highlight;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root {

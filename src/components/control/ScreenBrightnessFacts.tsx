@@ -6,7 +6,7 @@ import { powerPlanName } from "./power-plan-values";
 
 export function ScreenBrightnessFacts({ profile }: { profile: ScreenBrightnessProfile }) {
   const current = profile.current;
-  return <section className="ccc-screen-brightness-facts" aria-label="屏幕亮度策略事实">
+  return <section className="ccc-screen-brightness-facts" aria-label="屏幕亮度策略事实" data-palette="screen-brightness">
     <strong>屏幕亮度策略</strong>
     {current ? <>
       <div className="ccc-screen-brightness-current">

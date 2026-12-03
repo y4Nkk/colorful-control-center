@@ -28,8 +28,8 @@ impl Dchu {
     pub fn read_settings(&self, page: i32, offset: i32, length: usize) -> Result<Vec<u8>> {
         self.0.read_settings(page, offset, length)
     }
-    pub fn dust_running(&self) -> Result<Option<bool>> {
-        self.0.dust_running()
+    pub fn firmware_fan_cycle_running(&self) -> Result<Option<bool>> {
+        self.0.firmware_fan_cycle_running()
     }
     pub fn fan_offset_raw(&self) -> Result<u8> {
         self.0.read_fan_offset(firmware::reviewed_dsdt())

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
-import { setPickerColor } from "./color-picker.mjs";
+import { colorHex, keyboardColor, setKeyboardColor } from "./keyboard-lighting.mjs";
 import { openWorkspace } from "./workspace.mjs";
 
 const title = "键盘与灯光";
@@ -58,7 +58,7 @@ test("首次切入时分包和设备读取共用加载状态，未支持的灯�
   await expect(loading(page)).toHaveCount(0);
 });
 
-test("逐键灯光的首读失败后呈现页面和重读入口", async ({ page }) => {
+test("逐键灯光首读失败时显示错误，状态事件触发自动恢复", async ({ page }) => {
   await page.evaluate(() => { window.__uiFixture.family = "perkey"; });
   await holdRead(page, "read_perkey_lighting");
   await openWorkspace(page, title);
@@ -71,7 +71,7 @@ test("逐键灯光的首读失败后呈现页面和重读入口", async ({ page 
   await expect(perkey.getByRole("alert")).toContainText("隔离逐键读取失败");
   await expect(workspace(page).getByRole("region", { name: "灯光策略与外围灯区", exact: true })).toBeVisible();
   await expect(loading(page)).toHaveCount(0);
-  await perkey.getByRole("button", { name: "重新读取逐键灯", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(perkey.getByRole("slider", { name: "逐键亮度", exact: true })).toBeVisible();
   await expect(perkey.getByRole("alert")).toHaveCount(0);
 });
@@ -81,7 +81,7 @@ test("切回时直接恢复灯区草稿和滚动位置，读回完成后原位�
   const panel = workspace(page).getByRole("region", { name: "键盘灯光", exact: true });
   const selectedZone = panel.locator('[data-keyboard-zone="2"]');
   await panel.getByRole("tab", { name: "右区", exact: true }).click();
-  await setPickerColor(panel, "右区颜色", "#123456");
+  await setKeyboardColor(panel, "右区颜色", "#123456");
   const viewport = workspace(page).locator(".ccc-scroll-viewport");
   await viewport.evaluate(async element => {
     element.scrollTop = 120;
@@ -96,6 +96,7 @@ test("切回时直接恢复灯区草稿和滚动位置，读回完成后原位�
   await expect(loading(page)).toHaveCount(0);
   await expect(selectedZone).toHaveAttribute("data-selected", "true");
   await expect(selectedZone).toHaveAttribute("data-zone-color", "#123456");
+  await expect(colorHex(keyboardColor(panel, "右区颜色"))).toHaveValue("#123456");
   await expect(selectedZone).toHaveAttribute("data-zone-brightness", "3");
   expect(await viewport.evaluate(element => element.scrollTop)).toBe(120);
 

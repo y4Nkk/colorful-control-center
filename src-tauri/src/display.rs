@@ -4,6 +4,8 @@ use serde::Serialize;
 use std::sync::Mutex;
 #[path = "display/automatic/mod.rs"]
 pub(crate) mod automatic;
+#[path = "display/brightness.rs"]
+pub(crate) mod brightness;
 #[path = "display/guardian/mod.rs"]
 pub mod guardian;
 #[path = "display/model.rs"]
@@ -70,6 +72,7 @@ struct State {
     trial: Option<Trial>,
     retained: Option<Retained>,
     automatic_outcome: Option<AutomaticOutcome>,
+    brightness_pending: bool,
     error: Option<String>,
 }
 impl State {
@@ -124,11 +127,15 @@ pub struct Controller {
     io: Box<dyn Access>,
     state: Mutex<State>,
     guards: Box<dyn guardian::Factory>,
+    brightness_jobs: brightness::Jobs,
 }
 impl Controller {
     pub fn trial_pending(&self) -> Result<bool> {
         let state = self.lock()?;
         Ok(state.trial.is_some() || state.retained.is_some() || state.automatic_outcome.is_some())
+    }
+    fn brightness_pending(&self) -> Result<bool> {
+        Ok(self.lock()?.brightness_pending)
     }
     pub fn apply_runtime(
         &self,
@@ -187,6 +194,7 @@ impl Controller {
             io: Box::new(io),
             state: Mutex::new(State::default()),
             guards: Box::new(guards),
+            brightness_jobs: brightness::Jobs::default(),
         }
     }
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, State>> {

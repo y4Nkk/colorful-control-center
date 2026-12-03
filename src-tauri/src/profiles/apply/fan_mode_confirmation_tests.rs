@@ -125,13 +125,14 @@ fn unconfirmed_compensation_reports_both_errors_and_can_be_retried() {
     f.device.0.lock().unwrap().fan_readbacks_on_commands =
         [[0x80; 8].into(), [0xff; 8].into()].into();
     let _write = f.hal.begin_write().unwrap();
+    let before = fanctl::checkpoint(&f.hal, false).unwrap();
     let error = fanctl::set_mode(&f.hal, 0).unwrap_err().to_string();
     for detail in ["0x80", "恢复失败", "0xff"] {
         assert!(error.contains(detail), "{error}");
     }
     assert!(!error.contains("已恢复写入前状态"), "{error}");
     f.device.0.lock().unwrap().fan_readbacks.clear();
-    f.restore_fan(fanctl::RestoreTarget::Initial).unwrap();
+    fanctl::restore_checkpoint(&f.hal, &before).unwrap();
     let state = f.device.0.lock().unwrap();
     assert_eq!(mode_writes(&state.events), ["0", "2", "2"]);
     assert_eq!((state.fan_mode, state.pages[4][5]), (2, 8));
@@ -147,28 +148,6 @@ fn a_transport_failure_never_redelivers_the_requested_mode() {
     let state = f.device.0.lock().unwrap();
     assert_eq!(mode_writes(&state.events), ["0", "2"]);
     assert_eq!((state.fan_mode, state.pages[4][5]), (2, 8));
-}
-
-#[test]
-fn firmware_defaults_commit_only_after_the_reissued_auto_is_confirmed() {
-    let f = silent_fan();
-    let defaults = {
-        let mut state = f.device.0.lock().unwrap();
-        let defaults = state.fan_curves;
-        state.fan_curves[0][1] = 65;
-        state.pages[4][7] = 40;
-        state.offset_raw = 102;
-        state.ignored_fan_writes = 1;
-        defaults
-    };
-    let _write = f.hal.begin_write().unwrap();
-    f.restore_fan(fanctl::RestoreTarget::FirmwareDefault)
-        .unwrap();
-    let state = f.device.0.lock().unwrap();
-    assert_eq!(mode_writes(&state.events), ["0", "0"]);
-    assert_eq!((state.fan_mode, state.pages[4][5]), (0, 0));
-    assert_eq!((state.offset_raw, state.pages[4][7]), (0, 0));
-    assert_eq!(state.fan_curves, defaults);
 }
 
 #[test]

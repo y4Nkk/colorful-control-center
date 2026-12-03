@@ -1,5 +1,6 @@
 name: 功能建议
 description: 提议功能或改进现有界面与操作
+labels: ["enhancement"]
 body:
   - type: textarea
     id: goal

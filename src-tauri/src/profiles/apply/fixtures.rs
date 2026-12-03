@@ -41,7 +41,6 @@ pub struct State {
     pub pd_level: [u8; 2],
     pub fail_pd: usize,
     pub fail_plan: bool,
-    pub fail_default: bool,
     pub fail_mode_save: bool,
     pub fail_option_save: Option<(u8, usize)>,
     pub pages: [[u8; 256]; 16],
@@ -72,8 +71,6 @@ pub struct State {
     pub cpu_temperature: u8,
     pub gpu_khz: i32,
     pub dust_running: bool,
-    pub fail_dust_commands: usize,
-    pub fail_dust_save: bool,
     pub keyboard_live: [u8; 5],
     pub keyboard_boot_supported: bool,
     pub fail_keyboard_save: bool,
@@ -177,7 +174,6 @@ pub struct Fixture {
     pub gpu: GpuController,
     pub light_bar: crate::lighting::lightbar::Controller,
     pub multi_zone: crate::lighting::multizone::Controller,
-    pub dust: crate::fanctl::dust::Controller,
     pub keyboard: crate::keyboard::Controller,
     pub microphones: crate::microphone::Controller,
     pub touchpad: crate::touchpad::Controller,
@@ -221,7 +217,6 @@ impl Device {
                 .map(|id| (id, [0, 1]))
                 .collect(),
             fail_plan: false,
-            fail_default: false,
             fail_mode_save: false,
             fail_option_save: None,
             pages,
@@ -252,8 +247,6 @@ impl Device {
             cpu_temperature: 50,
             gpu_khz: 135_000,
             dust_running: false,
-            fail_dust_commands: 0,
-            fail_dust_save: false,
             keyboard_live: [0; 5],
             keyboard_boot_supported: false,
             fail_keyboard_save: false,
@@ -264,11 +257,6 @@ impl Device {
     }
 }
 impl Fixture {
-    pub(super) fn restore_fan(&self, target: crate::fanctl::RestoreTarget) -> anyhow::Result<()> {
-        let expected = crate::fanctl::read_restore_view(&self.hal)?.restore_revision;
-        crate::fanctl::restore(&self.hal, target, &expected)
-    }
-
     pub fn with_energy(mut self, value: u8) -> Self {
         self.hal.reviewed_dsdt = true;
         let mut state = self.device.0.lock().unwrap();
@@ -302,7 +290,6 @@ impl Fixture {
             gpu,
             light_bar: Default::default(),
             multi_zone: Default::default(),
-            dust: Default::default(),
             keyboard: Default::default(),
             touchpad: crate::touchpad::Controller::default().with_test_io(touchpad_io.clone()),
             touchpad_io,

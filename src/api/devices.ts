@@ -11,6 +11,9 @@ export interface DisplayProfile {
   error: string | null; blockedReason: string | null;
 }
 export type DisplayPending = NonNullable<DisplayProfile["pending"]>;
+export interface DisplayBrightness { panel: string; current: number; levels: number[] }
+export type DisplayBrightnessStatus = { kind: "external" | "unavailable" }
+  | { kind: "ready"; brightness: DisplayBrightness };
 export type OemModeGpuValues = Pick<GpuPowerDevice, "enabled" | "automaticPowerOff">;
 export interface OemModeGpuAction { stage: "beforeMode" | "afterMode"; target: OemModeGpuValues }
 export interface OemModeGpuState { id: string; name: string; target: OemModeGpuValues }
@@ -28,7 +31,6 @@ export interface AutomaticRefreshStatus {
   listenerOnline: boolean; sleeping: boolean; blockedReason: string | null; issue: string | null;
 }
 export interface GpuPowerDevice { id: string; name: string; enabled: boolean; automaticPowerOff: boolean; problem: number; drivesDisplay: boolean; canDisable: boolean }
-export interface GpuPowerProfile { devices: GpuPowerDevice[] }
 export type GraphicsModeVerification = "uncertain" | "pendingReboot" | "confirmed" | "notApplied";
 export interface GraphicsModeProfile {
   current: { mode: number; availableMask: number } | null;
@@ -39,6 +41,9 @@ export const readGraphicsMode = (): Promise<GraphicsModeProfile> => invoke("read
 export const applyGraphicsMode = (expectedRevision: string, target: number): Promise<void> => invoke("apply_graphics_mode", { request: { expectedRevision, target } });
 export const rebootForGraphicsMode = (expectedRevision: string): Promise<void> => invoke("reboot_for_graphics_mode", { expectedRevision });
 export const readDisplayModes = (): Promise<DisplayProfile> => invoke("read_display_modes");
+export const readDisplayBrightness = (device: string): Promise<DisplayBrightnessStatus> => invoke("read_display_brightness", { device });
+export const applyDisplayBrightness = (request: { device: string; panel: string; expectedCurrent: number; target: number }): Promise<void> =>
+  invoke("apply_display_brightness", { request });
 export const readAutomaticDisplayTrial = (): Promise<DisplayPending | null> => invoke("read_automatic_display_trial");
 export const readAutomaticRefresh = (): Promise<AutomaticRefreshStatus> => invoke("read_automatic_refresh");
 export const enableAutomaticRefresh = (expectedRevision: string): Promise<void> => invoke("enable_automatic_refresh", { expectedRevision });
@@ -48,8 +53,6 @@ export const applyDisplayRefresh = (expected: DisplayMode, frequency: number): P
 export const applyDisplayRotation = (expected: DisplayMode): Promise<void> => invoke("apply_display_rotation", { expected });
 export const keepDisplayMode = (trialId: number, expected: DisplayMode): Promise<void> => invoke("keep_display_mode", { trialId, expected });
 export const cancelDisplayTrial = (trialId: number): Promise<void> => invoke("cancel_display_trial", { trialId });
-export const readGpuPower = (): Promise<GpuPowerProfile> => invoke("read_gpu_power");
-export const applyGpuPower = (expected: GpuPowerDevice, enabled: boolean): Promise<void> => invoke("apply_gpu_power", { expected, enabled });
 
 export type PdEncoding = "legacyZeroBased" | "legacyOneBased" | "adapterV1";
 export interface PowerDeliveryTarget {

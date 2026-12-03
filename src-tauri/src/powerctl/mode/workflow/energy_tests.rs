@@ -102,7 +102,7 @@ fn permission_can_read_dchu_at_each_mode_write_stage() {
     let plan = checkpoint_for_profile(&f.hal, 2, Some(&preferences)).unwrap();
     plan.execute_guarded(&f.hal, &mut || {
         assert!(f.hal.test_dchu_available(), "模式许可持有 DCHU 锁");
-        fanctl::dust::ensure_manual_allowed(&f.hal)?;
+        fanctl::ensure_manual_allowed(&f.hal)?;
         f.device.0.lock().unwrap().events.push("PERMIT".into());
         Ok(())
     })

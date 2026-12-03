@@ -5,8 +5,6 @@ mod battery_tests;
 mod cover_tests;
 #[path = "display_tests.rs"]
 mod display_tests;
-#[path = "dust_tests.rs"]
-mod dust_tests;
 #[path = "energy_tests.rs"]
 mod energy_tests;
 #[path = "fan_mode_confirmation_tests.rs"]
@@ -78,31 +76,18 @@ fn manual_review_reports_live_cpu_values_and_blocks_locked_targets_without_outpu
 }
 
 #[test]
-fn runtime_profile_applies_real_domain_and_user_restore_keeps_first_raw_baseline() {
+fn runtime_profile_applies_precise_values_without_saving_them() {
     let f = Fixture::new();
-    let original = f.device.0.lock().unwrap().power;
     let result = apply_settings(&f.hal, &f.gpu, f.devices(), &settings()).unwrap();
     assert!(result.iter().any(|s| s.step == "即时 CPU 调校" && s.ok));
-    {
-        let state = f.device.0.lock().unwrap();
-        assert_eq!(
-            msr::decode_power_limits(state.power, 0.125),
-            (80.125, 120.0)
-        );
-        assert_eq!(&state.voltage[..2], &[-70, -30]);
-        assert_eq!(state.pages[6][32], 0);
-        assert!(!state.events.iter().any(|s| s.starts_with("PAGE")));
-    }
-    let mut second = settings();
-    second.runtime_cpu.as_mut().unwrap().pl1_w = Some(75.0);
-    apply_settings(&f.hal, &f.gpu, f.devices(), &second).unwrap();
-    assert_eq!(f.hal.recovery().unwrap().runtime_pl, Some(original));
-    {
-        let _write = f.hal.begin_write().unwrap();
-        powerctl::restore(&f.hal).unwrap();
-    }
-    assert_eq!(f.device.0.lock().unwrap().power, original);
-    assert_eq!(&f.device.0.lock().unwrap().voltage[..2], &[-51, -26]);
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(
+        msr::decode_power_limits(state.power, 0.125),
+        (80.125, 120.0)
+    );
+    assert_eq!(&state.voltage[..2], &[-70, -30]);
+    assert_eq!(state.pages[6][32], 0);
+    assert!(!state.events.iter().any(|s| s.starts_with("PAGE")));
 }
 
 #[test]
@@ -147,10 +132,6 @@ fn unchanged_locked_cpu_allows_other_domains_without_cpu_target_writes() {
     };
     let result = apply_settings(&f.hal, &f.gpu, f.devices(), &settings).unwrap();
     assert!(result.iter().all(|s| s.ok));
-    {
-        let _write = f.hal.begin_write().unwrap();
-        powerctl::restore(&f.hal).unwrap();
-    }
     let state = f.device.0.lock().unwrap();
     assert!(state.events.iter().any(|s| s == "GPU:60000"));
     assert!(
@@ -214,9 +195,8 @@ fn ignored_runtime_voltage_stops_later_domains_and_restores_partial_cpu_write() 
 }
 
 #[test]
-fn failed_runtime_restore_is_reported_and_user_retry_retains_exact_baseline() {
+fn failed_power_rollback_is_reported_and_voltage_rollback_continues() {
     let f = Fixture::new();
-    let original = f.device.0.lock().unwrap().power;
     {
         let mut state = f.device.0.lock().unwrap();
         state.ignore_gt_target = true;
@@ -229,14 +209,6 @@ fn failed_runtime_restore_is_reported_and_user_retry_retains_exact_baseline() {
             .any(|s| s.step == "恢复即时 CPU" && !s.ok && s.message.contains("injected"))
     );
     assert_eq!(&f.device.0.lock().unwrap().voltage[..2], &[-51, -26]);
-    assert_eq!(f.hal.recovery().unwrap().runtime_pl, Some(original));
-    f.device.0.lock().unwrap().fail_restore_pl = false;
-    {
-        let _write = f.hal.begin_write().unwrap();
-        powerctl::restore(&f.hal).unwrap();
-    }
-    assert_eq!(f.device.0.lock().unwrap().power, original);
-    assert!(f.hal.recovery().unwrap().runtime_pl.is_none());
 }
 
 #[test]
@@ -258,36 +230,6 @@ fn capture_and_json_keep_runtime_precision_separate_from_saved_values() {
     let decoded: ProfileSettings = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded.runtime_cpu, Some(runtime));
     assert!(f.device.0.lock().unwrap().events.is_empty());
-}
-
-#[test]
-fn saved_settings_restore_the_original_trigger_last_across_multiple_edits() {
-    let f = Fixture::new();
-    let _write = f.hal.begin_write().unwrap();
-    powerctl::apply_saved(
-        &f.hal,
-        powerctl::CpuControls {
-            pl1_w: Some(70.0),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    powerctl::apply_saved(
-        &f.hal,
-        powerctl::CpuControls {
-            gt_offset_mv: Some(-20),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(f.device.0.lock().unwrap().pages[6][32], 1);
-    f.device.0.lock().unwrap().events.clear();
-    powerctl::restore(&f.hal).unwrap();
-    let state = f.device.0.lock().unwrap();
-    assert_eq!(state.pages[6][33..37], 65i32.to_le_bytes());
-    assert_eq!(state.pages[6][69..73], 0i32.to_le_bytes());
-    assert_eq!(state.pages[6][32], 0);
-    assert_eq!(state.events.last().unwrap(), "PAGE6:32:[0]");
 }
 
 #[test]
@@ -445,30 +387,25 @@ fn console_saved_partial_write_restores_all_fields_and_original_flag() {
             .to_string()
             .contains("已恢复")
     );
-    assert_eq!(f.device.0.lock().unwrap().pages[6], before);
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(state.pages[6], before);
+    assert_eq!(state.events.last().unwrap(), "PAGE6:32:[0]");
 }
 
 #[test]
-fn early_saved_failure_keeps_cpu_baseline_when_mode_changed_it_and_restore_failed() {
+fn early_saved_failure_rolls_back_cpu_changes_from_the_mode() {
     let f = Fixture::new();
     let original = f.device.0.lock().unwrap().power;
-    {
-        let mut state = f.device.0.lock().unwrap();
-        state.fail_saved = true;
-        state.fail_restore_pl = true;
-    }
+    f.device.0.lock().unwrap().fail_saved = true;
     let mut wanted = settings();
     wanted.oem_power_mode = Some(2);
     wanted.gt_offset_mv = Some(-20);
     let steps = apply_settings(&f.hal, &f.gpu, f.devices(), &wanted).unwrap();
     assert!(!steps.iter().any(|s| s.step == "即时 CPU 调校"));
-    assert!(steps.iter().any(|s| s.step == "恢复即时 CPU" && !s.ok));
-    assert_eq!(f.hal.recovery().unwrap().runtime_pl, Some(original));
-    f.device.0.lock().unwrap().fail_restore_pl = false;
-    let _write = f.hal.begin_write().unwrap();
-    powerctl::restore(&f.hal).unwrap();
-    assert_eq!(f.device.0.lock().unwrap().power, original);
-    assert_eq!(&f.device.0.lock().unwrap().voltage[..2], &[-51, -26]);
+    assert!(steps.iter().any(|s| s.step == "恢复即时 CPU" && s.ok));
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(state.power, original);
+    assert_eq!(&state.voltage[..2], &[-51, -26]);
 }
 
 #[test]

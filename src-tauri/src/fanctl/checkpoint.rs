@@ -60,22 +60,6 @@ impl FanCheckpoint {
         self.package
             .ok_or_else(|| anyhow!("缺少已读取的即时两点曲线"))
     }
-    pub(super) fn has_tables(&self) -> bool {
-        self.package.is_some() || self.rpm_pairs.is_some()
-    }
-    pub(super) fn with_rpm_tables(mut self, pairs: Vec<ccc_core::rpm::Pair>) -> Self {
-        self.rpm_pairs = Some(pairs);
-        self
-    }
-    pub(super) fn check_restorable_from(&self, current: &Self) -> Result<()> {
-        ensure!(
-            (self.package.is_none() || current.package.is_some())
-                && (self.rpm_pairs.is_none() || current.rpm_pairs.is_some())
-                && (self.offset_raw.is_none() || current.offset_raw.is_some()),
-            "缺少恢复前的即时曲线或偏移，请重新读取设备状态"
-        );
-        Ok(())
-    }
 }
 
 pub fn checkpoint(hal: &Hal, include_curve: bool) -> Result<FanCheckpoint> {
@@ -137,18 +121,10 @@ pub(super) fn capture(
 
 pub(super) fn read_two_point(io: &Dchu, reviewed_dsdt: bool) -> Result<[u8; 256]> {
     let info = io.read_fan_info()?;
-    read_two_point_from(io, reviewed_dsdt, &info)
-}
-
-pub(super) fn read_two_point_from(
-    io: &Dchu,
-    reviewed_dsdt: bool,
-    info: &[u8; 256],
-) -> Result<[u8; 256]> {
-    let bitmap = ccc_core::fan_sensors::fan_channels(info)
+    let bitmap = ccc_core::fan_sensors::fan_channels(&info)
         .filter(|bits| bits & 8 == 0)
         .ok_or_else(|| anyhow!("EC 两点曲线通道不明"))?;
-    io.read_fan_curve_package(reviewed_dsdt, info, bitmap)
+    io.read_fan_curve_package(reviewed_dsdt, &info, bitmap)
 }
 
 pub(super) fn write_two_point(io: &Dchu, reviewed_dsdt: bool, package: &[u8; 256]) -> Result<()> {
@@ -168,7 +144,6 @@ pub(super) fn edit_two_point(
     patches: &[Patch],
 ) -> Result<()> {
     let original = before.two_point_package()?;
-    remember_baseline(hal, before)?;
     hal.with_dchu(|io| {
         super::require_custom_mode(io.read_fan_mode()?)?;
         let result = (|| -> Result<()> {
@@ -186,63 +161,13 @@ pub(super) fn edit_two_point(
     })
 }
 
-pub(super) fn remember_baseline(hal: &Hal, before: &FanCheckpoint) -> Result<()> {
-    let mut state = hal.recovery()?;
-    if let Some(initial) = &mut state.fan {
-        initial.package = initial.package.or(before.package);
-        if initial.rpm_pairs.is_none() {
-            initial.rpm_pairs.clone_from(&before.rpm_pairs);
-        }
-        initial.offset_raw = initial.offset_raw.or(before.offset_raw);
-        settings::remember(&mut initial.fields, before.fields.clone());
-    } else {
-        let mut initial = before.clone();
-        initial.software = None;
-        state.fan = Some(initial);
-    }
-    Ok(())
-}
-
-pub(super) fn remember_preset_baseline(hal: &Hal, before: &FanCheckpoint) -> Result<()> {
-    let fields = before
-        .fields
-        .iter()
-        .filter(|field| {
-            matches!(
-                field.offset,
-                saved::MODE_OFFSET
-                    | saved::FAN_OFFSET
-                    | saved::ENTERTAINMENT_QUIET_OFFSET
-                    | saved::MODE_SLOTS_OFFSET
-            )
-        })
-        .cloned()
-        .collect();
-    remember_baseline(
-        hal,
-        &FanCheckpoint {
-            software: None,
-            package: None,
-            rpm_pairs: None,
-            fields,
-            mode: before.mode,
-            offset_raw: before.offset_raw,
-        },
-    )
-}
-
 pub(super) fn transact(
     hal: &Hal,
     before: &FanCheckpoint,
     attempt: impl FnOnce(&Dchu) -> Result<()>,
 ) -> Result<()> {
     software::stop_safely(hal)?;
-    remember_baseline(hal, before)?;
-    with_rollback(hal, before, hal.with_dchu(attempt))
-}
-
-pub(super) fn with_rollback(hal: &Hal, before: &FanCheckpoint, result: Result<()>) -> Result<()> {
-    if let Err(error) = result {
+    if let Err(error) = hal.with_dchu(attempt) {
         let recovery = restore_checkpoint(hal, before).map_err(|error| format!("{error:#}"));
         bail!(with_recovery(format!("{error:#}"), recovery));
     }

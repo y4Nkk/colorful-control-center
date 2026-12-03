@@ -69,7 +69,20 @@ test("越界的固件编号显示未知，禁用四档切换", async ({ page }) 
   await expect(presets).toContainText("无法确认恢复前态");
 });
 
-test("回读从娱乐换到性能时紫色轨迹淡出，风刃分层入场后继续掠光", async ({ page }, info) => {
+async function expectMaterialHighlight(layer) {
+  const light = await layer.evaluate(group => {
+    const sample = document.createElementNS("http://www.w3.org/2000/svg", "stop");
+    sample.style.stopColor = "var(--ccc-preset-light)";
+    group.append(sample);
+    const color = getComputedStyle(sample).stopColor;
+    sample.remove();
+    return color;
+  });
+  await expect(layer.locator('linearGradient[id$="-ribbon-light"] stop').first()).toHaveCSS("stop-color", light);
+  return light;
+}
+
+test("回读从娱乐换到性能时光谱结淡出，金色脉冲沿环心向右上方前进", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
@@ -86,8 +99,7 @@ test("回读从娱乐换到性能时紫色轨迹淡出，风刃分层入场后�
   await expect(artwork).toHaveAttribute("data-preset-palette", "entertainment");
   await expect(backdropFor(panel(page))).toHaveAttribute("data-preset-palette", "entertainment");
   expect(await drawing.evaluate(group => group.getAnimations().length)).toBe(0);
-  expect(await incoming.locator(".ccc-preset-orbit-light:not([data-orbit])").evaluate(path => path.getAnimations()[0].animationName))
-    .toBe("ccc-preset-orbit");
+  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-knot-turn");
 
   await artwork.evaluate(svg => {
     const freeze = event => {
@@ -111,31 +123,30 @@ test("回读从娱乐换到性能时紫色轨迹淡出，风刃分层入场后�
   const outgoing = artwork.locator(".ccc-preset-layer[data-outgoing]");
   await expect(outgoing).toHaveAttribute("data-preset-palette", "entertainment");
   await expect(outgoing.locator(".ccc-preset-drawing")).not.toHaveCSS("opacity", "1");
-  await expect(outgoing.locator('linearGradient[id$="-glass"] stop').first()).toHaveCSS("stop-color", "rgb(243, 223, 255)");
-  await expect(incoming.locator('linearGradient[id$="-glass"] stop').first()).toHaveCSS("stop-color", "rgb(255, 240, 196)");
-  const ribbonPositions = await incoming.locator(".ccc-preset-wind").evaluateAll(ribbons =>
-    ribbons.map(ribbon => getComputedStyle(ribbon).transform));
-  expect(new Set(ribbonPositions).size).toBe(3);
+  expect(await expectMaterialHighlight(incoming)).not.toBe(await expectMaterialHighlight(outgoing));
+  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-accelerator-compress");
   await panel(page).screenshot({ path: info.outputPath("preset-entertainment-to-performance.png") });
   await artwork.evaluate(svg => { for (const motion of svg.getAnimations({ subtree: true })) motion.play(); });
   await expect(outgoing).toHaveCount(0);
-  const glint = await incoming.locator('[data-wind="main"] .ccc-preset-glint').evaluate(path => {
-    const [motion] = path.getAnimations();
+  const transit = await incoming.locator('[data-preset-detail="axial-pulse"]').evaluate(pulse => {
+    const [motion] = pulse.getAnimations();
     const { delay, duration, iterations } = motion.effect.getTiming();
     motion.pause();
     motion.currentTime = delay + duration * .28;
-    const first = getComputedStyle(path).strokeDashoffset;
+    const first = pulse.getBoundingClientRect();
     motion.currentTime = delay + duration * .56;
-    const second = getComputedStyle(path).strokeDashoffset;
-    const visible = Number(getComputedStyle(path).opacity) > 0;
+    const second = pulse.getBoundingClientRect();
+    const visible = Number(getComputedStyle(pulse).opacity) > 0;
     motion.play();
-    return { changing: first !== second, visible, iterations };
+    return { advancing: second.x > first.x && second.y < first.y, visible, iterations };
   });
-  expect(glint).toEqual({ changing: true, visible: true, iterations: Infinity });
+  expect(transit).toEqual({ advancing: true, visible: true, iterations: Infinity });
   await expect(current).toHaveText("性能模式");
+  const previousArtwork = await artwork.elementHandle();
   await openWorkspace(page, "概览");
-  const hiddenArtwork = page.locator('section[aria-label="预设模式"] .ccc-preset-artwork');
-  expect(await hiddenArtwork.evaluate(svg => svg.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(await previousArtwork.evaluate(svg => ({
+    retained: svg.isConnected, hidden: !!svg.closest("[hidden]"), animations: svg.getAnimations({ subtree: true }).length,
+  }))).toEqual({ retained: true, hidden: true, animations: 0 });
   const drawings = page.locator("svg.ccc-preset-artwork .ccc-preset-drawing");
   await expect(drawings).toHaveCount(2);
   expect(await drawings.evaluateAll(layers => layers.every(layer => [...layer.querySelectorAll("[href]")].every(node =>
@@ -150,39 +161,41 @@ test("四档动效各有节奏，主体和动态细节保留在画幅内", async
   await openWorkspace(page, "性能与散热");
   const artwork = artworkFor(page);
   const durations = new Set();
-  for (const [name, kind, subject, ornament, property] of [
-    ["性能", "performance", '[data-wind="main"] .ccc-preset-wind-blade', ".ccc-preset-glint", "stroke-dashoffset"],
-    ["娱乐", "entertainment", ".ccc-preset-planet", '[data-orbit="rear"]', "stroke-dashoffset"],
-    ["省电", "eco", '[data-leaf="main"]', ".ccc-preset-glint", "stroke-dashoffset"],
-    ["安静", "quiet", ".ccc-preset-moon", ".ccc-preset-water", "transform"],
+  for (const [name, kind, primaryMotion, detailMotion, property] of [
+    ["性能", "performance", "ccc-accelerator-compress", "ccc-accelerator-pulse", "transform"],
+    ["娱乐", "entertainment", "ccc-knot-turn", "ccc-knot-glint", "opacity"],
+    ["省电", "eco", "ccc-loop-float", "ccc-loop-runner", "stroke-dashoffset"],
+    ["安静", "quiet", "ccc-field-damp", "ccc-field-crest", "stroke-dashoffset"],
   ]) {
     if (kind !== "performance") await preset(page, name).click();
     await expect(artwork).toHaveAttribute("data-preset-palette", kind);
     await expect(artwork).not.toHaveAttribute("data-switching", "true");
-    const sample = await artwork.evaluate((svg, { subject, ornament, property }) => {
+    await expect(artwork.locator("[data-preset-subject]")).toHaveCSS("animation-name", primaryMotion);
+    await expect(artwork.locator("[data-preset-detail]")).toHaveCSS("animation-name", detailMotion);
+    const sample = await artwork.evaluate((svg, property) => {
       const drawing = svg.querySelector(".ccc-preset-drawing");
-      const main = svg.querySelector(subject);
-      const accent = svg.querySelector(ornament);
+      const main = svg.querySelector("[data-preset-subject]");
+      const accent = svg.querySelector("[data-preset-detail]");
       const [primary] = main.getAnimations();
       const { duration } = primary.effect.getTiming();
       const animations = svg.getAnimations({ subtree: true });
       const viewport = svg.getBoundingClientRect();
       animations.forEach(animation => animation.pause());
-      const frames = [0, .15, .30, .45, .60, .75, .90].map(phase => {
-        animations.forEach(animation => { animation.currentTime = duration * phase; });
-        const { x, y, width, height } = main.getBoundingClientRect();
+      const frames = Array.from({ length: 20 }, (_, i) => i / 20).map(phase => {
+        animations.forEach(animation => {
+          const timing = animation.effect.getTiming();
+          animation.currentTime = timing.delay + timing.duration * phase;
+        });
         const bounds = drawing.getBoundingClientRect();
-        return { x: x + width / 2, y: y + height / 2, accent: getComputedStyle(accent).getPropertyValue(property),
+        return { subject: getComputedStyle(main).transform, accent: getComputedStyle(accent).getPropertyValue(property),
           fits: bounds.left >= viewport.left && bounds.right <= viewport.right &&
             bounds.top >= viewport.top && bounds.bottom <= viewport.bottom };
       });
       animations.forEach(animation => animation.play());
-      const xs = frames.map(frame => frame.x);
-      const ys = frames.map(frame => frame.y);
-      return { duration, travel: Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
+      return { duration, subjectFrames: new Set(frames.map(frame => frame.subject)).size,
         accentFrames: new Set(frames.map(frame => frame.accent)).size, fits: frames.every(frame => frame.fits) };
-    }, { subject, ornament, property });
-    expect(sample.travel, name).toBeGreaterThan(6);
+    }, property);
+    expect(sample.subjectFrames, name).toBeGreaterThan(2);
     expect(sample.accentFrames, name).toBeGreaterThan(2);
     expect(sample.fits, name).toBe(true);
     durations.add(sample.duration);
@@ -190,7 +203,7 @@ test("四档动效各有节奏，主体和动态细节保留在画幅内", async
   expect(durations.size).toBe(4);
 });
 
-test("四档 SVG 保留独立轮廓，档名与选项使用共享文字色", async ({ page }, info) => {
+test("四档 SVG 保留独立轮廓，分段选项与档名在高对比度下可读", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await openWorkspace(page, "性能与散热");
@@ -216,6 +229,18 @@ test("四档 SVG 保留独立轮廓，档名与选项使用共享文字色", asy
     expect(titleLines, name).toBe(1);
     await expect(current).toHaveCSS("background-image", "none");
     await expect(artwork).not.toHaveAttribute("data-switching", "true");
+    const missingPaint = await drawing.evaluate(group => {
+      const missing = new Set();
+      for (const node of group.querySelectorAll("*")) {
+        for (const attribute of node.attributes) {
+          for (const match of attribute.value.matchAll(/url\(#([^)]+)\)/g)) {
+            if (!group.contains(document.getElementById(match[1]))) missing.add(match[1]);
+          }
+        }
+      }
+      return [...missing];
+    });
+    expect(missingPaint, name).toEqual([]);
     silhouettes.add(JSON.stringify(await drawing.locator("path:not(defs path)").evaluateAll(paths =>
       paths.filter(path => path.getAttribute("opacity") !== "0").map(path => path.getAttribute("d")))));
     await panel(page).screenshot({ path: info.outputPath(`preset-${kind}.png`) });
@@ -245,8 +270,8 @@ for (const [name, systemMotion, appMotion] of [["系统", "reduce", "system"], [
     await expect(artwork.locator(".ccc-preset-drawing")).toHaveCSS("opacity", "1");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => { document.documentElement.dataset.motion = "system"; });
-    expect(await artwork.evaluate(svg => svg.getAnimations({ subtree: true }).map(motion => motion.animationName).sort()))
-      .toEqual(["ccc-preset-orbit", "ccc-preset-orbit", "ccc-preset-planet-drift"]);
+    await expect(artwork.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-knot-turn");
+    await expect(artwork.locator("[data-preset-detail]")).toHaveCSS("animation-name", "ccc-knot-glint");
     await expect(artwork).not.toHaveAttribute("data-switching", "true");
   });
 }

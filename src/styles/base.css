@@ -26,8 +26,10 @@
 @import "./module-layout.css";
 @import "./dashboard.css";
 @import "./control.css";
+@import "./performance-tuning.css";
 @import "./group-card.css";
 @import "./lighting.css";
+@import "./keyboard-settings.css";
 @import "./configuration-visuals.css";
 @import "./gpu-visuals.css";
 @import "./profile-policy.css";
@@ -44,6 +46,7 @@
 @import "./profiles.css";
 @import "./automatic-display-trial.css";
 @import "./configuration.css";
+@import "./device-scenes.css";
 @import "./fan-editor.css";
 
 *,

@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { sampleMemory } from "./monitoring-fixture.mjs";
+import { expectSeriesGradient } from "./series-gradient.mjs";
 
 const overview = page => page.getByRole("region", { name: "概览", exact: true });
 const sensor = (page, part) => overview(page).getByRole("region", { name: `${part} 运行读数`, exact: true });
 const temperature = (page, part) => sensor(page, part).getByRole("img", { name: new RegExp(`^${part} 最近 5 分钟温度趋势`) });
 const memory = page => page.getByRole("region", { name: "系统内存概览", exact: true });
-const memoryChart = page => memory(page).getByRole("img", { name: /最近 5 分钟内存使用率面积图/ });
 const storage = page => page.getByRole("region", { name: "本地存储概览", exact: true });
 
 function volume(mount, label, totalBytes, availableBytes) {
@@ -23,16 +23,16 @@ const volumes = [
   volume("R:", "离线卷", 0, 0),
 ];
 
-async function setup(page, storageVolumes = volumes) {
+async function setup(page, storageVolumes = volumes, cpuOverrides = {}) {
   await page.addInitScript({ content: MOCK_IPC });
-  await page.addInitScript(storageVolumes => {
+  await page.addInitScript(({ storageVolumes, cpuOverrides }) => {
     const original = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       const reply = await original(command, args);
-      if (command === "read_system_inventory") return { ...reply, volumes: storageVolumes };
+      if (command === "read_system_inventory") return { ...reply, cpu: { ...reply.cpu, ...cpuOverrides }, volumes: storageVolumes };
       return reply;
     };
-  }, storageVolumes);
+  }, { storageVolumes, cpuOverrides });
   await page.goto("/");
 }
 
@@ -43,6 +43,26 @@ function publishMode(page, value) {
   }, value);
 }
 
+test("其他型号 CPU 显示 Windows 报告频率并标明来源", async ({ page }) => {
+  await setup(page, volumes, { vendor: "amd", name: "AMD Ryzen Fixture",
+    windowsMaxClockMhz: 3800 });
+  await page.getByRole("button", { name: "CPU 规格", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "CPU 硬件参数", exact: true });
+  const fact = label => dialog.locator(".ccc-fact-row").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+  await expect(fact("Windows 报告频率")).toHaveText("3.8 GHz");
+  await expect(fact("标称基础频率")).toHaveCount(0);
+  await expect(fact("标称最高频率")).toHaveCount(0);
+});
+
+test("CPU 独立展示可用标称读数和缺报字段", async ({ page }) => {
+  await setup(page, volumes, { baseClockMhz: 2400 });
+  await page.getByRole("button", { name: "CPU 规格", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "CPU 硬件参数", exact: true });
+  const fact = label => dialog.locator(".ccc-fact-row").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+  await expect(fact("标称基础频率")).toHaveText("2.4 GHz");
+  await expect(fact("标称最高频率")).toHaveText("未知");
+});
+
 test("当前模式按采样更新插画，空值、未知编码和停采显示中性色", async ({ page }) => {
   await page.clock.install();
   await setup(page);
@@ -51,10 +71,12 @@ test("当前模式按采样更新插画，空值、未知编码和停采显示�
   const art = modeCard.locator("svg.ccc-preset-artwork");
   await expect(art).toHaveCount(1);
   await expect(art).toHaveAttribute("aria-hidden", "true");
-  await expect(mode).toHaveText("性能");
+  await expect(modeCard.getByRole("heading")).toHaveCount(0);
+  await expect(modeCard.locator(":scope > .ccc-panel-head")).toHaveCount(0);
+  await expect(mode).toHaveText("性能模式");
   await expect(mode).toHaveCSS("background-image", "none");
   await expect(art).toHaveAttribute("data-preset-palette", "performance");
-  for (const [value, name, kind] of [[0, "安静", "quiet"], [4, "未知", "neutral"], [99, "未知", "neutral"], [null, "未知", "neutral"]]) {
+  for (const [value, name, kind] of [[0, "安静模式", "quiet"], [4, "未知", "neutral"], [99, "未知", "neutral"], [null, "未知", "neutral"]]) {
     await page.clock.fastForward(30);
     await publishMode(page, value);
     await expect(mode).toHaveText(name);
@@ -65,29 +87,31 @@ test("当前模式按采样更新插画，空值、未知编码和停采显示�
   await expect(mode).toHaveCSS("background-image", "none");
   await expect(art).toHaveAttribute("data-preset-palette", "neutral");
   await expect(art).not.toHaveAttribute("data-switching", "true");
+  await expect(modeCard.locator(":scope > .ccc-panel-head")).toBeVisible();
+  await expect(modeCard.getByText("读数停滞", { exact: true })).toBeVisible();
   await expect(modeCard.getByRole("button", { name: "重试", exact: true })).toBeVisible();
   await expect(modeCard.locator("button, input")).toHaveCount(1);
   expect(await page.evaluate(() => window.__uiFixture.calls.filter(({ command }) =>
     /^(read|apply|restore)_oem_power_mode$/.test(command)))).toEqual([]);
 });
 
-async function expectCenteredArtwork(card) {
+async function expectLayeredArtwork(card) {
   const layout = await card.evaluate(section => {
-    const frame = section.getBoundingClientRect();
-    const art = section.querySelector(":scope > svg.ccc-preset-artwork");
-    const box = art?.getBoundingClientRect();
-    const heading = section.querySelector("h2").getBoundingClientRect();
-    const label = section.querySelector("output").getBoundingClientRect();
+    const scene = section.querySelector(".ccc-preset-scene");
+    const frame = scene.getBoundingClientRect();
+    const layers = [".ccc-preset-power", ".ccc-preset-current", ".ccc-preset-artwork"].map(selector => scene.querySelector(selector));
     return {
-      centered: !!box && Math.abs((box.left + box.right) - (frame.left + frame.right)) < 2,
-      stacked: !!box && heading.bottom <= box.top && box.bottom <= label.top,
-      contained: !!box && box.left >= frame.left && box.right <= frame.right,
+      layers: layers.map(layer => getComputedStyle(layer).zIndex),
+      contained: layers.every(layer => {
+        const box = layer.getBoundingClientRect();
+        return box.left >= frame.left - 1 && box.right <= frame.right + 1 && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
+      }),
     };
   });
-  expect(layout).toEqual({ centered: true, stacked: true, contained: true });
+  expect(layout).toEqual({ layers: ["0", "1", "2"], contained: true });
 }
 
-test("概览插画嵌入大卡正中，回读后入场且短窗保留温度趋势", async ({ page }) => {
+test("当前模式使用叠层布局，回读后入场且短窗保留温度趋势", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await setup(page);
@@ -108,17 +132,16 @@ test("概览插画嵌入大卡正中，回读后入场且短窗保留温度趋�
     svg.addEventListener("animationstart", freeze);
   });
   await publishMode(page, 3);
-  await expect(card.getByRole("status")).toHaveText("娱乐");
+  await expect(card.getByRole("status")).toHaveText("娱乐模式");
   await expect(art).toHaveAttribute("data-preset-palette", "entertainment");
   const incoming = art.locator(".ccc-preset-layer:not([data-outgoing])");
   await expect(incoming.locator(".ccc-preset-drawing")).not.toHaveCSS("opacity", "1");
-  await expectCenteredArtwork(card);
+  await expectLayeredArtwork(card);
   expect((await art.boundingBox()).height).toBeGreaterThan(150);
   await card.screenshot({ path: test.info().outputPath("overview-preset-reveal.png") });
   await art.evaluate(svg => { for (const animation of svg.getAnimations({ subtree: true })) animation.play(); });
   await expect(art).not.toHaveAttribute("data-switching", "true");
-  expect(await incoming.locator(".ccc-preset-orbit-light:not([data-orbit])").evaluate(path => path.getAnimations()[0].animationName))
-    .toBe("ccc-preset-orbit");
+  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-knot-turn");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await publishMode(page, 1);
@@ -133,62 +156,33 @@ test("概览插画嵌入大卡正中，回读后入场且短窗保留温度趋�
     await expect(plot).toBeInViewport({ ratio: .99 });
   }
   await page.setViewportSize({ width: 360, height: 800 });
-  await expectCenteredArtwork(card);
+  await expectLayeredArtwork(card);
   await card.screenshot({ path: test.info().outputPath("overview-chip-dark-360.png") });
 });
 
-async function expectHardwareHeader(panel, kind, brand) {
+async function expectHardwareHeader(panel, kind) {
   const header = panel.locator(".ccc-hardware-identity");
-  await expect(header.locator(".ccc-hardware-art")).toHaveCount(1);
-  const mark = header.locator(".ccc-hardware-mark");
-  if (brand) {
-    await expect(mark.getByRole("img", { name: brand, exact: true })).toBeVisible();
-  } else {
-    await expect(mark.locator(`[data-icon="${kind}"]`)).toBeVisible();
-    await expect(mark.getByRole("img")).toHaveCount(0);
-  }
+  await expect(header.locator(`.ccc-hardware-art.is-${kind}`)).toBeVisible();
+  await expect(header.locator("img")).toHaveCount(0);
   const layout = await header.evaluate(element => {
-    const frame = element.getBoundingClientRect();
-    const artwork = element.querySelector(".ccc-hardware-emblem").getBoundingClientRect();
-    const description = element.querySelector(".ccc-hardware-description").getBoundingClientRect();
-    const mark = element.querySelector(".ccc-hardware-mark").firstElementChild.getBoundingClientRect();
-    const action = element.querySelector(".ccc-hardware-action button").getBoundingClientRect();
+    const layers = [".ccc-hardware-watermark", ".ccc-hardware-description", ".ccc-hardware-emblem", ".ccc-hardware-action"]
+      .map(selector => element.querySelector(selector));
+    const [, title, art, action] = layers.map(layer => layer.getBoundingClientRect());
     return {
-      leftInformation: artwork.right <= description.left && description.right <= action.left,
-      brandBelowArtwork: artwork.bottom < mark.top && Math.abs(artwork.left + artwork.right - mark.left - mark.right) < 2,
-      rightAction: Math.abs(frame.right - action.right) < 1
-        && Math.abs(action.top + action.bottom - description.top - description.bottom) < 2,
+      layers: layers.map(layer => getComputedStyle(layer).zIndex),
+      leftTitle: title.left < art.left && title.left < action.left,
       fits: element.scrollWidth <= element.clientWidth + 1,
     };
   });
-  expect(layout).toEqual({ leftInformation: true, brandBelowArtwork: true, rightAction: true, fits: true });
+  expect(layout).toEqual({ layers: ["0", "1", "2", "3"], leftTitle: true, fits: true });
 }
 
-async function expectCapacityHeader(panel) {
-  const header = panel.locator(".ccc-hardware-identity");
-  await expect(header.locator(".ccc-hardware-art")).toHaveCount(1);
-  await expect(header.locator(".ccc-hardware-mark")).toHaveCount(0);
-  const [bounds, artwork, title, button] = await Promise.all([
-    header.boundingBox(),
-    header.locator(".ccc-hardware-emblem").boundingBox(),
-    header.getByRole("heading").boundingBox(),
-    header.getByRole("button").boundingBox(),
-  ]);
-  expect(artwork.x + artwork.width).toBeLessThan(title.x);
-  expect(title.x + title.width).toBeLessThan(button.x);
-  expect(button.x + button.width).toBeCloseTo(bounds.x + bounds.width, 0);
-  expect(button.y + button.height / 2).toBeCloseTo(title.y + title.height / 2, 0);
-}
-
-async function expectDetailsEntry(page, panel, label, title, iconOnly) {
+async function expectDetailsEntry(page, panel, label, title) {
   const info = panel.getByRole("button", { name: label, exact: true });
-  await expect(info).toHaveText(iconOnly ? "" : label);
-  await expect(info.locator("svg")).toHaveCount(iconOnly ? 1 : 0);
+  await expect(info).toHaveText("");
+  await expect(info.locator("svg")).toHaveAttribute("data-icon", "info");
   await info.focus();
-  if (iconOnly) {
-    await expect(info.locator("svg")).toHaveAttribute("data-icon", "info");
-    await expect(page.getByRole("tooltip")).toHaveText(title);
-  }
+  await expect(page.getByRole("tooltip")).toHaveText(title);
   await info.press("Enter");
   await expect(page.getByRole("dialog", { name: title, exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -199,8 +193,8 @@ test("概览卡头、绘图区和读数栏对齐，详情可用键盘打开", as
   await setup(page);
   const cpu = sensor(page, "CPU");
   const gpu = sensor(page, "GPU");
-  const panels = [[cpu, "CPU 规格", "CPU 硬件参数", false], [gpu, "GPU 规格", "GPU 硬件参数", false],
-    [memory(page), "内存详情", "内存详细信息", true], [storage(page), "存储详情", "存储详细信息", true]];
+  const panels = [[cpu, "CPU 规格", "CPU 硬件参数"], [gpu, "GPU 规格", "GPU 硬件参数"],
+    [memory(page), "内存详情", "内存详细信息"], [storage(page), "存储详情", "存储详细信息"]];
   await expect(cpu.getByRole("meter", { name: "CPU 利用率" })).toBeVisible();
   const sampleLayout = () => page.evaluate(async () => {
     const sample = window.__uiHardwareSnapshot();
@@ -210,36 +204,41 @@ test("概览卡头、绘图区和读数栏对齐，详情可用键盘打开", as
   await sampleLayout();
   await expect(gpu.getByText("显存占用", { exact: true })).toHaveCount(0);
   await expect(overview(page).getByText(/^采样 \d{2}:\d{2}:\d{2}$/)).toHaveCount(0);
-  for (const [panel, label, title, iconOnly] of panels) await expectDetailsEntry(page, panel, label, title, iconOnly);
+  for (const [panel, label, title] of panels) await expectDetailsEntry(page, panel, label, title);
 
   for (const [theme, width] of [["light", 1440], ["dark", 360]]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     await page.setViewportSize({ width, height: 900 });
-    await expectHardwareHeader(cpu, "cpu", "Intel");
-    await expectHardwareHeader(gpu, "gpu", "NVIDIA");
-    await expectCapacityHeader(memory(page));
-    await expectCapacityHeader(storage(page));
-    for (const [panel, labels, narrowRows] of [
-      [cpu, ["当前温度", "活跃频率", "风扇强度"], 3],
-      [gpu, ["当前温度", "当前频率", "风扇强度"], 3],
-      [memory(page), ["已用内存", "可用", "总容量", "频率"], 2],
+    await expectHardwareHeader(cpu, "cpu");
+    await expectHardwareHeader(gpu, "gpu");
+    await expectHardwareHeader(memory(page), "memory");
+    const storageTitle = storage(page).getByRole("heading", { name: "本地存储", exact: true });
+    await expect(storageTitle).toBeVisible();
+    await expect(storageTitle.locator("svg, img")).toHaveCount(0);
+    const volumeInk = await storage(page).locator(".ccc-storage-info h4").first().evaluate(title => getComputedStyle(title).color);
+    await expect(storageTitle).toHaveCSS("color", volumeInk);
+    const cardHeadings = await overview(page).locator(".ccc-capacity-card").evaluateAll(cards => cards.map(card => {
+      const title = card.querySelector(".ccc-hardware-description h3").getBoundingClientRect();
+      const detail = card.querySelector(".ccc-hardware-action button").getBoundingClientRect();
+      return [title.left, detail.right, detail.top - title.top];
+    }));
+    expect(cardHeadings[1]).toEqual(cardHeadings[0]);
+    for (const [panel, labels] of [
+      [cpu, ["当前温度", "活跃频率", "风扇强度"]],
+      [gpu, ["当前温度", "当前频率", "风扇强度"]],
     ]) {
       await expect(panel.locator(".ccc-meter-ring")).toHaveCount(1);
       const readouts = panel.locator(".ccc-overview-metrics");
       await expect(readouts.locator(".ccc-meter-label")).toHaveText(labels);
+      await expect(readouts.locator("svg, img")).toHaveCount(0);
       const [header, grid, chart] = await Promise.all([
         panel.locator(".ccc-hardware-identity").boundingBox(),
         readouts.boundingBox(),
         panel.locator(".ccc-trend-chart").boundingBox(),
       ]);
       const trend = panel.locator(".ccc-trend-chart");
-      const surface = await panel.locator(".ccc-overview-utilization").evaluate(node => {
-        const { backgroundColor, borderRadius } = getComputedStyle(node);
-        return { backgroundColor, borderRadius };
-      });
-      expect(surface.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-      await expect(trend).toHaveCSS("background-color", surface.backgroundColor);
-      await expect(trend).toHaveCSS("border-radius", surface.borderRadius);
+      await expect(panel.locator(".ccc-overview-charts")).toHaveCSS("border-top-style", "solid");
+      await expect(trend).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       expect(await trend.locator(".ccc-trend-tick").evaluateAll(ticks => ticks.every(tick => {
         const outer = tick.closest(".ccc-trend-chart").getBoundingClientRect();
         const inner = tick.getBoundingClientRect();
@@ -253,7 +252,7 @@ test("概览卡头、绘图区和读数栏对齐，详情可用键盘打开", as
       expect(chart.y).toBeGreaterThan(grid.y + grid.height);
       expect(cells.every(cell => cell.fits)).toBe(true);
       const rows = new Map(cells.map(({ y, bottom }) => [y, bottom]));
-      expect(rows.size).toBe(width === 1440 ? 1 : narrowRows);
+      expect(rows.size).toBe(width === 1440 ? 1 : 2);
       expect(cells.every(({ y, bottom }) => Math.abs(rows.get(y) - bottom) < 1)).toBe(true);
       expect(grid.y + grid.height).toBeGreaterThan(Math.max(...cells.map(cell => cell.bottom)));
     }
@@ -262,25 +261,25 @@ test("概览卡头、绘图区和读数栏对齐，详情可用键盘打开", as
         const [left, right] = await Promise.all([cpu.locator(selector).boundingBox(), gpu.locator(selector).boundingBox()]);
         expect(left.y).toBeCloseTo(right.y, 0);
       }
-      const [chart, readout] = await Promise.all([memory(page).locator(".ccc-overview-charts").boundingBox(),
-        memory(page).locator(".ccc-overview-metrics").boundingBox()]);
-      expect(chart.x).toBeCloseTo(readout.x, 0);
     }
     const modeCard = overview(page).getByRole("region", { name: "当前模式", exact: true });
     await sampleLayout();
-    await expect(modeCard.getByRole("status")).toHaveText("娱乐");
+    await expect(modeCard.getByRole("status")).toHaveText("娱乐模式");
     await modeCard.screenshot({ path: `target/ui-check/overview-current-mode-${theme}-${width}.png` });
     await cpu.locator("..").screenshot({ path: `target/ui-check/overview-processor-readouts-${theme}-${width}.png` });
   }
 });
 
-test("温度趋势按采样时刻定位，标出高温且缺测时断开折线和填充", async ({ page }) => {
+test("温度趋势仅标两端，按采样时刻定位并保留缺测断点", async ({ page }) => {
   await setup(page);
   const latestCpu = sensor(page, "CPU").getByLabel("CPU 当前温度");
   const latestGpu = sensor(page, "GPU").getByLabel("GPU 当前温度");
   const cpuPlot = temperature(page, "CPU"), gpuPlot = temperature(page, "GPU");
   const cpuLine = cpuPlot.locator(".ccc-trend-line"), gpuLine = gpuPlot.locator(".ccc-trend-line");
   await expect(latestCpu).toHaveText("50 °C");
+  for (const [part, palette] of [["CPU", "overview-cpu"], ["GPU", "overview-gpu"]]) {
+    await expectSeriesGradient(sensor(page, part).locator(".ccc-overview-utilization .ccc-meter-ring-fill"), "stroke", palette);
+  }
   await expect(cpuPlot.locator(".ccc-trend-marker")).toHaveCount(1);
   await expect(cpuPlot.locator(".ccc-trend-area")).toHaveCount(0);
   await page.evaluate(() => {
@@ -310,13 +309,22 @@ test("温度趋势按采样时刻定位，标出高温且缺测时断开折线�
     await expect(card.locator(".ccc-trend-peak")).toHaveCount(0);
     await expect(card.getByText(/^(5 分钟最高|5 分钟前|现在)$/)).toHaveCount(0);
   }
-  await expect(cpuPlot.locator(".ccc-temperature-limit")).toHaveAttribute("d", "M0 16.667H100");
-  await expect(cpuPlot.locator(".ccc-trend-marker[data-hot]")).toHaveCount(2);
-  await expect(gpuPlot.locator(".ccc-trend-marker[data-hot]")).toHaveCount(0);
+  for (const plot of [cpuPlot, gpuPlot]) {
+    await expect(plot.locator(".ccc-trend-tick")).toHaveText(["110°", "20°"]);
+    await expect(plot.locator(".ccc-trend-grid")).toHaveCount(2);
+    await expect(plot.locator(".ccc-temperature-limit, .ccc-temperature-zone, [data-hot]")).toHaveCount(0);
+  }
   await expect(cpuLine).toHaveAttribute("d", /^M95\.500 [\d.]+ L95\.667 100\.000 M96\.333 [\d.]+ M99\.333 [\d.]+ L99\.667 [\d.]+ L100\.000 [\d.]+$/);
   await expect(gpuLine).toHaveAttribute("d", /^M95\.500 [\d.]+ M96\.000 [\d.]+ L96\.333 [\d.]+ M99\.333 [\d.]+ L99\.667 [\d.]+ L100\.000 [\d.]+$/);
   await expect(cpuPlot.locator(".ccc-trend-area")).toHaveAttribute("d", /L95\.667 100 L95\.500 100 Z M99\.333 .*L100\.000 100 L99\.333 100 Z$/);
   await expect(cpuPlot.locator(".ccc-trend-area")).toHaveAttribute("fill", /^url\(#/);
+  for (const [card, palette] of [[sensor(page, "CPU"), "overview-cpu"], [sensor(page, "GPU"), "overview-gpu"]]) {
+    const trend = card.locator(".ccc-trend-lines");
+    const line = trend.locator(".ccc-trend-line");
+    await expectSeriesGradient(line, "stroke", palette);
+    const strokeId = (await line.getAttribute("stroke")).slice(5, -1);
+    await expect(trend.locator(`linearGradient[id="${strokeId}"]`)).toHaveAttribute("gradientUnits", "userSpaceOnUse");
+  }
   const plot = cpuPlot.locator(".ccc-trend-plot");
   const { width, height } = await plot.boundingBox();
   await plot.hover({ position: { x: width * .99333, y: height / 2 } });
@@ -346,17 +354,21 @@ test("磁盘卷、详情和显存总量沿用真实容量与统一单位", async
   const disks = storage(page);
   await expect(disks.getByRole("listitem")).toHaveCount(6);
   await expect(disks.getByRole("heading", { name: "系统 (C:)", exact: true })).toBeVisible();
-  await disks.getByRole("heading", { name: "本地磁盘 (E:)", exact: true }).hover();
-  await expect(page.getByRole("tooltip")).toHaveText("本地磁盘 (E:)");
+  await expect(disks.getByRole("heading", { name: "本地磁盘 (E:)", exact: true })).toBeVisible();
   await expect(disks.getByText("213 GB 可用 · 共 460 GB", { exact: true })).toBeVisible();
   await expect(disks.getByText("852 MB 可用 · 共 922 MB", { exact: true })).toBeVisible();
   await expect(disks.getByText("2 KB 可用 · 共 4 KB", { exact: true })).toBeVisible();
   const meter = mount => disks.getByRole("meter", { name: `${mount} 使用量`, exact: true });
-  await expect(meter("C:")).toHaveAttribute("aria-valuenow", String(247 * GB));
-  const usedShare = mount => meter(mount).locator(".ccc-capacity-fill").evaluate(fill =>
-    fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width);
-  expect(await usedShare("C:")).toBeCloseTo(247 / 460, 3);
-  expect(await usedShare("E:")).toBe(0);
+  const cUsage = meter("C:");
+  await expect(cUsage).toHaveAttribute("aria-valuemax", "100");
+  expect(Number(await cUsage.getAttribute("aria-valuenow"))).toBeCloseTo(247 / 460 * 100, 6);
+  await expect(cUsage.locator("output")).toHaveText("54 %");
+  await expect(cUsage.locator(".ccc-meter-ring-track")).toHaveAttribute("d", /Z$/);
+  const fill = cUsage.locator(".ccc-meter-ring-fill");
+  await expect(fill).toHaveAttribute("pathLength", "100");
+  expect(parseFloat(await fill.getAttribute("stroke-dasharray"))).toBeCloseTo(247 / 460 * 100, 6);
+  await expect(meter("E:").locator("output")).toHaveText("0 %");
+  await expect(meter("E:").locator(".ccc-meter-ring-fill")).toHaveCount(0);
   await expect(disks.getByText("1 TB 可用 · 共 1 TB", { exact: true })).toBeVisible();
   await expect(meter("R:")).toHaveCount(0);
   await expect(disks.getByText("容量未知", { exact: true })).toBeVisible();
@@ -371,35 +383,49 @@ test("磁盘卷、详情和显存总量沿用真实容量与统一单位", async
   await expect(page.getByRole("dialog", { name: "GPU 硬件参数" }).getByText("7.81 GB", { exact: true })).toBeVisible();
 });
 
-test("磁盘卷的容量条与百分比按显示的已用百分比分档着色", async ({ page }) => {
+test("磁盘卷的容量环与百分比在深浅主题使用纯色分档", async ({ page }) => {
   await setup(page, [
     volume("B:", null, 1000 * GB, 206 * GB), volume("W:", null, 1000 * GB, 204 * GB),
     volume("X:", null, 1000 * GB, 106 * GB), volume("Y:", null, 1000 * GB, 104 * GB),
-    volume("R:", "离线卷", 0, 0),
+    volume("Z:", "已满", 1000 * GB, 0), volume("R:", "离线卷", 0, 0),
   ]);
   const disks = storage(page);
+  const artwork = disks.locator(".ccc-hardware-art.is-storage");
+  await expect(artwork.locator("[data-m2-drive]")).toHaveCount(6);
+  await expect(artwork.locator("linearGradient, radialGradient, filter, [fill^='url('], [stroke^='url(']")).toHaveCount(0);
   const item = mount => disks.locator("li").filter({ hasText: `(${mount})` });
   const colors = mount => item(mount).evaluate(el => {
     const probe = document.createElement("span");
     el.append(probe);
     const token = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+    const fill = getComputedStyle(el.querySelector(".ccc-meter-ring-fill"));
+    const percent = getComputedStyle(el.querySelector(".ccc-meter-value"));
     const value = {
-      fill: getComputedStyle(el.querySelector(".ccc-capacity-fill")).backgroundColor,
-      percent: getComputedStyle(el.querySelector(".ccc-storage-heading > .ccc-capacity-available")).color,
+      percent: percent.color, weight: percent.fontWeight,
+      fill: fill.stroke,
       caption: getComputedStyle(el.querySelector(".ccc-storage-info > .ccc-capacity-available")).color,
-      blue: token("--ccc-chart-blue"), warning: token("--ccc-chart-warning"), alert: token("--ccc-chart-alert"), label: token("--ccc-chart-label"),
+      normalRing: token("--ccc-storage-ring"), normalInk: token("--ccc-storage-ink"),
+      alert: token("--ccc-chart-alert"), label: token("--ccc-chart-label"),
     };
     probe.remove();
     return value;
   });
-  for (const [mount, percent, level, fill, ink] of [["B:", "79%", null, "blue", "label"], ["W:", "80%", "warning", "warning", "warning"], ["X:", "89%", "warning", "warning", "warning"], ["Y:", "90%", "alert", "alert", "alert"]]) {
-    await expect(item(mount).locator(".ccc-storage-heading > .ccc-capacity-available")).toHaveText(percent);
-    if (level) await expect(item(mount)).toHaveAttribute("data-usage", level);
-    else await expect(item(mount)).not.toHaveAttribute("data-usage", /.+/);
-    const actual = await colors(mount);
-    expect(actual).toMatchObject({ fill: actual[fill], percent: actual[ink], caption: actual.label });
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    for (const [mount, percent, level] of [["B:", 79, null], ["W:", 80, "warning"], ["X:", 89, "warning"], ["Y:", 90, "alert"], ["Z:", 100, "alert"]]) {
+      await expect(item(mount).locator("output")).toHaveText(`${percent} %`);
+      if (level) await expect(item(mount)).toHaveAttribute("data-usage", level);
+      else await expect(item(mount)).not.toHaveAttribute("data-usage", /.+/);
+      const actual = await colors(mount);
+      expect(actual).toMatchObject({ percent: level ? actual.alert : actual.normalInk,
+        fill: level ? actual.alert : actual.normalRing, caption: actual.label });
+      if (level === "alert") expect(actual.weight).toBe("700");
+    }
+    await disks.screenshot({ path: test.info().outputPath(`storage-${theme}.png`) });
   }
+  await expect(item("Z:").locator(".ccc-meter-ring-fill")).toHaveAttribute("stroke-dasharray", "100 100");
   await expect(item("R:")).not.toHaveAttribute("data-usage", /.+/);
+  await expect(item("R:").getByRole("meter")).toHaveCount(0);
   await disks.getByRole("button", { name: "存储详情", exact: true }).click();
   const detail = page.getByRole("dialog", { name: "存储详细信息", exact: true });
   await expect(detail.getByText("用到 80% 起提醒留意，90% 起建议清理空间。")).toBeVisible();
@@ -409,11 +435,8 @@ test("多磁盘时内存与存储上下排列，磁盘卷随宽度排布", async
   await page.clock.install();
   await setup(page);
   await expect(storage(page).getByRole("listitem")).toHaveCount(6);
-  for (let index = 0; index < 51; index++) {
-    const used = 9.5 + 0.09 * index + Math.sin(index / 3.5) * 0.59 + Math.sin(index / 1.7) * 0.18;
-    await sampleMemory(page, index === 19 || index === 20 ? null : Math.round((16 - used) * GB));
-  }
-  await expect(memoryChart(page).locator(".ccc-trend-area")).toHaveAttribute("d", /Z M/);
+  await sampleMemory(page, 6 * GB);
+  await expect(memory(page).getByRole("meter", { name: "当前内存使用率" })).toHaveAttribute("aria-valuenow", "62.5");
   await page.evaluate(async () => {
     const sample = window.__uiHardwareSnapshot();
     for (let index = 1; index <= 300; index++) {
@@ -429,7 +452,11 @@ test("多磁盘时内存与存储上下排列，磁盘卷随宽度排布", async
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     for (const width of [360, 900, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      const [ram, disk] = await Promise.all([memory(page).boundingBox(), storage(page).boundingBox()]);
+      const [ram, disk] = await overview(page).evaluate(root => ["系统内存概览", "本地存储概览"].map(label => {
+        const card = root.querySelector(`section[aria-label="${label}"]`);
+        const { x, y, width, height } = card.getBoundingClientRect();
+        return { x, y, width, height };
+      }));
       expect(disk.y).toBeGreaterThan(ram.y + ram.height);
       expect(disk.x).toBeCloseTo(ram.x, 0);
       expect(disk.width).toBeCloseTo(ram.width, 0);
@@ -462,8 +489,7 @@ test("多磁盘时内存与存储上下排列，磁盘卷随宽度排布", async
       }
       if (width === 1440) {
         await sensor(page, "CPU").locator("..").screenshot({ path: test.info().outputPath(`overview-processor-trends-${theme}.png`) });
-        await memory(page).locator("..").screenshot({ path: test.info().outputPath(`overview-capacity-trend-${theme}.png`) });
-        await memory(page).screenshot({ path: `target/ui-check/overview-memory-trend-${theme}.png` });
+        await memory(page).locator("..").screenshot({ path: test.info().outputPath(`overview-capacity-${theme}.png`) });
       }
     }
   }

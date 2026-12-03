@@ -17,7 +17,7 @@ export const ACTIONS: { scope: HotkeyScope; icon: IconName; title: string; rule:
   { scope: "fnLock", icon: "keyboard", title: "Fn 锁切换", rule: "只切换 Fn 锁，保留 Win 锁与按键交换。" },
   { scope: "mappings", icon: "keyboard", title: "映射开关", rule: "只切换本应用已经接管的设备；映射内容变化后需要重新确认。" },
   { scope: "openConsole", icon: "window", title: "唤起主窗口", rule: "显示主窗口。" },
-  { scope: "stateNotifications", icon: "info", title: "原厂状态通知", rule: `只报告锁键、扩展坞、GPS、${NOISELESS_FAN_LABEL}、移动网络、除尘、${PERFORMANCE_OPTION_LABELS.turboFan}与充电状态。按原厂规则识别到 USB 键盘时跳过数字锁提示。` },
+  { scope: "stateNotifications", icon: "info", title: "原厂状态通知", rule: `只报告锁键、扩展坞、GPS、${NOISELESS_FAN_LABEL}、移动网络、${PERFORMANCE_OPTION_LABELS.turboFan}与充电状态。按原厂规则识别到 USB 键盘时跳过数字锁提示。` },
   { scope: "keyboardBrightnessEvent", icon: "lighting", title: "原厂亮度循环与反馈", rule: "原厂支持的 RGB 键盘循环关闭与 1–4 档，关闭时保留亮度；白光读取固件档位并同步保存，不发送亮度命令。" },
   { scope: "cameraReports", icon: "info", title: "摄像头状态反馈", rule: "记录摄像头及摄像头／麦克风组合报告，按原厂规则同步摄像头保存值；不执行设备开关。恢复只还原初始软件策略。" },
   { scope: "screenBrightness", icon: "display", title: "原厂屏幕亮度策略", rule: "仅电池供电且当前更亮时按原厂触发目标降低亮度，同步修改活动计划的插电和电池亮度保存值。实际报告与计划值分开展示；初始亮度单独恢复。" },
@@ -34,7 +34,7 @@ export const ACTIONS: { scope: HotkeyScope; icon: IconName; title: string; rule:
   { scope: "systemRecovery", icon: "undo", title: "Windows 恢复入口", rule: "原厂按键打开 Windows 恢复选项，不自动执行还原或重置；恢复热键策略不关闭或撤销 Windows 操作。" },
   { scope: "systemShutdown", icon: "shutdown", title: "原厂关机请求", rule: "原厂事件请求系统关机；可先停止接管，策略恢复不撤销已发送的关机请求。" },
   { scope: "lidAction", icon: "sleep", title: "原厂合盖动作", rule: "按 Windows 当前计划的插电和电池设置执行，现代待机的睡眠目标改为关闭屏幕；恢复只还原接管策略。" },
-  { scope: "airplaneMode", icon: "airplane", title: "飞行模式按键", rule: "切换系统飞行模式并同步原厂固件。" },
+  { scope: "airplaneMode", icon: "airplane", title: "飞行模式按键", rule: "切换 Windows 飞行模式。" },
   { scope: "panelEvent", icon: "display", title: "原厂面板维护", rule: "接管启动或收到原厂维护通知时，会为符合条件的屏幕发送修复请求。收到通知后，也会按需唤醒有机发光屏幕。恢复设置时会撤销软件接管，已完成的修复会继续生效。" },
 ];
 export const summary = (settings: HotkeySettingsValue) => settings.actions.length

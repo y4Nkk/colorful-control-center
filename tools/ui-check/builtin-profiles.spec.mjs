@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { profilePanel } from "./profile-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 
 const builtin = page => page.getByRole("region", { name: "内置档案", exact: true });
 const personal = page => page.getByRole("region", { name: "档案列表", exact: true });
@@ -20,21 +20,34 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-test("档案独立预览在宽窗并排、窄窗纵排，键盘可返回列表", async ({ page }, testInfo) => {
+test("档案选择和模式对照共用内容轴，窄窗回流且键盘可返回列表", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => { window.__uiFixture.profile = null; });
   await openPowerArea(page, "配置档案");
   await expect(builtin(page).getByRole("button", { name: /，预览$/ })).toHaveCount(3);
   await expect(personal(page)).toContainText("还没有个人档案");
   await expect(profilePanel(page)).toHaveCount(0);
-  const rowLayout = await builtin(page).locator(".ccc-profile-row").evaluateAll(rows => rows.map(row => {
-    const name = row.querySelector(".ccc-settings-label").getBoundingClientRect();
-    const action = row.querySelector("svg").getBoundingClientRect();
-    return [name.left, action.right, name.top];
-  }));
-  expect(new Set(rowLayout.map(row => row[0])).size).toBe(1);
-  expect(new Set(rowLayout.map(row => row[1])).size).toBe(1);
-  expect(rowLayout[2][2]).toBeLessThan((await personal(page).boundingBox()).y);
+  const choices = builtin(page).getByRole("button", { name: /，预览$/ });
+  const rowLayout = await choices.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()));
+  expect(new Set(rowLayout.map(row => row.x)).size).toBe(3);
+  expect(new Set(rowLayout.map(row => row.y)).size).toBe(1);
+  expect(new Set(rowLayout.map(row => Math.round(row.width))).size).toBe(1);
+  expect(new Set(rowLayout.map(row => row.height)).size).toBe(1);
+  expect(rowLayout[0].right).toBeLessThan(rowLayout[1].left);
+  expect(rowLayout[1].right).toBeLessThan(rowLayout[2].left);
+  const cards = builtin(page).locator(':scope > [data-surface="card"]');
+  await expect(cards).toHaveCount(3);
+  expect(await cards.evaluateAll(items => items.every(item => parseFloat(getComputedStyle(item).borderTopWidth) > 0))).toBe(true);
+  expect(rowLayout[0].bottom).toBeLessThan((await personal(page).boundingBox()).y);
+  const artwork = choices.locator("svg.ccc-builtin-profile-art");
+  await expect(artwork).toHaveCount(3);
+  expect(await artwork.evaluateAll(images => images.map(image => image.dataset.presetPalette))).toEqual(["quiet", "eco", "performance"]);
+  for (const image of await artwork.all()) {
+    await expect(image).toHaveAttribute("aria-hidden", "true");
+    await expect(image).toHaveCSS("pointer-events", "none");
+    expect(await image.evaluate(node => node.getBoundingClientRect().top >=
+      node.previousElementSibling.getBoundingClientRect().bottom)).toBe(true);
+  }
   await page.screenshot({ path: testInfo.outputPath("profile-groups.png") });
 
   const row = builtin(page).getByRole("button", { name: /^安静办公/ });
@@ -42,50 +55,67 @@ test("档案独立预览在宽窗并排、窄窗纵排，键盘可返回列表",
   await row.press("Enter");
   const pane = profilePanel(page);
   await expect(pane.getByRole("heading", { name: "安静办公", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "配置档案", exact: true })).toBeInViewport({ ratio: 1 });
   await expect(row).toHaveAttribute("aria-pressed", "true");
   const listBox = await builtin(page).boundingBox();
   const previewBox = await pane.boundingBox();
-  expect(previewBox.x).toBeGreaterThan(listBox.x + listBox.width);
-  expect(previewBox.y).toBeCloseTo(listBox.y);
-  const builtinCard = await builtin(page).locator(".ccc-profile-list").boundingBox();
-  const detailCard = await pane.locator(".ccc-profile-detail").boundingBox();
-  expect(detailCard.y).toBeCloseTo(builtinCard.y);
-  const difference = pane.locator("dl[aria-label='档案设置差异']");
-  const header = pane.locator(".ccc-fact-comparison-head");
-  await expect(header).toHaveText("设置当前值目标值");
-  await expect(difference).toHaveAttribute("data-layout", "comparison");
-  await expect(difference.getByText("包含原厂模式联动", { exact: true })).toBeVisible();
-  await expect(difference.getByRole("group", { name: "当前值" })).toContainText("性能");
-  await expect(difference.getByRole("group", { name: "目标值" })).toContainText("安静");
-  const actions = profilePanel(page).locator(".ccc-review-section > .ccc-actions:last-child");
-  await expect(actions.getByRole("button", { name: "复制为我的档案" })).toBeVisible();
-  await expect(actions.getByRole("button", { name: "应用档案" })).toBeVisible();
-  const innerRows = builtin(page).locator(".ccc-profile-list > div").or(pane.locator(
-    ".ccc-builtin-refresh, .ccc-builtin-refresh > div, .ccc-review-section > .ccc-actions",
-  )).or(header).or(difference.locator("div, dt, dd"));
-  const rowsWithDividers = await innerRows.evaluateAll(rows => rows.filter(row => {
-    const { borderBlockStartWidth, borderBlockEndWidth } = getComputedStyle(row);
-    return borderBlockStartWidth !== "0px" || borderBlockEndWidth !== "0px";
-  }).map(row => row.className));
-  expect(rowsWithDividers).toEqual([]);
+  expect(previewBox.x).toBeCloseTo(listBox.x);
+  expect(previewBox.y).toBeGreaterThan(listBox.y + listBox.height);
+  const mode = pane.getByRole("group", { name: "原厂模式变化" });
+  await expect(mode.getByRole("group", { name: "当前原厂模式" })).toContainText("性能");
+  const targetMode = mode.getByRole("group", { name: "目标原厂模式" });
+  await expect(targetMode.locator(".ccc-preset-artwork")).toHaveAttribute("data-preset-palette", "quiet");
+  await expect(targetMode.getByText("安静", { exact: true })).toBeVisible();
+  await expect(targetMode).toContainText("包含原厂模式联动");
+  await expect(pane.getByLabel("档案设置差异", { exact: true })).toHaveCount(0);
+  const refreshBox = await refresh(page).boundingBox();
+  const modeBox = await mode.boundingBox();
+  expect(refreshBox.y).toBeGreaterThan(modeBox.y + modeBox.height);
+  const settings = pane.getByRole("button", { name: "查看全部设置" });
+  const copy = pane.getByRole("button", { name: "复制为我的档案" });
+  await expect(copy).toBeVisible();
+  const settingsBox = await settings.boundingBox();
+  const applyBox = await apply(page).boundingBox();
+  expect(settingsBox.y + settingsBox.height / 2).toBeCloseTo(applyBox.y + applyBox.height / 2, 0);
+  await settings.click();
+  const parameters = pane.getByLabel("档案参数预览", { exact: true });
+  const parametersBox = await parameters.boundingBox();
+  expect((await apply(page).boundingBox()).y).toBeGreaterThan(parametersBox.y + parametersBox.height);
+  await settings.click();
   await pane.getByRole("button", { name: "收起预览" }).click();
   await expect(row).toBeFocused();
   await expect(row).toHaveAttribute("aria-pressed", "false");
   await expect(profilePanel(page)).toHaveCount(0);
   await select(page, "安静办公");
-  await expect(header).toBeVisible();
+  await expect(mode).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("profile-preview.png") });
   await page.setViewportSize({ width: 360, height: 760 });
+  await expect(page.locator(".ccc-shell")).toHaveClass(/\bis-collapsed\b/);
   await select(page, "移动续航");
+  const narrowChoices = await choices.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()));
+  expect(new Set(narrowChoices.map(row => row.x)).size).toBe(1);
+  expect(new Set(narrowChoices.map(row => row.y)).size).toBe(3);
+  expect(narrowChoices[0].bottom).toBeLessThan(narrowChoices[1].top);
+  expect(narrowChoices[1].bottom).toBeLessThan(narrowChoices[2].top);
+  expect(await artwork.evaluateAll(images => images.every(image => {
+    const bounds = image.getBoundingClientRect();
+    const row = image.closest("button").getBoundingClientRect();
+    return bounds.width > 0 && bounds.right <= row.right && bounds.bottom <= row.bottom;
+  }))).toBe(true);
   const narrowList = await personal(page).boundingBox();
   const narrowPreview = await pane.boundingBox();
-  expect(narrowPreview.x).toBeCloseTo(narrowList.x);
-  expect(narrowPreview.y).toBeGreaterThan(narrowList.y + narrowList.height);
+  expect(narrowPreview.y + narrowPreview.height).toBeLessThan(narrowList.y);
+  const narrowModeCards = await mode.locator(".ccc-profile-mode").evaluateAll(cards => cards.map(card => {
+    const { top, bottom, left } = card.getBoundingClientRect();
+    return { top, bottom, left };
+  }));
+  expect(narrowModeCards[1].left).toBeCloseTo(narrowModeCards[0].left);
+  expect(narrowModeCards[1].top).toBeGreaterThan(narrowModeCards[0].bottom);
   await expect(pane.getByRole("heading", { name: "移动续航", exact: true })).toBeInViewport();
-  await expect(header).toBeHidden();
-  const narrowTarget = difference.getByRole("group", { name: "目标值" }).last();
-  await expect(narrowTarget.getByText("目标值", { exact: true })).toBeVisible();
-  await expect(narrowTarget).toBeInViewport();
+  await apply(page).scrollIntoViewIfNeeded();
+  await expect(apply(page)).toBeInViewport();
+  expect((await copy.boundingBox()).x).toBeCloseTo(narrowPreview.x, 0);
+  expect((await apply(page).boundingBox()).width).toBeCloseTo(narrowPreview.width, 0);
   expect(await profilePanel(page).evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("profile-preview-narrow.png") });
   await openPowerArea(page, "电源设置");
@@ -122,7 +152,7 @@ test("内置预览只读，同名个人档案存在时也能另存目标副本",
   expect(state.file.settings).toMatchObject({ oemPowerMode: 0, display: null, pl1W: null, gpu: null });
   expect(state.existing).toContain("安静办公");
   expect(state.commands).toEqual(["save_profile"]);
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   await page.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await expect(page.getByRole("option", { name: "图书馆", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "插电游戏", exact: true })).toHaveCount(0);
@@ -157,10 +187,15 @@ test("三份档案共享刷新率选项，确认后只改变内屏", async ({ pa
   await openPowerArea(page, "配置档案");
   await select(page, "安静办公");
   await refresh(page).check();
+  await expect(refresh(page)).toBeFocused();
   await profilePanel(page).getByRole("combobox", { name: "办公刷新率" }).click();
   await page.getByRole("option", { name: "120 Hz" }).click();
   await expect(profilePanel(page)).toContainText("续航 60 Hz · 游戏 144 Hz");
   await expect(apply(page)).toBeEnabled();
+  const difference = profilePanel(page).getByLabel("档案设置差异", { exact: true });
+  await expect(difference).toContainText("显示试用 15 秒，需保留确认");
+  await expect(difference.getByRole("group", { name: "当前值" })).toContainText("144 Hz");
+  await expect(difference.getByRole("group", { name: "目标值" })).toContainText("120 Hz");
   expect(await frequencies(page)).toEqual([144, 120]);
   await page.screenshot({ path: testInfo.outputPath("builtin-profiles.png") });
   for (const [name, mode, hz] of [["移动续航", 1, 60], ["插电游戏", 2, 144], ["安静办公", 0, 120]]) {

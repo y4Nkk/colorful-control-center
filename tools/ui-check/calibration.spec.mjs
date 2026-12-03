@@ -90,7 +90,12 @@ test("未满足开始条件和不支持机型保留明确边界", async ({ page 
   await expect(panel.getByRole("button", { name: "开始电池校准", exact: true })).toBeDisabled();
   await page.evaluate(() => { window.__uiFixture.calibrationSupported = false; });
   await panel.getByRole("button", { name: "重新读取校准", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "查看校准指引" })).toBeVisible();
+  const tools = panel.locator(".ccc-module-tools");
+  await expect(tools.getByRole("button", { name: "校准指引" })).toBeVisible();
+  const guide = await tools.getByRole("button", { name: "校准指引" }).boundingBox();
+  const reread = await tools.getByRole("button", { name: "重新读取校准", exact: true }).boundingBox();
+  expect(guide.y + guide.height / 2).toBeCloseTo(reread.y + reread.height / 2, 1);
+  expect(guide.x).toBeGreaterThan(reread.x);
   await expect(panel.getByRole("button", { name: "开始电池校准", exact: true })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "限制充电范围", exact: true })).not.toHaveAttribute("aria-disabled", "true");
   expect(await writes(page)).toHaveLength(0);

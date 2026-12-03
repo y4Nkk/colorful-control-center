@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyOemPerformanceOptions, CUSTOM_FAN_MODE, readFanProfile,
-  readOemPerformanceOptions, restoreFanSettings, saveCustomFanCurves, setFanMode, setFanOffset,
-  type FanCurveChanges, type FanProfile, type FanRestoreTarget, type OemPerformanceChange, type OemPerformanceOptions, type OpResult } from "../../api/client";
+  readOemPerformanceOptions, saveCustomFanCurves, setFanMode, setFanOffset,
+  type FanCurveChanges, type FanProfile, type OemPerformanceChange, type OemPerformanceOptions, type OpResult } from "../../api/client";
 import { useOemConflict } from "../OemConflictHost";
-import { toast } from "../use-toast";
 import { errText } from "./format";
 
 type CoolingSource = "fan" | "options";
@@ -51,7 +50,8 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
   }, [active, softwareRunning, load]);
   const conflict = useOemConflict();
   const retry = () => { if (active && !running.current) { setActionError(null); void load(); } };
-  const run = async (source: CoolingSource | "curve", action: () => Promise<OpResult>, success?: string) => {
+  const run = async (source: CoolingSource | "curve", action: () => Promise<OpResult>,
+    reportError: (message: string) => void = setActionError) => {
     if (!active || running.current || pendingRead.current) return false;
     if (source === "fan" && (!readValid || profile.blockedReason) ||
         source === "curve" && !canEditCurves ||
@@ -64,12 +64,11 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
       const refreshed = await load();
       setActionError(null);
       const confirmed = refreshed?.[source === "curve" ? "fan" : source] === true;
-      if (confirmed && success) toast({ kind: "success", title: success });
       return confirmed;
     } catch (cause) {
       const message = errText(cause);
       await load();
-      setActionError(message);
+      reportError(message);
       if (source === "options") conflict.review([message], retry);
       return false;
     } finally {
@@ -90,11 +89,8 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
   };
   return { profile, readValid, canEditCurves, fanError: fan.error, options, actionError, writing, busy: writing || reading, retry,
     apply: (expected: string, change: OemPerformanceChange) => run("options", () => applyOemPerformanceOptions(expected, change)),
-    saveCurves: (expected: string, changes: FanCurveChanges) =>
-      run("curve", () => saveCustomFanCurves(expected, changes)),
-    async restore(target: FanRestoreTarget, expectedRevision: string) {
-      await run("fan", () => restoreFanSettings(target, expectedRevision), "风扇设置已恢复");
-    },
+    saveCurves: (expected: string, changes: FanCurveChanges, reportError: (message: string) => void) =>
+      run("curve", () => saveCustomFanCurves(expected, changes), reportError),
     ...fanActions(profile, runFan),
   };
 }

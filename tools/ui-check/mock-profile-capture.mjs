@@ -5,7 +5,7 @@ export function profileFields() {
     display: ["display", "gpuPower", "graphicsMode"],
     lighting: ["lightBar", "multiZoneLighting", "keyboardLighting", "lightingOptions", "perkeyLighting"],
     power: ["powerDelivery", "usbPolicy", "batteryCharge", "batteryEnergy", "lanPolicy"],
-    devices: ["dustSchedule", "keyboard", "microphones", "touchpad", "keymap"],
+    devices: ["keyboard", "microphones", "touchpad", "keymap"],
   };
 }
 
@@ -91,8 +91,6 @@ export function captureProfileLighting(data, settings) {
 }
 
 export function captureProfileInputs(data, settings) {
-  if (data.dust && !data.dust.current) throw new Error("原厂未报告除尘计划，无法捕获；请先明确保存计划");
-  settings.dustSchedule = data.dust?.current ?? null;
   settings.keyboard = Object.values(data.keyboardSettings.current).some(value => value !== null) ? data.keyboardSettings.current : null;
   const microphones = invokeMicrophones(data, "read_microphones", {}).current;
   if (microphones.endpoints.length && microphones.saved > 1) throw new Error("原厂静音偏好未知，无法捕获");

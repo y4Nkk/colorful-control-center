@@ -31,6 +31,7 @@ export * from "./window";
 export * from "./hardware";
 export * from "./fans";
 export * from "./power";
+export * from "./power-budget";
 export * from "./supply-mode";
 export * from "./profiles";
 export * from "./profile-policy";

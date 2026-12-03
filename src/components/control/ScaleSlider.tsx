@@ -8,12 +8,15 @@ import { fmtInt } from "./format";
 
 interface ScaleSliderProps {
   label: string;
+  className?: string;
   unit: string;
   min: number;
   max: number;
   magnetInterval?: number;
   /** 已应用的当前值（圆环标记） */
   current: number;
+  /** 实读精度高于滑杆步长时保留原值。 */
+  currentText?: string;
   /** 草稿值（滑块位置） */
   draft: number;
   disabled?: boolean;
@@ -26,11 +29,14 @@ interface ScaleSliderProps {
 }
 
 export function ScaleSlider({
-  label, unit, min, max, magnetInterval, current, draft, disabled = false, busy = false, unavailable = false, onChange, onCommit, onCancel,
+  label, className, unit, min, max, magnetInterval, current, currentText, draft,
+  disabled = false, busy = false, unavailable = false, onChange, onCommit, onCancel,
 }: ScaleSliderProps) {
   const dirty = !onCommit && !unavailable && draft !== current;
+  const baseline = currentText ?? fmtInt(current);
+  const selected = draft === current ? baseline : fmtInt(draft);
   return (
-    <div className={`ccc-slider${disabled ? " is-disabled" : ""}`}>
+    <div className={["ccc-slider", disabled && "is-disabled", className].filter(Boolean).join(" ")}>
       <div className="ccc-slider-head">
         <span className="ccc-slider-label">{label}</span>
         <span className="ccc-mono ccc-slider-read">
@@ -38,13 +44,13 @@ export function ScaleSlider({
             "未上报"
           ) : dirty ? (
             <>
-              <span className="ccc-slider-old">{fmtInt(current)}</span>
+              <span className="ccc-slider-old">{baseline}</span>
               {" → "}
-              <span>{fmtInt(draft)}</span> {unit}
+              <span>{selected}</span> {unit}
             </>
           ) : (
             <>
-              {fmtInt(draft)} {unit}
+              {selected} {unit}
             </>
           )}
         </span>
@@ -54,11 +60,11 @@ export function ScaleSlider({
         max={max}
         magnetInterval={magnetInterval}
         value={unavailable ? min : draft}
-        marker={dirty ? { value: current, label: `当前 ${fmtInt(current)} ${unit}` } : undefined}
+        marker={dirty ? { value: current, label: `当前 ${baseline} ${unit}` } : undefined}
         disabled={disabled || unavailable}
         busy={busy}
         aria-label={label}
-        aria-valuetext={unavailable ? "未上报" : `${fmtInt(draft)} ${unit}`}
+        aria-valuetext={unavailable ? "未上报" : `${selected} ${unit}`}
         onChange={onChange}
         onCommit={onCommit}
         onCancel={onCancel}

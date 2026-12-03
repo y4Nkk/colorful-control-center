@@ -12,6 +12,7 @@ pub(crate) struct Info {
     pub customer_id: u8,
     pub monster_manufacturer: bool,
     pub logo: bool,
+    // E0 仍用于失败补偿，授权绑定共享取位规则。
     pub light_bar: bool,
 }
 impl Info {
@@ -95,7 +96,7 @@ pub(super) fn native_info(hal: &Hal, raw_type: u8) -> Result<Info> {
         customer_id,
         monster_manufacturer: customer_id == 0 && hal.manufacturer()?.contains("MONSTER"),
         logo: caps.logo,
-        light_bar: caps.light_bar,
+        light_bar: caps.ordinary_light_bar,
     };
     info.validate()?;
     Ok(info)
@@ -108,13 +109,6 @@ fn words(info: &Info, block: &SavedBlock, color: Rgb) -> Vec<u32> {
         values.push(encode_zone_color(
             0xF6,
             block.color(idx(101)),
-            Some(info.keyboard_type),
-        ));
-    }
-    if info.light_bar {
-        values.push(encode_zone_color(
-            0xF3,
-            block.color(idx(105)),
             Some(info.keyboard_type),
         ));
     }
@@ -186,7 +180,7 @@ impl LightingController {
     pub(crate) fn cycle_color(&self, hal: &Hal, expected: &str) -> Result<Choice> {
         let mut scope = self.scope()?;
         let _gate = hal.begin_write()?;
-        let profile = hal.with_dchu(|d| Ok(build_profile(d, None)))?;
+        let profile = hal.with_dchu(|d| Ok(build_profile(d)))?;
         let info = DchuLighting(hal).cycle_info(profile.detected_type.context("键盘类型未知")?)?;
         if info.identity()? != expected {
             bail!("颜色循环设备或规则变化，请重新确认授权");

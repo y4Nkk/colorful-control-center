@@ -9,12 +9,21 @@ use windows_sys::Win32::{
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct EmbeddedPanel {
     pub device: String,
-    identity: String,
+    pub(crate) identity: String,
 }
 
 pub(crate) fn embedded_panel() -> Result<EmbeddedPanel> {
     let paths = active_paths()?;
-    let path = unique_embedded_path(&paths)?;
+    identify(exclusive_embedded_path(&paths)?)
+}
+
+#[cfg(not(test))]
+pub(crate) fn find_embedded_panel() -> Result<Option<EmbeddedPanel>> {
+    let paths = active_paths()?;
+    unique_embedded_path(&paths)?.map(identify).transpose()
+}
+
+fn identify(path: &DISPLAYCONFIG_PATH_INFO) -> Result<EmbeddedPanel> {
     let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
         header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
             r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
@@ -48,7 +57,9 @@ pub(crate) fn embedded_panel() -> Result<EmbeddedPanel> {
     Ok(EmbeddedPanel { device, identity })
 }
 
-fn unique_embedded_path(paths: &[DISPLAYCONFIG_PATH_INFO]) -> Result<&DISPLAYCONFIG_PATH_INFO> {
+fn unique_embedded_path(
+    paths: &[DISPLAYCONFIG_PATH_INFO],
+) -> Result<Option<&DISPLAYCONFIG_PATH_INFO>> {
     let mut panels = paths.iter().filter(|path| {
         path.targetInfo.targetAvailable != 0
             && matches!(
@@ -60,9 +71,14 @@ fn unique_embedded_path(paths: &[DISPLAYCONFIG_PATH_INFO]) -> Result<&DISPLAYCON
             )
     });
     let Some(panel) = panels.next() else {
-        bail!("未识别到活动内屏")
+        return Ok(None);
     };
     ensure!(panels.next().is_none(), "活动内屏身份不唯一");
+    Ok(Some(panel))
+}
+
+fn exclusive_embedded_path(paths: &[DISPLAYCONFIG_PATH_INFO]) -> Result<&DISPLAYCONFIG_PATH_INFO> {
+    let panel = unique_embedded_path(paths)?.ok_or_else(|| anyhow::anyhow!("未识别到活动内屏"))?;
     let source = panel.sourceInfo;
     let sharing_source = paths.iter().filter(|path| {
         let other = path.sourceInfo;
@@ -128,23 +144,25 @@ mod tests {
     }
 
     #[test]
-    fn selects_only_a_unique_uncloned_embedded_panel() {
+    fn brightness_can_use_one_physical_panel_when_refresh_cannot_address_it_separately() {
         let panel = path(1, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED);
         let external = path(0, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI);
         assert_eq!(
             unique_embedded_path(&[external, panel])
                 .unwrap()
+                .unwrap()
                 .sourceInfo
                 .id,
             1
         );
-        assert!(unique_embedded_path(&[external]).is_err());
+        assert!(unique_embedded_path(&[external]).unwrap().is_none());
         assert!(
             unique_embedded_path(&[panel, path(2, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL)])
                 .is_err()
         );
-        assert!(
-            unique_embedded_path(&[panel, path(1, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI)]).is_err()
-        );
+        let cloned = [panel, path(1, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI)];
+        assert!(unique_embedded_path(&cloned).unwrap().is_some());
+        assert!(exclusive_embedded_path(&cloned).is_err());
+        assert!(exclusive_embedded_path(&[external, panel]).is_ok());
     }
 }

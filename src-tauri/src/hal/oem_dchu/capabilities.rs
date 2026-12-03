@@ -21,8 +21,8 @@ impl Dchu {
         Ok(packet)
     }
 
-    /// None 表示已确认不支持除尘。包或整数无效时，能力和运行态均未知。
-    pub fn dust_running(&self) -> Result<Option<bool>> {
+    /// `None` 表示已确认固件不支持自动除尘。包或整数无效时返回错误。
+    pub fn firmware_fan_cycle_running(&self) -> Result<Option<bool>> {
         use anyhow::Context;
 
         let caps = self.bios_capabilities().context("无法确认固件除尘能力")?;
@@ -48,7 +48,7 @@ impl Dchu {
         // PK04 原样返回 FCMD 和 FDAT。单独的全零响应无法证明 EC 空闲。
         match (reply[0], reply[1]) {
             (COMMAND, 0) => Ok(Some(false)),
-            (COMMAND | 0, 1) => Ok(Some(true)),
+            (COMMAND, 1) | (0, 1) => Ok(Some(true)),
             (command, state) => Err(anyhow!(
                 "固件除尘状态未确认：FCMD={command:#04x}，FDAT={state:#04x}"
             )),

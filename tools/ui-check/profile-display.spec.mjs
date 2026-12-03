@@ -1,6 +1,6 @@
 import { changeButton, configurationView, previewConfiguration } from "./configuration-review.mjs";
 import { openProfileResults, openProfileSave, openStartupParameters, profilePanel as panel, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 
@@ -138,7 +138,7 @@ test("捕获与保存包含完整双屏身份和频率", async ({ page }) => {
 });
 
 test("启动档案显示共享预览和必须保留的说明，保存不立即切换", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const startup = page.getByRole("region", { name: "启动档案", exact: true });
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();
@@ -226,11 +226,14 @@ test("启动档案在显示保留后更新当前执行结果，无需切页重�
   });
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "设备配置", exact: true }).click();
   await openPowerArea(page, "电源设置");
-  const startup = page.getByRole("region", { name: "启动档案", exact: true });
-  await expect(startup.getByRole("status")).toContainText("等待显示确认");
+  const policy = page.getByRole("region", { name: "档案应用", exact: true });
+  const edit = policy.getByRole("button", { name: "配置档案规则", exact: true });
+  await expect(policy.getByRole("status")).toContainText("等待显示确认");
+  await expect(edit).toBeDisabled();
   await host(page).getByRole("button", { name: "保留显示并继续档案", exact: true }).click();
   await expect(host(page)).toHaveCount(0);
-  await expect(startup.getByRole("status")).toContainText("已完成 隔离档案 的全部步骤");
+  await expect(policy.getByRole("status")).toContainText("已完成 隔离档案 的全部步骤");
+  await expect(edit).toBeEnabled();
 });
 
 test("后台自动恢复失败显示具体错误并禁止继续，仍可重试恢复", async ({ page }) => {

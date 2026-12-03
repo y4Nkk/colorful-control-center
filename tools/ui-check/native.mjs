@@ -113,9 +113,11 @@ async function appChecks(page) {
   });
   await record("原生 WebView2 分类草稿和滚动保活", async () => {
     await openWorkspace(page, "键盘与灯光");
+    await page.getByRole("button", { name: "配置灯光参数", exact: true }).click();
     await page.getByRole("switch", { name: "启用闲置关灯", exact: true }).check();
     await page.getByRole("spinbutton", { name: "闲置等待分钟", exact: true }).fill("2");
     await page.getByRole("spinbutton", { name: "闲置等待秒数", exact: true }).fill("5");
+    await page.getByRole("dialog", { name: "配置灯光参数", exact: true }).getByRole("button", { name: "完成编辑", exact: true }).click();
     const viewport = page.locator(".ccc-workspace > .ccc-scroll-viewport");
     await viewport.evaluate(element => { element.scrollTop = 120; });
     await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(120);
@@ -123,16 +125,17 @@ async function appChecks(page) {
     await openWorkspace(page, "性能与散热");
     await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(0);
     await openWorkspace(page, "键盘与灯光");
+    await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(120);
+    await page.getByRole("button", { name: "配置灯光参数", exact: true }).click();
     await expect(page.getByRole("spinbutton", { name: "闲置等待分钟", exact: true })).toHaveValue("2");
     await expect(page.getByRole("spinbutton", { name: "闲置等待秒数", exact: true })).toHaveValue("5");
-    await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(120);
+    await page.keyboard.press("Escape");
   });
-  await record("原生 WebView2 显示页下拉直接试用", async () => {
+  await record("原生 WebView2 显示页刷新率直接试用", async () => {
     await openWorkspace(page, "设备配置");
-    await page.getByRole("combobox", { name: "目标刷新率", exact: true }).click();
-    await page.getByRole("option", { name: "144 Hz", exact: true }).click();
     const screen = page.getByRole("region", { name: "屏幕显示", exact: true });
-    await expect(screen.getByRole("status")).toContainText("试用 144 Hz");
+    await screen.getByRole("radiogroup", { name: "目标刷新率" }).getByRole("radio", { name: "144 Hz", exact: true }).click();
+    await expect(screen.getByRole("status")).toContainText("试用 60 → 144 Hz");
     await expect(pageActions(page)).toHaveCount(0);
     await screen.getByRole("button", { name: "取消本次试用", exact: true }).click();
     expect(await page.evaluate(() => window.__uiFixture.calls.filter(({ command }) => /^(apply_|restore_|set_fan)/.test(command))

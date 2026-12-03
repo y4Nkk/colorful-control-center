@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { MOCK_IPC } from "./mock-ipc.mjs";
@@ -84,7 +84,7 @@ test("显示试用取消不修改麦克风，保留后才执行完整目标", as
 });
 
 test("启动选择共用完整麦克风预览，确认只保存选择", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const panel = page.getByRole("region", { name: "启动档案", exact: true });
   await panel.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

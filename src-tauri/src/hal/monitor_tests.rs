@@ -55,6 +55,93 @@ unsafe extern "system" fn write(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
 }
 
 #[test]
+fn package_power_and_battery_power_are_only_sampled_for_the_window() {
+    use super::cpu_package_power::Reading;
+    let _fixture = SHARED_FIXTURE.lock().unwrap();
+    let hal = Hal::test_instance(
+        oem_dchu::Dchu::test_io(healthy_buffer, read, set, write),
+        None,
+    );
+    let now = Instant::now();
+    let mut display = DisplaySampling::default();
+    let tray = hal.display_snapshot(&mut display, now, DisplayScope::Tray);
+    for snapshot in [tray, hal.snapshot()] {
+        assert_eq!(snapshot.cpu_package_power, Reading::Unavailable);
+        assert_eq!(
+            snapshot.platform_power,
+            super::platform_power::Reading::Unavailable
+        );
+        assert_eq!(snapshot.battery_power_w, None);
+    }
+    let window = hal.display_snapshot(&mut display, now, DisplayScope::Window);
+    assert_eq!(
+        serde_json::to_value(window).unwrap()["cpuPackagePower"],
+        serde_json::json!({"kind": "notReported"})
+    );
+}
+
+#[test]
+fn platform_power_uses_read_only_window_samples_and_restarts_its_baseline() {
+    use super::platform_power::{Reading, Sampler};
+    use ccc_core::msr::{MSR_PLATFORM_ENERGY_STATUS, MSR_RAPL_POWER_UNIT, MsrAccess};
+    use std::sync::{Arc, atomic::AtomicU32};
+
+    #[derive(Default)]
+    struct Energy {
+        counter: AtomicU32,
+        reads: Mutex<Vec<u32>>,
+    }
+    impl MsrAccess for Energy {
+        fn read(&self, address: u32) -> Result<u64, String> {
+            self.reads.lock().unwrap().push(address);
+            match address {
+                MSR_RAPL_POWER_UNIT => Ok(14 << 8),
+                MSR_PLATFORM_ENERGY_STATUS => Ok(u64::from(self.counter.load(Ordering::SeqCst))),
+                _ => panic!("unexpected MSR read {address:x}"),
+            }
+        }
+        fn write(&self, address: u32, _: u64) -> Result<(), String> {
+            panic!("unexpected MSR write {address:x}")
+        }
+    }
+
+    let _fixture = SHARED_FIXTURE.lock().unwrap();
+    let energy = Arc::new(Energy::default());
+    let hal = Hal::test_instance(
+        oem_dchu::Dchu::test_io(healthy_buffer, read, set, write),
+        None,
+    )
+    .with_test_msr(energy.clone());
+    let mut display = DisplaySampling::default();
+    let now = Instant::now();
+    let _ = hal.snapshot();
+    let _ = hal.display_snapshot(&mut display, now, DisplayScope::Tray);
+    assert!(energy.reads.lock().unwrap().is_empty());
+    let window = hal.display_snapshot(&mut display, now, DisplayScope::Window);
+    assert_eq!(
+        serde_json::to_value(window).unwrap()["platformPower"],
+        serde_json::json!({"kind": "sampling"})
+    );
+    assert_eq!(
+        *energy.reads.lock().unwrap(),
+        [MSR_RAPL_POWER_UNIT, MSR_PLATFORM_ENERGY_STATUS]
+    );
+
+    let mut sampler = Sampler::default();
+    assert_eq!(sampler.sample(&hal, || now), Reading::Sampling);
+    energy.counter.store(2_097_152, Ordering::SeqCst);
+    assert_eq!(
+        sampler.sample(&hal, || now + Duration::from_secs(1)),
+        Reading::Measured { watts: 128.0 }
+    );
+    sampler.stop();
+    assert_eq!(
+        sampler.sample(&hal, || now + Duration::from_secs(2)),
+        Reading::Sampling
+    );
+}
+
+#[test]
 fn display_snapshots_read_current_mode_and_keep_other_readings_when_it_fails() {
     static MODE: AtomicU8 = AtomicU8::new(3);
     unsafe extern "system" fn read_mode(

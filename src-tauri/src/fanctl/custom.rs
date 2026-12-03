@@ -1,5 +1,5 @@
 //! 本地自定义配置独立于当前档位。调用方持 HAL 写锁协调保存与显式切档。
-use super::{CurveKind, CurvePoints, FAN_MODE_CUSTOM, FanProfile, RestoreView, profile, rpm};
+use super::{CurveKind, CurvePoints, FAN_MODE_CUSTOM, FanProfile, profile, rpm};
 use crate::hal::Hal;
 use anyhow::{Context, Result, ensure};
 use ccc_core::fan::OemCurvePoints;
@@ -33,7 +33,7 @@ pub(crate) struct Configuration {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct View {
     #[serde(flatten)]
-    firmware: RestoreView,
+    firmware: FanProfile,
     pub(crate) custom: Option<Configuration>,
     custom_error: Option<String>,
 }
@@ -66,9 +66,9 @@ impl Store {
     }
 
     pub(crate) fn read(&self, hal: &Hal) -> Result<View> {
-        let firmware = super::read_restore_view(hal)?;
-        let (custom, custom_error) = if firmware.profile.custom_supported {
-            match self.configuration(&firmware.profile) {
+        let firmware = super::read_profile(hal)?;
+        let (custom, custom_error) = if firmware.custom_supported {
+            match self.configuration(&firmware) {
                 Ok(configuration) => (Some(configuration), None),
                 Err(error) => (None, Some(format!("{error:#}"))),
             }

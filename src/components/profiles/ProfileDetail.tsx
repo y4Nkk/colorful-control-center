@@ -1,18 +1,20 @@
 import { useId, useRef, useState, type Ref } from "react";
 import type { ProfileApplication, ProfileFile, ProfileMeta } from "../../api/client";
+import type { ReviewedProfile } from "../../app/useProfilePreview";
 import type { useProfiles } from "../../app/useProfiles";
 import { Button } from "../Button";
 import { ConfigurationAction } from "../ConfigurationAction";
 import { ConfirmButton } from "../ConfirmButton";
 import { DetailsDialog } from "../DetailsDialog";
 import { FactList } from "../FactList";
-import { GroupCard } from "../GroupCard";
+import { GroupHeading } from "../GroupCard";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
 import { OemConflictAction } from "../OemConflictAction";
 import { Surface } from "../Surface";
 import { BuiltinRefreshControls } from "./BuiltinProfileControls";
 import { ProfileCurves } from "./ProfileCurves";
+import { ProfileModeComparison } from "./ProfileModeComparison";
 import { ProfileParameters } from "./ProfileParameters";
 import { ProfileRuleImpact } from "./ProfileRuleImpact";
 import { profileDifferences, type ProfileDifference } from "./profile-differences";
@@ -29,10 +31,10 @@ export function ProfilePreviewPane({ id, heading, model, onDismiss, onPersist, .
   const visible = !!(target || imported);
   const builtinName = target?.kind === "builtin" ? model.builtin.catalog?.profiles.find(item => item.id === target.id)?.name : null;
   const title = imported?.name.trim() ?? (target?.kind === "saved" ? target.name : builtinName ?? "档案预览");
-  return <GroupCard id={id} className="ccc-profile-preview-pane" aria-label="档案预览" hidden={!visible}
-    title={title} titleRef={heading} description={imported && "待导入"}
-    actions={visible && <Button variant="ghost" size="compact" icon="close" disabled={model.busy || !imported && model.pending}
-      onClick={onDismiss}>{imported ? "取消导入" : "收起预览"}</Button>}>
+  return <section id={id} className="ccc-profile-preview-pane" aria-label="档案预览" hidden={!visible}>
+    <GroupHeading title={title} level="h3" titleRef={heading} description={imported && "待导入"}
+      actions={visible && <Button variant="ghost" size="compact" icon="close" disabled={model.busy || !imported && model.pending}
+        onClick={onDismiss}>{imported ? "取消导入" : "收起预览"}</Button>} />
     {visible && <>
       <div className="ccc-profile-detail">
         {imported ? <ProfileImport model={model} file={imported} onPersist={onPersist} />
@@ -40,57 +42,54 @@ export function ProfilePreviewPane({ id, heading, model, onDismiss, onPersist, .
       </div>
       {!imported && model.report && <ProfileReport report={model.report} />}
     </>}
-  </GroupCard>;
+  </section>;
 }
 
 function ProfileDetail({ model, onUpdate, onOpenRules, onCopy }: DetailActions & { model: Model }) {
-  const selection = model.selection;
-  const target = model.target;
+  const { selection, target, busy, pending, loading, readError } = model;
   const builtin = target?.kind === "builtin";
   const saved = target?.kind === "saved" ? model.profiles.find(item => item.name === target.name) : undefined;
-  const unavailable = model.busy || model.pending;
-  const builtinControls = builtin && <BuiltinRefreshControls model={model.builtin} disabled={unavailable} />;
-  if (!selection) return <>
-    {builtinControls}
-    {model.readError ? <div className="ccc-profile-feedback">
-      <p className="ccc-control-error" role="alert">{model.readError}</p>
-      <Button icon="refresh" variant="secondary" size="compact" disabled={unavailable} onClick={model.retry}>重新读取档案</Button>
-    </div>
-      : <Loading label="正在读取档案设置…" />}
-  </>;
-  const { file, review } = selection;
+  const unavailable = busy || pending;
   const configured = saved && model.rules.some(rule => rule.name === saved.name);
   const stale = saved && model.rules.some(rule => rule.name === saved.name && rule.revision !== saved.revision);
-  const ready = !review.blocked && !unavailable && !model.loading;
-  const rows = profileDifferences(file.settings, review);
-  const changes = <>
-    <div className="ccc-profile-comparison">
-      <h3>应用预览</h3>
-      <ProfileValues rows={rows} />
-      <ProfileCurves settings={file.settings} before={review.before}
-        emptyMessage={rows.length ? undefined : "档案设置与已读取值一致。"} />
-    </div>
-    <ProfileParameters key={file.name} settings={file.settings} review={review} />
-  </>;
+  const blocked = selection?.review.blocked;
+  const ready = !!selection && !blocked && !unavailable && !loading;
   const actions = <>
     {configured && <Button icon="power" variant="ghost" size="compact" onClick={onOpenRules}>查看电源规则</Button>}
     {saved && <ProfileMenu profile={saved} model={model} onUpdate={onUpdate} />}
-    {builtin && <Button icon="add" variant="secondary" size="compact" disabled={!ready}
-      onClick={() => onCopy(file)}>复制为我的档案</Button>}
+    {builtin && selection && <Button icon="add" variant="secondary" size="compact" disabled={!ready}
+      onClick={() => onCopy(selection.file)}>复制为我的档案</Button>}
   </>;
   return <>
-    {builtinControls}
     {stale && <p className="ccc-control-caption is-warn">档案有更新，请重新确认关联规则。</p>}
-    {review.blocked && <div className="ccc-profile-feedback">
-      <p className="ccc-control-error" role="alert">{review.blocked}</p>
-      <Button icon="refresh" variant="ghost" size="compact" disabled={model.busy} onClick={model.retry}>重新预览</Button>
+    {blocked && <div className="ccc-profile-feedback">
+      <p className="ccc-control-error" role="alert">{blocked}</p>
+      <Button icon="refresh" variant="ghost" size="compact" disabled={busy} onClick={model.retry}>重新预览</Button>
     </div>}
-    <OemConflictAction issues={[review.blocked]} disabled={model.busy} onClosed={model.retry} />
-    {ready
-      ? <ConfigurationAction label="档案设置" applyLabel="应用档案"
-        revision={JSON.stringify([file, review])} secondaryActions={actions} onConfirm={() => void model.apply(selection)}>{changes}</ConfigurationAction>
-      : <>{changes}<div className="ccc-actions ccc-profile-detail-actions">{actions}</div></>}
+    <OemConflictAction issues={[blocked]} disabled={busy} onClosed={model.retry} />
+    {selection ? <ProfileChangeSummary selection={selection} /> : readError ? <div className="ccc-profile-feedback">
+      <p className="ccc-control-error" role="alert">{readError}</p>
+      <Button icon="refresh" variant="secondary" size="compact" disabled={unavailable} onClick={model.retry}>重新读取档案</Button>
+    </div> : <Loading label="正在读取档案设置…" />}
+    {builtin && <BuiltinRefreshControls model={model.builtin} disabled={unavailable} />}
+    {selection && <div className="ccc-profile-footer">
+      <ProfileParameters key={selection.file.name} settings={selection.file.settings} review={selection.review} />
+      {ready ? <ConfigurationAction label="档案设置" applyLabel="应用档案"
+        revision={JSON.stringify([selection.file, selection.review])} secondaryActions={actions}
+        onConfirm={() => void model.apply(selection)} /> : <div className="ccc-actions">{actions}</div>}
+    </div>}
   </>;
+}
+
+function ProfileChangeSummary({ selection: { file, review } }: { selection: ReviewedProfile }) {
+  const mode = file.settings.oemPowerMode;
+  const rows = profileDifferences(file.settings, review, { includeMode: false });
+  return <div className="ccc-profile-comparison">
+    {mode != null && <ProfileModeComparison before={review.before?.oemPowerMode} target={mode} linked={!!review.modeTarget} />}
+    <ProfileValues rows={rows} />
+    <ProfileCurves settings={file.settings} before={review.before}
+      emptyMessage={mode == null && !rows.length ? "档案设置与已读取值一致。" : undefined} />
+  </div>;
 }
 
 function ProfileMenu({ profile, model, onUpdate }: { profile: ProfileMeta; model: Model; onUpdate: (profile: ProfileMeta) => void }) {
@@ -125,7 +124,7 @@ function ProfileImport({ model, file, onPersist }: { model: Model; file: Profile
   const existing = model.profiles.find(item => item.name === name);
   if (model.busy || !!existing && model.rulesLoading) return <Loading label="正在核对档案…" />;
   return <ConfigurationAction label="档案设置" revision={JSON.stringify([file, existing?.revision])}
-    applyLabel={existing ? "覆盖同名档案" : "导入档案"}
+    applyLabel={existing ? "覆盖同名档案" : "确认导入"}
     onConfirm={() => onPersist(name, file.settings, existing, "import")}>
     <ProfileValues rows={profileDifferences(file.settings, null)} targetOnly />
     <ProfileRuleImpact name={name} rules={model.rules} operation="replace" loading={false} error={existing ? model.rulesError : null} />

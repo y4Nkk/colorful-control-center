@@ -1,5 +1,58 @@
-.ccc-power-profiles { gap: var(--ccc-space-2); }
-.ccc-charge-board { display: grid; gap: var(--ccc-space-2); }
+.ccc-battery-settings-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-block-start: var(--ccc-border);
+}
+.ccc-battery-settings-band:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ccc-battery-settings-band > .ccc-charge-board + .ccc-battery-calibration-summary { border-inline-start: var(--ccc-border); }
+.ccc-charge-board, .ccc-battery-settings-band > .ccc-battery-calibration-summary {
+  display: grid;
+  align-content: start;
+  gap: var(--ccc-space-2);
+  padding: var(--ccc-space-3) var(--ccc-space-5);
+}
+.ccc-battery-settings-band > .ccc-battery-calibration-summary {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.ccc-battery-settings-band .ccc-panel-title, .ccc-charge-controls > .ccc-setting-row .ccc-settings-label {
+  font-size: var(--ccc-text-lg);
+}
+.ccc-battery-calibration-summary .ccc-battery-guide { background: var(--ccc-content-muted); }
+.ccc-charge-controls, .ccc-charge-thresholds { display: grid; gap: var(--ccc-space-2); min-inline-size: 0; }
+.ccc-charge-controls > .ccc-setting-row, .ccc-charge-thresholds .ccc-setting-row { align-items: flex-start; }
+.ccc-charge-thresholds { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.ccc-charge-thresholds .ccc-setting-control { min-inline-size: min(100%, 4.25rem); }
+.ccc-charge-range { display: block; width: 100%; height: var(--ccc-space-3); overflow: visible; }
+
+.ccc-battery-capacity { display: grid; gap: var(--ccc-space-2); }
+.ccc-battery-capacity-readings { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ccc-space-1) var(--ccc-space-2); }
+.ccc-battery-capacity-readings strong { color: var(--ccc-battery-stage-ink); font-size: var(--ccc-text-reading); line-height: 1; }
+.ccc-battery-capacity-readings small { font-size: var(--ccc-text-sm); }
+.ccc-battery-capacity meter { inline-size: 100%; block-size: var(--ccc-space-1); appearance: none; }
+.ccc-battery-capacity meter::-webkit-meter-bar { border: 0; border-radius: var(--ccc-radius-full); background: var(--ccc-chart-track); }
+.ccc-battery-capacity meter::-webkit-meter-optimum-value { background: var(--ccc-battery-stage-ink); }
+@media (forced-colors: active) {
+  .ccc-battery-capacity meter { appearance: auto; }
+}
+
+@container ccc-control (max-width: 42rem) {
+  .ccc-charge-board, .ccc-battery-settings-band > .ccc-battery-calibration-summary { padding-inline: var(--ccc-space-4); }
+}
+@container ccc-control (max-width: 25rem) {
+  .ccc-battery-settings-band:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
+  .ccc-battery-settings-band > .ccc-charge-board + .ccc-battery-calibration-summary {
+    border-inline-start: 0;
+    border-block-start: var(--ccc-border);
+  }
+}
+
+.ccc-power-schedule .ccc-energy-timeline { block-size: var(--ccc-space-3); }
+.ccc-power-schedule-status { min-block-size: var(--ccc-control-height); align-content: center; }
+.ccc-power-actions { justify-content: flex-end; }
+.ccc-power-timeline[data-inactive] .ccc-energy-timeline [data-energy-slot] { opacity: .45; }
+.ccc-power-profile-editor > section + section { padding-block-start: var(--ccc-space-3); border-block-start: var(--ccc-border); }
 
 .ccc-power-setting {
   min-block-size: var(--ccc-control-height);
@@ -15,12 +68,152 @@
   gap: var(--ccc-space-1);
   margin-block-start: var(--ccc-space-2);
 }
-.ccc-power-subsettings .ccc-power-setting > .ccc-setting-copy { padding-inline-start: var(--ccc-space-3); }
+
+
+.ccc-windows-schedule-days > .ccc-setting-control {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  inline-size: min(100%, 24rem);
+  gap: var(--ccc-space-1);
+}
+.ccc-windows-schedule-days > .ccc-setting-control > .ccc-windows-schedule-day {
+  min-inline-size: 0;
+  padding-inline: 0;
+  white-space: nowrap;
+}
+
+.ccc-windows-plan-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: var(--ccc-space-2);
+}
+.ccc-windows-plan-options > legend {
+  padding: 0 0 var(--ccc-space-2);
+  color: var(--ccc-text-muted);
+  font-size: var(--ccc-text-sm);
+}
+.ccc-windows-plan-options > legend strong { color: var(--ccc-battery-stage-ink); font-size: var(--ccc-text-lg); }
+@container ccc-control (max-width: 31rem) {
+  .ccc-windows-plan-options:has(> label:nth-of-type(4)):not(:has(> label:nth-of-type(5))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ccc-windows-plan-mark {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--ccc-space-3);
+  margin-block: auto;
+  inline-size: var(--ccc-icon-size);
+  block-size: var(--ccc-icon-size);
+  color: var(--ccc-fact-success);
+  pointer-events: none;
+}
+.ccc-windows-plan-body {
+  display: grid;
+  align-content: center;
+  gap: var(--ccc-space-1);
+  min-block-size: var(--ccc-control-height);
+  padding: var(--ccc-space-2) var(--ccc-space-3);
+}
+.ccc-windows-plan:has(> .ccc-windows-plan-mark) > .ccc-windows-plan-body {
+  padding-inline-end: calc(var(--ccc-icon-size) + var(--ccc-space-3) + var(--ccc-space-2));
+}
+
+@media (forced-colors: active) {
+  .ccc-windows-plan-mark { color: CanvasText; }
+  .ccc-charge-range { forced-color-adjust: none; }
+  .ccc-charge-range > rect:first-of-type { fill: Canvas; stroke: CanvasText; vector-effect: non-scaling-stroke; }
+  .ccc-charge-range [data-charge-band] { fill: Highlight; opacity: 1; }
+  .ccc-charge-range [data-charge-reading] { stroke: CanvasText; }
+}
 
 .ccc-lan-row { column-gap: var(--ccc-space-2); }
 .ccc-lan-row > .ccc-setting-copy { flex-basis: auto; }
 .ccc-lan-adapter > .ccc-setting-copy { flex-grow: 0; }
 .ccc-lan-adapter > .ccc-setting-control { flex: 1 1 min(100%, 8rem); max-inline-size: 18rem; }
 .ccc-lan-adapter > .ccc-setting-control > * { inline-size: 100%; }
-.ccc-lan-current, .ccc-lan-editor { display: grid; gap: var(--ccc-space-2); min-inline-size: 0; }
+.ccc-lan-editor { display: grid; gap: var(--ccc-space-2); min-inline-size: 0; }
+.ccc-lan-editor > .ccc-lan-row > .ccc-setting-copy { flex-basis: 0; }
 .ccc-lan-editor > .ccc-setting-control { margin-block-start: var(--ccc-space-2); }
+
+.ccc-usb-policy { container: ccc-usb-policy / inline-size; }
+.ccc-usb-readings { display: grid; }
+.ccc-usb-plan {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--ccc-space-3);
+  margin: 0;
+  padding: var(--ccc-space-2) var(--ccc-space-3);
+  border-block-end: var(--ccc-border);
+}
+.ccc-usb-plan span { color: var(--ccc-fact-label-text); font: var(--ccc-fact-label-font); }
+.ccc-usb-plan strong { color: var(--ccc-text); font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+.ccc-usb-states { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.ccc-usb-state-row {
+  display: grid;
+  align-content: center;
+  gap: var(--ccc-space-2);
+  min-inline-size: 0;
+  padding: var(--ccc-space-3);
+}
+.ccc-usb-state-row + .ccc-usb-state-row { border-inline-start: var(--ccc-border); }
+.ccc-usb-source {
+  display: flex;
+  align-items: center;
+  gap: var(--ccc-space-2);
+  min-inline-size: 0;
+  color: var(--ccc-fact-label-text);
+  font: var(--ccc-fact-label-font);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ccc-usb-source-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--ccc-space-5);
+  block-size: var(--ccc-space-5);
+  border-radius: var(--ccc-radius-full);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.ccc-usb-state {
+  display: flex;
+  align-items: center;
+  gap: var(--ccc-space-2);
+  margin: 0;
+  margin-inline-start: calc(var(--ccc-space-5) + var(--ccc-space-2));
+  color: var(--ccc-text);
+  font-size: var(--ccc-text-lg);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ccc-usb-state::before {
+  content: "";
+  flex: none;
+  inline-size: calc(var(--ccc-space-1) * 1.5);
+  aspect-ratio: 1;
+  border-radius: var(--ccc-radius-full);
+  background: currentColor;
+}
+.ccc-usb-state[data-enabled="true"]::before { background: var(--ccc-fact-success); }
+.ccc-usb-state[data-enabled="unknown"]::before { background: var(--ccc-fact-warning); }
+.ccc-usb-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ccc-space-2); }
+
+@container ccc-usb-policy (max-width: 18rem) {
+  .ccc-usb-states { grid-template-columns: minmax(0, 1fr); }
+  .ccc-usb-state-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .ccc-usb-state-row + .ccc-usb-state-row { border-inline-start: 0; border-block-start: var(--ccc-border); }
+  .ccc-usb-state { margin-inline-start: 0; font-size: var(--ccc-text-lg); }
+}
+
+@container ccc-usb-policy (max-width: 20rem) {
+  .ccc-usb-actions, .ccc-usb-actions > [data-module-restore] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -6,7 +6,6 @@ impl Fixture {
             mode_source: Some(self.device.as_ref()),
             light_bar: &self.light_bar,
             multi_zone: &self.multi_zone,
-            dust: &self.dust,
             keyboard: &self.keyboard,
             microphones: &self.microphones,
             touchpad: &self.touchpad,

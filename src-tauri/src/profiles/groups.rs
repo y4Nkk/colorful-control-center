@@ -51,8 +51,7 @@ impl ProfileGroup {
                     || s.lan_policy.is_some()
             }
             Self::Devices => {
-                s.dust_schedule.is_some()
-                    || s.keyboard.is_some()
+                s.keyboard.is_some()
                     || s.microphones.is_some()
                     || s.touchpad.is_some()
                     || s.keymap.is_some()

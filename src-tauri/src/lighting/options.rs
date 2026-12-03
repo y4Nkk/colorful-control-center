@@ -26,8 +26,9 @@ pub struct Capabilities {
     pub peripheral_support_known: bool,
     pub boot_override: bool,
     pub logo: bool,
-    pub light_bar: bool,
     pub top_cover: bool,
+    #[serde(skip)]
+    pub(super) ordinary_light_bar: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -41,7 +42,6 @@ pub struct Values {
     pub idle_timer: IdleTimer,
     pub boot_override: Option<bool>,
     pub logo: Option<Zone>,
-    pub light_bar: Option<Zone>,
     pub top_cover: Option<TopCover>,
 }
 impl Values {
@@ -84,7 +84,8 @@ impl Snapshot {
         )
     }
     fn relevant(&self) -> Vec<u8> {
-        [&self.page[7..8], &self.page[35..40], &self.page[80..108]].concat()
+        let shared_end = ORDINARY_LIGHT_BAR_SWITCH + usize::from(self.caps.ordinary_light_bar);
+        [&self.page[7..8], &self.page[35..40], &self.page[80..shared_end]].concat()
     }
     fn values(&self) -> Result<Values> {
         let flag = |at| -> Result<bool> {
@@ -116,7 +117,6 @@ impl Snapshot {
             },
             boot_override: self.caps.boot_override.then(|| flag(7)).transpose()?,
             logo: self.caps.logo.then(|| zone(100)).transpose()?,
-            light_bar: self.caps.light_bar.then(|| zone(104)).transpose()?,
             top_cover: self.caps.top_cover.then(|| TopCover {
                 brightness: self.page[100],
                 color: Rgb {
@@ -150,15 +150,13 @@ impl Snapshot {
                 cover.color.b,
             ]);
         }
-        for (at, zone) in [(100, values.logo), (104, values.light_bar)] {
-            if let Some(zone) = zone {
-                result.page[at..at + 4].copy_from_slice(&[
-                    u8::from(zone.enabled),
-                    zone.color.r,
-                    zone.color.g,
-                    zone.color.b,
-                ]);
-            }
+        if let Some(logo) = values.logo {
+            result.page[100..104].copy_from_slice(&[
+                u8::from(logo.enabled),
+                logo.color.r,
+                logo.color.g,
+                logo.color.b,
+            ]);
         }
         Ok(result)
     }
@@ -173,7 +171,6 @@ fn validate(values: &Values, caps: &Capabilities) -> Result<()> {
     values.validate()?;
     if values.boot_override.is_some() != caps.boot_override
         || values.logo.is_some() != caps.logo
-        || values.light_bar.is_some() != caps.light_bar
         || values.top_cover.is_some() != caps.top_cover
     {
         bail!("只能修改原厂声明支持的灯光选项");
@@ -190,8 +187,9 @@ fn capture(io: &impl Io) -> Result<Snapshot> {
     Ok(snapshot)
 }
 fn capture_raw(io: &impl Io) -> Result<Snapshot> {
-    let page = io.read(2, 0, 256).map_err(|e| anyhow!(e))?;
-    if page.len() != 256 {
+    let length = BLOCK_OFFSET + BLOCK_LEN;
+    let page = io.read(2, 0, length).map_err(|e| anyhow!(e))?;
+    if page.len() != length {
         bail!("灯光设置页长度无效");
     }
     let snapshot = Snapshot {

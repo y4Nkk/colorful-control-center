@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" data-preset-palette="performance">
-  <path d="M1.2 13.5C7 12.2 9.1 6.6 18.8 5.6c-4.8 3.8-9.8 7.6-17.6 7.9Z" fill="var(--ccc-preset-mid)"/>
-  <path d="M1.8 17.8C9.4 16 14.3 9.2 23 6.4c-4.3 6.8-12.4 12.7-21.2 11.4Z" fill="var(--ccc-preset-low)"/>
-  <path d="M8.5 20.5c5-1.4 9.1-6 14.3-7.6-2.8 4.6-8.8 7.5-14.3 7.6Z" fill="var(--ccc-preset-mid)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" data-preset-palette="performance">
+  <defs>
+    <linearGradient id="copper" gradientUnits="userSpaceOnUse" x1="-4" y1="-14" x2="6" y2="15">
+      <stop stop-color="var(--ccc-preset-accent)"/><stop offset=".44" stop-color="var(--ccc-preset-mid)"/>
+      <stop offset="1" stop-color="var(--ccc-preset-low)"/>
+    </linearGradient>
+    <path id="rim" d="M8.4-7A9.2 16 0 1 0 8.4 7L4.2 4.6A4.7 10.4 0 1 1 4.2-4.6Z"/>
+    <g id="ring">
+      <use href="#rim" transform="translate(-2.5)" fill="var(--ccc-preset-deep)" stroke="var(--ccc-preset-deep)" stroke-width="1.5"/>
+      <use href="#rim" fill="url(#copper)" stroke="var(--ccc-preset-deep)" stroke-width=".75"/>
+      <path d="M-7.2-8Q-.8-22.5 7-9.6" fill="none" stroke="var(--ccc-preset-light)" stroke-width="1.45" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g transform="rotate(-18 24 24)">
+    <path d="M5 24Q22 19.5 43 24Q24 28.5 5 24Z" fill="var(--ccc-preset-accent)" stroke="var(--ccc-preset-deep)" stroke-width="1.2"/>
+    <path d="M13 24Q29 22 41 24Q29 26 13 24Z" fill="var(--ccc-preset-light)"/>
+    <use href="#ring" transform="translate(13 24) scale(.69)"/>
+    <use href="#ring" transform="translate(30 24)"/>
+  </g>
 </svg>

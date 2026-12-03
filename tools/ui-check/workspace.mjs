@@ -12,6 +12,19 @@ export async function openPowerArea(page, area) {
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
+export async function openPowerProfileEditor(page) {
+  await openPowerArea(page, "电源设置");
+  await page.getByRole("button", { name: "配置档案规则", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "配置档案规则", exact: true });
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+export async function closePowerProfileEditor(page) {
+  await page.getByRole("dialog", { name: "配置档案规则", exact: true })
+    .getByRole("button", { name: "完成编辑", exact: true }).click();
+}
+
 const hotkeys = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
 
 export async function editHotkeys(page) {

@@ -16,7 +16,7 @@ async function openEditor(page) {
   return editorOf(page);
 }
 const finish = editor => editor.getByRole("button", { name: "完成编辑", exact: true }).click();
-const reread = page => region(page).getByRole("button", { name: "重新读取映射", exact: true }).click();
+const emitControlsChanged = page => page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
 async function openDetails(page) {
   await region(page).getByRole("button", { name: "详情", exact: true }).click();
   return page.getByRole("dialog", { name: "映射详情", exact: true });
@@ -42,6 +42,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("改键宏在模块内预览并应用，恢复保留原厂来源", async ({ page }) => {
+  const settings = page.getByRole("region", { name: "键盘设置", exact: true });
+  await expect(settings.getByRole("region", { name: "按键映射与宏", exact: true }).getByRole("status")).toHaveText("1 项映射");
+  await expect(settings.getByLabel("已保存的映射示例")).toHaveCount(0);
+  await expect(settings.getByRole("region", { name: "原厂热键与屏显", exact: true })).toBeVisible();
+  await expect(settings.getByRole("region", { name: "灯光策略与外围灯区", exact: true })).toBeVisible();
   const panel = await openEditor(page);
   await panel.getByRole("button", { name: "A 禁用按键", exact: true }).click();
   await choose(page, "执行动作", "按键与鼠标宏");
@@ -113,15 +118,15 @@ test("映射开关直接提交保存的绑定，保留编辑中新宏", async ({
   expect(request[0]).toMatchObject({ device: "keyboard", enabled: false, bindings: [{ action: { kind: "disable" } }] });
   await finish(panel);
   await page.evaluate(() => { window.__uiFixture.keymap.revision = "outside"; });
-  await reread(page);
+  await emitControlsChanged(page);
   await expect(availableAction(page, "按键映射与宏")).toBeVisible();
   await page.evaluate(() => { window.__uiFixture.keymapReadFault = "隔离映射读取失败"; });
-  await reread(page);
+  await emitControlsChanged(page);
   await expect(availableAction(page, "按键映射与宏")).toHaveCount(0);
   await expect(await openDetails(page)).toContainText("隔离映射读取失败");
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.__uiFixture.keymapReadFault = null; });
-  await reread(page);
+  await emitControlsChanged(page);
   await openEditor(page);
   await expect(enabled).not.toBeChecked();
   await expect(panel.getByRole("combobox", { name: "执行动作", exact: true })).toHaveText("按键与鼠标宏");
@@ -194,7 +199,7 @@ test("程序完整路径进入确认预览，监听失败可独立重试且保�
   await panel.getByRole("textbox", { name:"宏程序路径" }).fill("C:\\Apps\\Draft.exe");
   await finish(panel);
   await page.evaluate(() => { window.__uiFixture.keymap.programs = { running:false,error:"事件日志已清空，监听停止" }; });
-  await reread(page);
+  await emitControlsChanged(page);
   await openEditor(page);
   await expect(panel.getByRole("alert")).toContainText("事件日志已清空");
   await panel.getByRole("button", { name:"启用程序宏监听", exact:true }).click();
@@ -228,10 +233,10 @@ test("能力关闭隐藏，来源缺失阻止应用，卡片左右布局窄屏�
   await panel.scrollIntoViewIfNeeded(); await panel.screenshot({ path:"target/ui-check/keymap.png", animations:"disabled" });
   await finish(panel);
   await page.evaluate(() => { window.__uiFixture.keymap.configuration = null; });
-  await reread(page);
+  await emitControlsChanged(page);
   await expect(region(page).getByRole("button", { name: "编辑映射", exact: true })).toHaveCount(0);
   await expect(availableAction(page, "按键映射与宏")).toHaveCount(0);
   await page.evaluate(() => { window.__uiFixture.keymap = null; });
-  await reread(page);
+  await emitControlsChanged(page);
   await expect(region(page)).toHaveCount(0); expect(await writes(page)).toHaveLength(0);
 });

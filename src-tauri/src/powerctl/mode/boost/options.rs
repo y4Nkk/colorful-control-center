@@ -100,7 +100,7 @@ impl Plan {
             }
             if let Some(fan) = fan {
                 change.fan = true;
-                fanctl::apply_preset_policy(hal, fan, &plan.before.fan)?;
+                fanctl::apply_preset_policy(hal, fan)?;
                 if plan.before.fan.entertainment_quiet().is_some() {
                     let quiet = Patch::new(
                         fanctl::saved::ENTERTAINMENT_QUIET_OFFSET,

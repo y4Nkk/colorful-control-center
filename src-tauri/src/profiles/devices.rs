@@ -1,6 +1,5 @@
 use crate::{
     battery,
-    fanctl::dust,
     keyboard, keymap,
     lighting::{self, lightbar, options, perkey},
     platform,
@@ -15,7 +14,6 @@ pub(crate) struct Devices<'a> {
     pub mode_source: Option<&'a dyn links::Source>,
     pub light_bar: &'a lightbar::Controller,
     pub multi_zone: &'a lighting::multizone::Controller,
-    pub dust: &'a dust::Controller,
     pub keyboard: &'a keyboard::Controller,
     pub microphones: &'a crate::microphone::Controller,
     pub touchpad: &'a crate::touchpad::Controller,
@@ -33,7 +31,6 @@ pub(crate) struct Devices<'a> {
     pub display_owner: Option<u64>,
 }
 pub(super) struct Scopes<'a> {
-    pub dust: dust::Scope<'a>,
     pub light_bar: lightbar::Scope<'a>,
     pub multi_zone: lighting::multizone::Scope<'a>,
     pub keyboard: keyboard::Scope<'a>,
@@ -59,7 +56,6 @@ impl<'a> Devices<'a> {
             mode_source: None,
             light_bar: app.state::<lightbar::Controller>().inner(),
             multi_zone: app.state::<lighting::multizone::Controller>().inner(),
-            dust: app.state::<dust::Controller>().inner(),
             keyboard: app.state::<keyboard::Controller>().inner(),
             microphones: app.state::<crate::microphone::Controller>().inner(),
             touchpad: app.state::<crate::touchpad::Controller>().inner(),
@@ -101,7 +97,6 @@ impl<'a> Devices<'a> {
     }
     pub(super) fn scopes(&self, hal: &'a Hal, gpu: &'a GpuController) -> Result<Scopes<'a>> {
         Ok(Scopes {
-            dust: self.dust.scope()?,
             light_bar: self.light_bar.scope()?,
             multi_zone: self.multi_zone.scope()?,
             keyboard: self.keyboard.scope()?,

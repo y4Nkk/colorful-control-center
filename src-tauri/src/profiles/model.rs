@@ -23,7 +23,6 @@ pub struct ProfileSettings {
     pub gt_offset_mv: Option<i32>,
     pub gpu: Option<crate::gpuctl::GpuClockSettings>,
     pub light_bar: Option<crate::lighting::lightbar::Values>,
-    pub dust_schedule: Option<fanctl::dust::Schedule>,
     pub keyboard: Option<crate::keyboard::Values>,
     pub microphones: Option<crate::microphone::Target>,
     pub touchpad: Option<crate::touchpad::Target>,
@@ -44,11 +43,11 @@ pub struct ProfileSettings {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileFile {
+pub struct ProfileFile<S = ProfileSettings> {
     pub version: u32,
     pub name: String,
     pub saved_at_ms: u64,
-    pub settings: ProfileSettings,
+    pub settings: S,
 }
 
 #[derive(Clone, Serialize)]
@@ -57,6 +56,8 @@ pub struct ProfileMeta {
     pub name: String,
     pub groups: Vec<ProfileGroup>,
     pub revision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legacy_binding_digest: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -69,12 +70,6 @@ pub struct ApplyStep {
 
 pub fn validate(settings: &ProfileSettings) -> Result<()> {
     validate_devices(settings)?;
-    if let Some(schedule) = settings.dust_schedule {
-        schedule.validate()?;
-        if schedule.enabled() && settings.fan_software_curves.is_some() {
-            bail!("软件风扇曲线不能与启用的除尘计划同时配置");
-        }
-    }
     if let Some(target) = &settings.light_bar {
         target.validate()?;
     }
@@ -342,7 +337,6 @@ mod tests {
             offset_pct: Some(0),
             offset_slot: None,
             offset_blocked_reason: None,
-            can_restore: false,
             fans: vec![],
             warnings: vec![],
             safety_status: "自动".into(),
@@ -430,7 +424,6 @@ mod tests {
             offset_pct: None,
             offset_slot: None,
             offset_blocked_reason: Some("此机型不支持风扇加速偏移。".into()),
-            can_restore: false,
             fans: vec![],
             warnings: vec![],
             safety_status: "自动".into(),

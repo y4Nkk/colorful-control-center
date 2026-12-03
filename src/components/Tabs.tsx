@@ -8,6 +8,9 @@ interface TabsProps<Value extends string | number> {
   disabled?: boolean;
   busy?: boolean;
   keepAlive?: boolean;
+  compact?: boolean;
+  listClassName?: string;
+  panelClassName?: string;
 }
 
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -23,7 +26,8 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next].focus();
 }
 
-export function Tabs<Value extends string | number>({ label, value, tabs, onChange, disabled, busy, keepAlive }: TabsProps<Value>) {
+export function Tabs<Value extends string | number>({ label, value, tabs, onChange, disabled, busy, keepAlive, compact,
+  listClassName, panelClassName }: TabsProps<Value>) {
   const id = useId();
   const [focused, setFocused] = useState<Value | null>(null);
   const [visited, setVisited] = useState<ReadonlySet<Value>>(() => new Set());
@@ -32,7 +36,8 @@ export function Tabs<Value extends string | number>({ label, value, tabs, onChan
   }, [value, keepAlive]);
   const tabStop = focused !== null && tabs.some(tab => tab.value === focused) ? focused : value;
   return <>
-    <div role="tablist" aria-label={label} className="ccc-tabs-list"
+    <div role="tablist" aria-label={label} data-density={compact ? "compact" : undefined}
+      className={["ccc-tabs-list", listClassName].filter(Boolean).join(" ")}
       onKeyDown={moveFocus} onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(null);
       }}>
@@ -45,7 +50,7 @@ export function Tabs<Value extends string | number>({ label, value, tabs, onChan
     </div>
     {tabs.map((tab, index) => {
       const selected = tab.value === value;
-      return <div key={tab.value} role="tabpanel" className="ccc-tabs-panel" id={`${id}-panel-${index}`}
+      return <div key={tab.value} role="tabpanel" className={["ccc-tabs-panel", panelClassName].filter(Boolean).join(" ")} id={`${id}-panel-${index}`}
         aria-labelledby={`${id}-tab-${index}`} hidden={!selected} tabIndex={selected ? 0 : undefined}>
         {(selected || (keepAlive && visited.has(tab.value))) && tab.content}
       </div>;

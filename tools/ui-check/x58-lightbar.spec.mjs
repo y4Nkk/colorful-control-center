@@ -21,6 +21,7 @@ test.beforeEach(async ({ page }) => {
         ({ kind: "x58", settings: { ...settings, effect, colorId: effect === "static" ? 1 : effect === "scan" ? 6 : null } })) };
   });
   await page.goto("/"); await openWorkspace(page, "键盘与灯光");
+  await page.getByRole("button", { name: "独立灯条", exact: true }).click();
 });
 
 test("X58 六模式七色直接切换，初始设置可恢复", async ({ page }) => {
@@ -66,11 +67,16 @@ test("未知的非活动颜色须明确选择，不能自动补成默认红色",
   const panel = region(page);
   await expect(panel).toContainText("当前保存配置");
   await page.evaluate(() => { const value = window.__uiFixture.lightBar; value.presets = value.presets.filter(preset => preset.settings.effect !== "scan"); value.revision = "unknown-scan"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await select(page, "独立灯条模式", "左右扫描");
   await expect(panel.getByRole("combobox", { name: "独立灯条七色", exact: true })).toHaveText("请选择");
   await expect(panel).toContainText("选择颜色后切换至该模式");
   await expect(availableAction(page, "独立灯条")).toHaveCount(0); expect(await writes(page)).toHaveLength(0);
+  await page.getByRole("dialog", { name: "配置独立灯条", exact: true }).getByRole("button", { name: "完成编辑", exact: true }).click();
+  await expect(panel.getByRole("combobox", { name: "独立灯条七色", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "独立灯条", exact: true }).click();
+  await expect(panel.getByRole("combobox", { name: "独立灯条模式", exact: true })).toHaveText("左右扫描");
+  expect(await writes(page)).toHaveLength(0);
   await select(page, "独立灯条七色", "青色");
   await expect(panel.getByRole("combobox", { name: "独立灯条七色", exact: true })).toHaveText("青色");
   expect((await writes(page))[0].args.request.values.settings.colorId).toBe(5);
@@ -81,14 +87,14 @@ test("读取失败撤销执行资格，重读保留未提交亮度", async ({ pa
   await panel.getByRole("slider", { name: "独立灯条亮度", exact: true }).fill("1");
   await previewConfiguration(page, "独立灯条");
   await page.evaluate(() => { window.__uiFixture.lightBar.revision = "external"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(availableAction(page, "独立灯条")).toBeEnabled();
   await page.evaluate(() => { window.__uiFixture.lightBarReadFault = "隔离X58读取失败"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(panel.getByRole("alert")).toContainText("隔离X58读取失败");
   await expect(availableAction(page, "独立灯条")).toHaveCount(0);
   await page.evaluate(() => { window.__uiFixture.lightBarReadFault = null; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(panel.getByRole("slider", { name: "独立灯条亮度", exact: true })).toHaveValue("1");
   expect(await writes(page)).toHaveLength(0);
 });
@@ -99,7 +105,7 @@ test("部分失败留下初始恢复，未知现值仍可恢复原X58配置", as
   await select(page, "独立灯条七色", "黄色");
   await expect(panel.getByRole("alert")).toContainText("隔离X58部分保存失败");
   await page.evaluate(() => { window.__uiFixture.lightBar.current = null; window.__uiFixture.lightBar.revision = "unknown"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(availableAction(page, "独立灯条")).toHaveCount(0);
   await previewConfiguration(page, "独立灯条", true);
   await configurationView(page, true).getByRole("button", { name: "确认恢复", exact: true }).click();
@@ -113,7 +119,7 @@ test("型号变化保留旧草稿但不跨型号解释，显式载入新型号�
     const profile = window.__uiFixture.lightBar, settings = { enabled: true, brightness: 2, speed: 1, effect: "static", color: { r: 1, g: 2, b: 3 } };
     profile.kind = "x170"; profile.current = { kind: "x170", settings }; profile.presets = [profile.current]; profile.revision = "changed-kind";
   });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(panel).toContainText("灯条型号已变化，旧草稿已保留");
   await expect(availableAction(page, "独立灯条")).toHaveCount(0);
   await panel.getByRole("button", { name: "载入当前灯条草稿", exact: true }).click();

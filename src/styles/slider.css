@@ -10,6 +10,7 @@
 .ccc-range[data-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .ccc-range[data-busy="true"] { cursor: not-allowed; }
 .ccc-range-track {
+  --range-tick-accent: var(--ccc-action-ink);
   position: absolute;
   inset-inline: 0;
   top: 50%;
@@ -53,6 +54,22 @@
   transition: background-color var(--range-motion) var(--ccc-easing);
 }
 .ccc-range-tick[data-filled="true"] { background: var(--ccc-range-tick-filled); }
+@media (hover: hover) {
+  .ccc-range:not([data-disabled], [data-busy], [data-dragging]) .ccc-range-tick[data-filled="false"] {
+    pointer-events: auto;
+
+    &::before {
+      position: absolute;
+      inset: calc(-1 * var(--ccc-space-1)) calc(-1 * var(--ccc-space-1) / 2);
+      content: "";
+    }
+
+    &:hover {
+      background-color: var(--range-tick-accent);
+      outline: var(--ccc-border-width) solid var(--range-tick-accent);
+    }
+  }
+}
 .ccc-range-thumb {
   left: var(--range-position);
   width: var(--ccc-range-thumb);
@@ -82,8 +99,19 @@
   cursor: inherit;
 }
 
+.ccc-range[data-appearance="hue-vertical"] { width: var(--ccc-range-thumb); height: 100%; }
+.ccc-range[data-appearance="hue-vertical"] .ccc-range-track { inset-block: calc(var(--ccc-range-thumb) / 2); left: 50%; width: var(--ccc-space-3); height: auto; transform: translateX(-50%); }
+.ccc-range[data-appearance="hue-vertical"] .ccc-range-ticks { inset: 0; }
+.ccc-range[data-appearance="hue-vertical"] .ccc-range-thumb {
+  left: 50%; top: var(--range-position); width: var(--ccc-color-point-size); height: var(--ccc-color-point-size);
+  border: 2px solid var(--ccc-color-white); outline: var(--ccc-border-width) solid var(--ccc-color-black);
+  background: transparent; transition-property: top, border-color;
+}
+.ccc-range[data-appearance="hue-vertical"]:has(.ccc-range-input:focus-visible) .ccc-range-thumb { outline: var(--ccc-focus-outline); }
+.ccc-range[data-appearance="hue-vertical"] .ccc-range-input { writing-mode: vertical-lr; direction: ltr; }
+
 @media (forced-colors: active) {
-  .ccc-range-track { forced-color-adjust: none; background: Canvas; }
+  .ccc-range-track { --range-tick-accent: Highlight; forced-color-adjust: none; background: Canvas; }
   .ccc-range-track::before { border-color: CanvasText; }
   .ccc-range-fill { background: Highlight; }
   .ccc-range-tick { background: CanvasText; }

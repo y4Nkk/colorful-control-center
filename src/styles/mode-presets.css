@@ -1,4 +1,4 @@
-.ccc-preset-panel { position: relative; isolation: isolate; }
+.ccc-preset-panel { position: relative; isolation: isolate; container: ccc-preset-panel / inline-size; }
 .ccc-preset-backdrop {
   position: absolute;
   inset: 0;
@@ -11,89 +11,127 @@
 }
 @media (forced-colors: active) { .ccc-preset-backdrop { display: none; } }
 
+.ccc-preset-scene {
+  position: relative;
+  isolation: isolate;
+  min-block-size: clamp(182px, 28cqw, 254px);
+  color: light-dark(
+    color-mix(in srgb, var(--ccc-preset-deep, var(--ccc-text-muted)) 64%, var(--ccc-preset-light, var(--ccc-content))),
+    color-mix(in srgb, var(--ccc-preset-mid, var(--ccc-text-muted)) 58%, var(--ccc-text)));
+}
 .ccc-preset-artwork {
+  position: absolute;
+  z-index: 2;
+  inset: 50% 9% auto auto;
+  translate: 0 -50%;
   display: block;
-  align-self: center;
-  inline-size: min(100%, var(--ccc-preset-artwork-width));
+  inline-size: min(69%, var(--ccc-preset-artwork-width));
   block-size: auto;
   max-block-size: var(--ccc-preset-artwork-height);
+  mask-image: linear-gradient(125deg, transparent -18%, #000 48%);
   pointer-events: none;
 }
-
 .ccc-preset-current {
-  align-self: center;
+  position: absolute;
+  z-index: 1;
+  inset: auto auto 8% 0;
   max-inline-size: 100%;
   margin: 0;
-  font-size: var(--ccc-text-reading);
-  font-weight: 600;
-  line-height: 1.15;
-  text-align: center;
+  color: color-mix(in srgb, currentColor 80%, var(--ccc-content));
+  font-size: clamp(35px, 10cqw, 110px);
+  font-weight: 700;
+  line-height: 1.03;
+  letter-spacing: -.065em;
   overflow-wrap: anywhere;
 }
-
+.ccc-preset-scene:not([data-preset-palette]) .ccc-preset-current { color: inherit; font-size: var(--ccc-text-reading); letter-spacing: normal; }
+.ccc-preset-power {
+  position: absolute;
+  z-index: 0;
+  inset: 4% 0 auto auto;
+  display: grid;
+  justify-items: end;
+  gap: var(--ccc-space-1);
+  color: inherit;
+}
+.ccc-preset-platform-power { display: grid; justify-items: end; gap: var(--ccc-space-1); }
+.ccc-preset-power-label, .ccc-preset-battery-reading { font-size: var(--ccc-text-xs); }
+.ccc-preset-power-status { font-size: var(--ccc-text-sm); font-weight: 600; }
+.ccc-preset-power-reading {
+  display: flex;
+  align-items: baseline;
+  font-size: clamp(58px, 17cqw, 142px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.075em;
+  white-space: nowrap;
+}
+.ccc-preset-power-fraction { margin-inline-start: .10em; font-size: .46em; letter-spacing: -.045em; }
+.ccc-preset-power-unit { margin-inline-start: .45em; font-size: .19em; letter-spacing: normal; }
 .ccc-preset-switcher {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-self: center;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   inline-size: min(100%, 21rem);
 }
+@container ccc-preset-panel (max-width: 36rem) {
+  .ccc-preset-artwork { inset-inline-end: 0; inline-size: min(82%, var(--ccc-preset-artwork-width)); }
+  .ccc-preset-current { inset-block-end: 2%; }
+}
 @media (max-height: 680px) {
+  .ccc-preset-scene { min-block-size: clamp(148px, 23cqw, 190px); }
   .ccc-preset-artwork { max-block-size: var(--ccc-preset-artwork-compact-height); }
+}
+
+.ccc-preset-scene[data-preset-palette="performance"] {
+  display: grid;
+  grid-template: "name art power" 1fr / max-content minmax(0, 1fr) minmax(max-content, 25%);
+  align-items: center;
+  column-gap: var(--ccc-space-2);
+  .ccc-preset-current, .ccc-preset-power, .ccc-preset-artwork { position: static; }
+  .ccc-preset-current {
+    grid-area: name;
+    align-self: end;
+    margin-block-end: var(--ccc-space-2);
+    font-size: clamp(35px, 8cqw, 88px);
+  }
+  .ccc-preset-power { grid-area: power; align-self: start; justify-self: end; }
+  .ccc-preset-power-reading { font-size: clamp(58px, 12cqw, 124px); }
+  .ccc-preset-artwork { grid-area: art; translate: none; justify-self: center; inline-size: 100%; }
+  @container ccc-preset-panel (max-width: 46rem) {
+    grid-template: "art power" 1fr "name name" auto / minmax(0, 1fr) max-content;
+  }
+  @container ccc-preset-panel (max-width: 24rem) {
+    grid-template: "power" auto "art" 1fr "name" auto / minmax(0, 1fr);
+    .ccc-preset-artwork { inline-size: min(100%, 13rem); }
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduce"]) .ccc-preset-artwork[data-active] {
-    .ccc-preset-leaf {
-      transform-origin: 207px 155px;
-      animation: ccc-preset-sway var(--ccc-motion-preset-loop) ease-in-out infinite;
-      &[data-leaf="rear"] { animation-delay: calc(var(--ccc-motion-preset-loop) * -.18); }
-    }
-
-    :is(.ccc-preset-moon, .ccc-preset-water, .ccc-preset-planet) {
+    [data-preset-subject], [data-preset-detail] {
       transform-box: fill-box;
       transform-origin: center;
+      animation-duration: var(--ccc-motion-preset-loop);
+      animation-timing-function: ease-in-out;
+      animation-iteration-count: infinite;
     }
-
-    .ccc-preset-moon {
-      animation: ccc-preset-float var(--ccc-motion-preset-loop) ease-in-out infinite;
+    .ccc-preset-layer[data-preset-palette="eco"] {
+      [data-preset-subject] { animation-name: ccc-loop-float; }
+      [data-preset-detail] { animation-name: ccc-loop-runner; animation-timing-function: linear; }
     }
-
-    .ccc-preset-water {
-      animation: ccc-preset-water var(--ccc-motion-preset-loop) ease-in-out infinite;
+    .ccc-preset-layer[data-preset-palette="quiet"] {
+      [data-preset-subject] { transform-origin: 100% 50%; animation-name: ccc-field-damp; }
+      [data-preset-detail] { animation-name: ccc-field-crest; animation-timing-function: linear; }
     }
-
-    .ccc-preset-planet {
-      animation: ccc-preset-planet-drift var(--ccc-motion-preset-loop) ease-in-out infinite;
+    .ccc-preset-layer[data-preset-palette="entertainment"] {
+      [data-preset-subject] { animation-name: ccc-knot-turn; }
+      [data-preset-detail] { animation-name: ccc-knot-glint; }
     }
-
-    .ccc-preset-orbit-light {
-      stroke: light-dark(var(--ccc-preset-low), var(--ccc-preset-light));
-      stroke-dasharray: 18 82;
-      animation: ccc-preset-orbit var(--ccc-motion-preset-loop) linear infinite;
-      &[data-orbit="rear"] {
-        animation-direction: reverse;
-        animation-delay: calc(var(--ccc-motion-preset-loop) * -.35);
-      }
+    .ccc-preset-layer[data-preset-palette="performance"] {
+      [data-preset-subject] { transform-origin: right center; animation-name: ccc-accelerator-compress; }
+      [data-preset-detail] { animation-name: ccc-accelerator-pulse; animation-timing-function: linear; }
     }
-
-    .ccc-preset-glint {
-      stroke: var(--ccc-preset-light);
-      stroke-dasharray: 24 100;
-      animation: ccc-preset-glint var(--ccc-motion-preset-loop) ease-in-out infinite;
-    }
-
-    .ccc-preset-wind-blade {
-      animation: ccc-preset-thrust var(--ccc-motion-preset-loop) var(--ccc-easing) infinite;
-    }
-
-    [data-wind="rear"] :is(.ccc-preset-wind-blade, .ccc-preset-glint) {
-      animation-delay: calc(var(--ccc-motion-preset-loop) * -.28);
-    }
-
-    [data-wind="main"] :is(.ccc-preset-wind-blade, .ccc-preset-glint) {
-      animation-delay: calc(var(--ccc-motion-preset-loop) * -.14);
-    }
-
     &[data-switching] {
       .ccc-preset-drawing { transform-origin: center; }
       .ccc-preset-layer:not([data-outgoing]) > .ccc-preset-drawing {
@@ -101,11 +139,6 @@
       }
       [data-outgoing] .ccc-preset-drawing {
         animation: ccc-preset-exit var(--ccc-motion-preset) var(--ccc-easing) both;
-      }
-      .ccc-preset-layer:not([data-outgoing]) .ccc-preset-wind {
-        animation: ccc-preset-wind-in calc(var(--ccc-motion-preset) * .76) var(--ccc-easing) both;
-        &[data-wind="main"] { animation-delay: calc(var(--ccc-motion-preset) * .1); }
-        &[data-wind="lower"] { animation-delay: calc(var(--ccc-motion-preset) * .2); }
       }
     }
   }
@@ -122,70 +155,47 @@
   68%, to { opacity: 0; transform: translate(-24px, 10px) scale(.92); }
 }
 
-@keyframes ccc-preset-wind-in {
-  from { opacity: 0; transform: translate(-32px, 15px); }
-  to { opacity: 1; transform: none; }
+@keyframes ccc-loop-float {
+  0%, 100% { transform: translateY(1.8px) rotate(-1.3deg); }
+  50% { transform: translateY(-2px) rotate(1.3deg); }
 }
-
-@keyframes ccc-preset-sway {
-  0%, 100% { transform: none; }
-  42% { transform: translateY(-7px) rotate(-4deg); }
-  76% { transform: rotate(2deg); }
+@keyframes ccc-loop-runner {
+  from { stroke-dashoffset: -28; }
+  to { stroke-dashoffset: -128; }
 }
-
-@keyframes ccc-preset-float {
-  0%, 100% { transform: none; }
-  38% { transform: translate(-6px, -4px) rotate(-4deg); }
-  68% { transform: translate(5px, -11px) rotate(3deg); }
+@keyframes ccc-field-damp {
+  0%, 100% { transform: scale(1, .84) skewY(-.7deg); }
+  45% { transform: scale(1.014, 1.055) skewY(1.1deg); }
 }
-
-@keyframes ccc-preset-water {
-  0%, 100% { transform: none; }
-  50% { transform: translateY(3px) scaleX(1.045); }
+@keyframes ccc-field-crest {
+  from { stroke-dashoffset: 18; opacity: .25; }
+  45% { opacity: 1; }
+  to { stroke-dashoffset: -82; opacity: .25; }
 }
-
-@keyframes ccc-preset-planet-drift {
-  0%, 100% { transform: none; }
-  35% { transform: translate(6px, -5px); }
-  70% { transform: translate(-5px, 3px); }
+@keyframes ccc-knot-turn {
+  0%, 100% { transform: rotate(-3deg) scaleX(.98); }
+  50% { transform: rotate(3deg) scaleX(1.02); }
 }
-
-@keyframes ccc-preset-orbit {
-  from { opacity: 0; stroke-dashoffset: 18; }
-  22%, 78% { opacity: .72; }
-  to { opacity: 0; stroke-dashoffset: -82; }
+@keyframes ccc-knot-glint {
+  0%, 100% { opacity: .18; }
+  43% { opacity: 1; }
+  72% { opacity: .35; }
 }
-
-@keyframes ccc-preset-thrust {
-  0%, 100% { transform: none; }
-  25% { transform: translate(-8px, 4px); }
-  53% { transform: translate(16px, -8px); }
-  76% { transform: translate(6px, -3px); }
+@keyframes ccc-accelerator-compress {
+  0%, 100% { transform: scaleX(1); }
+  38% { transform: scaleX(.967); }
+  68% { transform: scaleX(1.013); }
 }
-
-@keyframes ccc-preset-glint {
-  0%, 12% { opacity: 0; stroke-dashoffset: 24; }
-  28%, 58% { opacity: .82; }
-  85%, 100% { opacity: 0; stroke-dashoffset: -100; }
+@keyframes ccc-accelerator-pulse {
+  0% { transform: translateX(-112px); opacity: 0; }
+  20% { opacity: 1; }
+  74% { opacity: 1; }
+  100% { transform: translateX(150px); opacity: 0; }
 }
 
 .ccc-mode-art { display: block; width: 100%; height: auto; aspect-ratio: 1; pointer-events: none; }
 
 .ccc-panel.ccc-current-mode { gap: var(--ccc-space-1); }
-.ccc-current-mode > output {
-  align-self: center;
-  max-inline-size: 100%;
-  color: var(--ccc-text);
-  font-size: var(--ccc-text-mode);
-  line-height: 1.15;
-  font-weight: 600;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-@container ccc-control (max-width: 30rem) {
-  .ccc-current-mode > output { font-size: var(--ccc-text-reading); }
-}
 
 .ccc-mode-gpu-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--ccc-space-3); width: 100%; }
 .ccc-mode-gpu-part, .ccc-mode-clock-facts { display: flex; flex-direction: column; gap: var(--ccc-space-2); min-width: 0; }

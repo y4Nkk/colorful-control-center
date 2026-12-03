@@ -8,7 +8,8 @@ pub(super) const CMD_WHITE: i32 = 39;
 pub(super) const RGB_BRIGHTNESS_RAW: [u32; 5] = [0, 47, 95, 143, 191];
 pub(super) const PAGE: u8 = 2;
 pub(super) const BLOCK_OFFSET: usize = 32;
-pub(super) const BLOCK_LEN: usize = 76;
+pub(super) const ORDINARY_LIGHT_BAR_SWITCH: usize = 104;
+pub(super) const BLOCK_LEN: usize = ORDINARY_LIGHT_BAR_SWITCH + 1 - BLOCK_OFFSET;
 pub(super) const fn idx(offset: usize) -> usize {
     offset - BLOCK_OFFSET
 }
@@ -177,7 +178,6 @@ pub struct LightingProfile {
     pub detected_family: KeyboardFamily,
     pub detection_source: Option<String>,
     pub current: Option<KeyboardSnapshot>,
-    pub baseline: Option<KeyboardSnapshot>,
     pub warnings: Vec<String>,
 }
 #[derive(Debug, Serialize)]
@@ -242,9 +242,12 @@ pub(super) fn encode_onoff_mask(
     zones: &[Zone; 3],
     enable: bool,
     light_bar: bool,
-) -> u32 {
+) -> Result<u32> {
+    let ordinary_light_bar = light_bar
+        .then(|| block.ordinary_light_bar_enabled())
+        .transpose()?;
     if !enable {
-        return 0xE000_0007;
+        return Ok(0xE000_0007 | u32::from(ordinary_light_bar == Some(true)) << 15);
     }
     let tp_lit = block.bytes[idx(96)] != 0 && block.color(idx(97)) != (Rgb { r: 0, g: 0, b: 0 });
     let mut mask = 0xE000_1000 | if tp_lit { 1 } else { 7 };
@@ -254,10 +257,10 @@ pub(super) fn encode_onoff_mask(
     if block.bytes[idx(100)] != 0 {
         mask |= 1 << 13;
     }
-    if block.bytes[idx(if light_bar { 104 } else { 96 })] != 0 {
+    if ordinary_light_bar.unwrap_or(block.bytes[idx(96)] != 0) {
         mask |= 1 << 15;
     }
-    mask
+    Ok(mask)
 }
 pub(super) struct SavedBlock {
     pub(super) bytes: Vec<u8>,
@@ -268,6 +271,13 @@ impl SavedBlock {
             bail!("page2 键盘灯保存块长度 {} ≠ {}", bytes.len(), BLOCK_LEN);
         }
         Ok(Self { bytes })
+    }
+    pub(super) fn ordinary_light_bar_enabled(&self) -> Result<bool> {
+        match self.bytes[idx(ORDINARY_LIGHT_BAR_SWITCH)] {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => bail!("普通灯条保存开关未知，无法安全组合灯光开关"),
+        }
     }
     pub(super) fn color(&self, at: usize) -> Rgb {
         Rgb {

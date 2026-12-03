@@ -6,16 +6,37 @@ export async function invokeProfileStorage(data, command, args) {
   const files = profileFiles(data);
   if (command === "list_profiles") {
     if (data.profileListFault) throw new Error(data.profileListFault);
-    return Promise.all(files.sort((a, b) => a.name.localeCompare(b.name)).map(async file => ({
-      name: file.name, groups: profileGroups(file.settings), revision: await profileDigest(file),
-    })));
+    return Promise.all(files.sort((a, b) => a.name.localeCompare(b.name)).map(async file => {
+      const revision = await profileDigest(file);
+      return { name: file.name, groups: profileGroups(file.settings), revision, legacyBindingDigest: data.legacyBindingDigests?.[revision] };
+    }));
   }
   if (command === "preview_profile_import") {
     const file = JSON.parse(args.json);
-    if (file.version !== 1 || typeof file.name !== "string" || !file.name.trim() || !file.settings || !profileGroups(file.settings).length) {
+    if (file.version !== 1 || typeof file.name !== "string" || !file.name.trim() || !file.settings) {
       throw new Error("档案文件无效或没有设置");
     }
-    return { ...file, settings: { ...emptyProfileSettings(), ...file.settings } };
+    const { dustSchedule, ...current } = file.settings;
+    if (dustSchedule != null && (!Number.isInteger(dustSchedule.weekdays) || dustSchedule.weekdays < 0 || dustSchedule.weekdays > 127 ||
+        !Number.isInteger(dustSchedule.hour) || dustSchedule.hour < 0 || dustSchedule.hour > 23 ||
+        typeof dustSchedule.onResume !== "boolean" || Object.keys(dustSchedule).length !== 3)) {
+      throw new Error("旧除尘计划格式无效");
+    }
+    const lighting = current.lightingOptions?.values;
+    if (lighting && Object.hasOwn(lighting, "lightBar")) {
+      const { lightBar, ...values } = lighting;
+      if (lightBar !== null && (typeof lightBar?.enabled !== "boolean" || Object.keys(lightBar).length !== 2 ||
+          !lightBar.color || Object.keys(lightBar.color).length !== 3 || !["r", "g", "b"].every(key =>
+            Number.isInteger(lightBar.color[key]) && lightBar.color[key] >= 0 && lightBar.color[key] <= 255))) {
+        throw new Error("旧普通灯条目标格式无效");
+      }
+      current.lightingOptions = { ...current.lightingOptions, values };
+    }
+    const settings = emptyProfileSettings();
+    if (Object.keys(current).some(key => !Object.hasOwn(settings, key)) || !profileGroups(current).length) {
+      throw new Error("档案文件无效或没有设置");
+    }
+    return { ...file, settings: { ...settings, ...current } };
   }
   if (command === "save_profile") {
     const { name, settings, expectedRevision } = args.args;

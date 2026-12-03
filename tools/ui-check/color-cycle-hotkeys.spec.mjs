@@ -45,7 +45,7 @@ test("调色板身份变化撤销旧确认并允许取消范围", async ({ page 
     const cap = profile.facts.capabilities.find(c => c.scope === "keyboardColor");
     cap.identity = null; cap.reason = "调色板规则已变化"; profile.revision = "palette-changed";
   });
-  await panel(page).getByRole("button", { name: "重新读取热键", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(availableAction(page, "原厂热键与屏显")).toHaveCount(0);
   await editHotkeys(page);
   await expect(color).toBeChecked();

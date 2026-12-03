@@ -4,14 +4,6 @@ use std::collections::VecDeque;
 
 const WINDOW_MS: u64 = 5 * 60_000;
 const HARDWARE_LIMIT: usize = 301;
-const MEMORY_LIMIT: usize = 61;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct MemorySample {
-    pub(super) sampled_at_ms: u64,
-    pub(super) capacity: Option<Capacity>,
-}
 
 #[derive(Clone, Serialize)]
 #[serde(
@@ -22,22 +14,21 @@ pub(super) struct MemorySample {
 pub(super) enum Update<'a> {
     History {
         hardware: &'a VecDeque<HardwareSnapshot>,
-        memory: &'a VecDeque<MemorySample>,
+        memory: Option<&'a Capacity>,
     },
     Hardware {
         sample: &'a HardwareSnapshot,
         oldest_sampled_at_ms: u64,
     },
     Memory {
-        sample: &'a MemorySample,
-        oldest_sampled_at_ms: u64,
+        capacity: Option<&'a Capacity>,
     },
 }
 
 #[derive(Default)]
 pub(super) struct History {
     hardware: VecDeque<HardwareSnapshot>,
-    memory: VecDeque<MemorySample>,
+    memory: Option<Capacity>,
 }
 
 impl History {
@@ -47,10 +38,8 @@ impl History {
         });
     }
 
-    pub(super) fn record_memory(&mut self, sample: MemorySample) {
-        record(&mut self.memory, sample, MEMORY_LIMIT, |value| {
-            value.sampled_at_ms
-        });
+    pub(super) fn record_memory(&mut self, capacity: Option<Capacity>) {
+        self.memory = capacity;
     }
 
     pub(super) fn latest_hardware(&self) -> Option<&HardwareSnapshot> {
@@ -60,7 +49,7 @@ impl History {
     pub(super) fn initial(&self) -> Update<'_> {
         Update::History {
             hardware: &self.hardware,
-            memory: &self.memory,
+            memory: self.memory.as_ref(),
         }
     }
 
@@ -71,11 +60,10 @@ impl History {
         })
     }
 
-    pub(super) fn memory_update(&self) -> Option<Update<'_>> {
-        Some(Update::Memory {
-            sample: self.memory.back()?,
-            oldest_sampled_at_ms: self.memory.front()?.sampled_at_ms,
-        })
+    pub(super) fn memory_update(&self) -> Update<'_> {
+        Update::Memory {
+            capacity: self.memory.as_ref(),
+        }
     }
 }
 
@@ -119,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn replay_contains_native_hardware_and_memory_samples_in_order() {
+    fn replay_contains_hardware_in_order_and_latest_memory_reading() {
         let mut history = History::default();
         for sampled_at_ms in [1_000, 4_000, 7_000] {
             history.record_hardware(HardwareSnapshot {
@@ -127,22 +115,22 @@ mod tests {
                 ..Default::default()
             });
         }
-        history.record_memory(MemorySample {
-            sampled_at_ms: 5_000,
-            capacity: Some(Capacity {
-                total_bytes: 16,
-                available_bytes: 4,
-            }),
-        });
-        history.record_memory(MemorySample {
-            sampled_at_ms: 10_000,
-            capacity: None,
-        });
+        history.record_memory(Some(Capacity {
+            total_bytes: 16,
+            available_bytes: 4,
+        }));
         let replay = serde_json::to_value(history.initial()).unwrap();
         assert_eq!(replay["kind"], "history");
         assert_eq!(replay["hardware"][1]["sampledAtMs"], 4_000);
-        assert_eq!(replay["memory"][0]["capacity"]["availableBytes"], 4);
-        assert!(replay["memory"][1]["capacity"].is_null());
+        assert_eq!(replay["memory"]["availableBytes"], 4);
+        let memory = serde_json::to_value(history.memory_update()).unwrap();
+        assert_eq!(memory["capacity"], replay["memory"]);
+        history.record_memory(None);
+        assert_eq!(
+            serde_json::to_value(history.memory_update()).unwrap(),
+            serde_json::json!({ "kind": "memory", "capacity": null })
+        );
+        assert!(serde_json::to_value(history.initial()).unwrap()["memory"].is_null());
         let update = serde_json::to_value(history.hardware_update().unwrap()).unwrap();
         assert_eq!(update["oldestSampledAtMs"], 1_000);
         assert_eq!(update["sample"]["sampledAtMs"], 7_000);

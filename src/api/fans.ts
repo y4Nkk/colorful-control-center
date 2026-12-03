@@ -47,8 +47,6 @@ export interface FanProfile {
   offsetSlot: number | null;
   offsetBlockedReason: string | null;
   fans: FanPointSet[];
-  canRestore: boolean;
-  restoreRevision: string;
   warnings: string[];
   safetyStatus: string;
   blockedReason: string | null;
@@ -81,23 +79,3 @@ export const saveCustomFanCurves = (expectedRevision: string, changes: FanCurveC
 export const setFanMode = (mode: number): Promise<OpResult> => invoke("set_fan_mode", { mode });
 export const setFanOffset = (expected: { mode: number; slot: number | null }, pct: number): Promise<OpResult> =>
   invoke("set_fan_offset", { expected, pct });
-export type FanRestoreTarget = "initial" | "firmwareDefault" | "initialAndFirmwareDefault";
-export const restoreFanSettings = (target: FanRestoreTarget, expectedRevision: string): Promise<OpResult> =>
-  invoke("restore_fan_settings", { request: { target, expectedRevision } });
-
-export interface DustSchedule { weekdays: number; hour: number; onResume: boolean }
-export interface FanDustProfile {
-  revision: string;
-  running: boolean;
-  current: DustSchedule | null;
-  initial: { schedule: DustSchedule | null } | null;
-  softwareActive: boolean;
-  lastStart: "sent" | "uncertain" | "running" | "completed" | null;
-  startBlockedReason: string | null;
-  scheduleBlockedReason: string | null;
-}
-export const readFanDust = (): Promise<FanDustProfile | null> => invoke("read_fan_dust");
-export const startFanDust = (expectedRevision: string): Promise<void> => invoke("start_fan_dust", { expectedRevision });
-export const applyFanDustSchedule = (expectedRevision: string, schedule: DustSchedule): Promise<void> =>
-  invoke("apply_fan_dust_schedule", { request: { expectedRevision, schedule } });
-export const restoreFanDustSchedule = (expectedRevision: string): Promise<void> => invoke("restore_fan_dust_schedule", { expectedRevision });

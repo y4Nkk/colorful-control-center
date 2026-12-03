@@ -2,6 +2,7 @@ import { configurationView, previewConfiguration } from "./configuration-review.
 import { editHotkeys, finishHotkeyEdit, hotkeyRestoreButton, openHotkeyDetails, openWorkspace, previewHotkeyRestore } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
+import { expectSolidPowerPaint } from "./power-paint.mjs";
 
 const panel = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
 const facts = page => page.getByRole("region", { name: "原厂低电量阈值事实与预览", exact: true });
@@ -38,6 +39,7 @@ test("预览真实计划和三个比例目标，选择草稿不写入", async ({
   for (const [name, value] of [["低电量", "25"], ["严重电量", "20"], ["预留电量", "22"]]) {
     await expect(facts(page).getByRole("meter", { name, exact: true })).toHaveAttribute("aria-valuenow", value);
   }
+  await expectSolidPowerPaint(facts(page).locator(".ccc-meter-ring-fill").first(), "stroke", "battery-threshold");
   expect(await calls(page, "apply_hotkeys")).toEqual([]);
   expect(await calls(page, "restore_battery_thresholds")).toEqual([]);
 });

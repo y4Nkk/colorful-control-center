@@ -1,5 +1,5 @@
 import { availableAction, submitConfiguration, previewConfiguration } from "./configuration-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { modeGpuFixture } from "./mode-gpu-fixture.mjs";
@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("启动确认展示两种供电目标，只保存稳定授权而不执行设备", async ({ page }) => {
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, startup(page), "启动档案");
   const review = await previewConfiguration(page, "启动档案");
   const table = approval(review).getByRole("table", { name: "供电频率目标" });
@@ -59,7 +59,7 @@ test("启动确认展示两种供电目标，只保存稳定授权而不执行�
 });
 
 test("供电规则确认完整未来目标，启用只记录版本二授权", async ({ page }) => {
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, policy(page), "插电时");
   const review = await previewConfiguration(page, "供电与唤醒档案");
   await expect(approval(review)).toBeVisible();
@@ -84,7 +84,7 @@ test("供电规则确认完整未来目标，启用只记录版本二授权", as
 
 test("未来GPU目标读取失败时可查看原因并阻止保存", async ({ page }) => {
   await page.addInitScript(() => { window.__uiFixture.profileAuthorizationFault = "未来电池目标超过驱动范围"; });
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, startup(page), "启动档案");
   await expect(startup(page).getByRole("alert").filter({ hasText: "未来电池目标超过驱动范围" })).toBeVisible();
   await expect(availableAction(page, "启动档案")).toHaveCount(0);
@@ -98,7 +98,7 @@ test("未来GPU目标读取失败时可查看原因并阻止保存", async ({ pa
 });
 
 test("确认前未来目标变化拒绝旧供电规则且不触发设备执行", async ({ page }) => {
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, policy(page), "插电时");
   await previewConfiguration(page, "供电与唤醒档案");
   await page.evaluate(() => { window.__uiFixture.profileModeChoices.find(choice => choice.mode === 2 && !choice.onAc).candidate.decision.target.lockMhz = 800; });
@@ -119,7 +119,7 @@ test("不可用旧规则按文件修订两次确认清除，变化时拒绝旧�
       return invoke(command, args);
     };
   });
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await policy(page).getByRole("button", { name: "清除不可用规则", exact: true }).click();
   expect(await calls(page, "reset_power_profile_policy")).toHaveLength(0);
   const reset = page.getByRole("dialog", { name: "清除不可用规则", exact: true });
@@ -137,7 +137,7 @@ test("不可用旧规则按文件修订两次确认清除，变化时拒绝旧�
 });
 
 test("同名启动档案修改后重新预览可以重新确认", async ({ page }) => {
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, startup(page), "启动档案");
   await saveStartup(page);
   await page.evaluate(() => { window.__uiFixture.profile.settings.pl1W = 88; });
@@ -151,7 +151,7 @@ test("同名启动档案修改后重新预览可以重新确认", async ({ page 
 });
 
 test("启动元数据读取失败保留已选草稿和完整目标", async ({ page }) => {
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, startup(page), "启动档案");
   await page.evaluate(() => { window.__uiFixture.startupReadFault = "隔离启动文件被占用"; });
   await startup(page).getByRole("button", { name: "重新读取启动档案", exact: true }).click();
@@ -163,7 +163,7 @@ test("启动元数据读取失败保留已选草稿和完整目标", async ({ pa
 });
 
 test("后台联动的SVG与供电表在深浅主题和窄窗口保持模块间距", async ({ page }, testInfo) => {
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await choose(page, startup(page), "启动档案");
   const review = await previewConfiguration(page, "启动档案");
   for (const [width, theme] of [[1440, "light"], [700, "dark"]]) {

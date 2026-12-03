@@ -28,7 +28,6 @@ pub enum Notice {
     Gps(bool),
     SilentMode(bool),
     MobileNetwork(bool),
-    DustRunning,
     TurboFan,
     Charger(bool),
 }
@@ -123,7 +122,6 @@ impl Packet {
             203 | 204 => Action::Notify(Notice::ScrollLock(self.code == 204)),
             222 | 223 => Action::Notify(Notice::SilentMode(self.code == 222)),
             234 | 235 => Action::Notify(Notice::MobileNetwork(self.code == 235)),
-            64 => Action::Notify(Notice::DustRunning),
             58 => Action::Notify(Notice::TurboFan),
             240 | 241 => Action::Notify(Notice::Charger(self.code == 240)),
             246 | 247 => Action::CameraReport(CameraReport::Camera(self.code == 247)),

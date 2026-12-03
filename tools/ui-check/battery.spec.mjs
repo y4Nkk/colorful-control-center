@@ -93,7 +93,7 @@ test("窄屏阈值用留白分组并保持卡片边界", async ({ page }) => {
   await p.scrollIntoViewIfNeeded();
   await expect(p.getByRole("meter", { name: "当前电量", exact: true })).toBeVisible();
   await p.getByRole("switch", { name: "限制充电范围", exact: true }).check();
-  const settings = p.locator(".ccc-charge-board, .ccc-charge-board .ccc-power-subsettings > *");
+  const settings = p.locator(".ccc-charge-controls > .ccc-setting-row, .ccc-charge-thresholds > .ccc-setting-row");
   await expect(settings).toHaveCount(3);
   expect(await settings.evaluateAll(items => items.every(item => {
     const { borderBlockStartWidth, borderBlockEndWidth } = getComputedStyle(item);

@@ -11,8 +11,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const { name, leftNeighbor, rightNeighbor, switchCount, systemArea, wideColumns = switchCount } of [
-  { name: "键盘功能", leftNeighbor: "显卡模式", rightNeighbor: "飞行模式", switchCount: 3 },
-  { name: "散热控制", leftNeighbor: "CPU 功耗与电压", rightNeighbor: "GPU 频率", switchCount: 2, systemArea: "性能与散热", wideColumns: 1 },
+  { name: "键盘功能", leftNeighbor: "屏幕显示", rightNeighbor: "飞行模式", switchCount: 3 },
+  { name: "散热控制", leftNeighbor: "CPU 调校", rightNeighbor: "GPU 调校", switchCount: 2, systemArea: "性能与散热" },
 ]) {
   test(`${name}在宽窄窗口下与相邻模块对齐`, async ({ page }) => {
     await openWorkspace(page, systemArea ?? "设备配置");
@@ -36,13 +36,10 @@ for (const { name, leftNeighbor, rightNeighbor, switchCount, systemArea, wideCol
 
 test("配置主位保留控件与状态，详情弹窗且浏览不写硬件", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.evaluate(() => {
-    window.__uiFixture.dust = { revision: "dust-0", running: false, current: null, initial: null, softwareActive: false,
-      lastStart: null, startBlockedReason: null, scheduleBlockedReason: null };
-  });
   await openWorkspace(page, "性能与散热");
   const modes = page.getByRole("region", { name: "预设模式", exact: true });
   await expect(modes.getByRole("radio")).toHaveCount(4);
+  await expect(modes.getByRole("heading")).toHaveCount(0);
   await expect(modes.getByText("续航优先", { exact: true })).toHaveCount(0);
   const artwork = modes.locator("svg.ccc-preset-artwork");
   await expect(artwork).toHaveCount(1);
@@ -54,14 +51,13 @@ test("配置主位保留控件与状态，详情弹窗且浏览不写硬件", as
   await expect(modes.locator(".ccc-preset-current")).toHaveText("性能模式");
   const fan = page.getByRole("region", { name: "散热控制", exact: true });
   await expect(fan.getByRole("region", { name: "整机策略", exact: true })).toHaveAttribute("data-surface", "inset");
-  await expect(fan.getByRole("region", { name: "风扇实况与曲线", exact: true })).toHaveAttribute("data-surface", "inset");
-  const cpu = page.getByRole("region", { name: "CPU 功耗与电压", exact: true });
-  const gpu = page.getByRole("region", { name: "GPU 频率", exact: true });
-  await expect(cpu.getByRole("slider", { name: "持续功耗上限", exact: true })).toBeVisible();
-  const cpuBox = await cpu.boundingBox(), gpuBox = await gpu.boundingBox();
-  expect(cpuBox.x).toBeCloseTo(gpuBox.x, 0);
-  expect(cpuBox.width).toBeCloseTo(gpuBox.width, 0);
-  expect(gpuBox.y).toBeGreaterThan(cpuBox.y + cpuBox.height);
+  const liveFans = fan.getByRole("region", { name: "风扇实况", exact: true });
+  await expect(liveFans).toHaveAttribute("data-surface", "plain");
+  const cpu = page.getByRole("region", { name: "CPU 调校", exact: true });
+  const gpu = page.getByRole("region", { name: "GPU 调校", exact: true });
+  const budget = page.getByRole("region", { name: "功耗分配", exact: true });
+  await expect(budget.getByRole("slider", { name: "持续功耗上限", exact: true })).toBeVisible();
+  await expectTuningLayout(cpu, gpu, 1440);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   for (const [panel, name] of [[cpu, "Isolated CPU"], [gpu, "Isolated GPU"]]) {
     const heading = panel.getByRole("heading", { level: 2 });
@@ -76,14 +72,12 @@ test("配置主位保留控件与状态，详情弹窗且浏览不写硬件", as
     expect(hardwareBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
     expect(hardwareBox.x).toBeCloseTo(titleTextLeft, 1);
   }
-  const dust = page.getByRole("region", { name: "风扇除尘", exact: true });
-  await expect(dust.getByRole("img", { name: "除尘风扇", exact: true })).toBeVisible();
   const dialogs = [
     [modes, "模式说明", "预设模式与风扇、电源"],
-    [cpu, "CPU 参数与诊断", "持续功耗上限 · W"],
+    [cpu, "CPU 参数与诊断", "核心电压偏移 · mV"],
     [gpu, "GPU 参数与诊断", "核心频率偏移 · MHz"],
+    [budget, "功耗分配说明", "持续功耗上限 · W", "整机平均功耗目标 · W"],
     [fan, "风扇说明与诊断", "参数说明", "风扇强度与目标转速 · %", "隔离风扇诊断"],
-    [dust, "除尘说明", "除尘由电脑自行完成"],
   ];
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -105,13 +99,13 @@ test("配置主位保留控件与状态，详情弹窗且浏览不写硬件", as
   const keyboard = page.getByRole("region", { name: "键盘功能", exact: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(keyboard.getByRole("switch", { name: "Fn 锁", exact: true })).toBeVisible();
-  const writes = await page.evaluate(() => window.__uiFixture.calls.filter(call => /^(apply_|set_|enable_|restore_|start_fan_)/.test(call.command) && call.command !== "set_shortcut_recording"));
+  const writes = await page.evaluate(() => window.__uiFixture.calls.filter(call => /^(apply_|set_|enable_|restore_)/.test(call.command) && call.command !== "set_shortcut_recording"));
   expect(writes).toEqual([]);
   expect(await page.evaluate(() => window.__uiFixture.faults)).toEqual([]);
 });
 
 async function expectHeaderInfo(panel, title) {
-  const header = panel.locator(":scope > .ccc-panel-head");
+  const header = panel.locator(":scope > .ccc-panel-head, :scope > .ccc-tuning-stage > .ccc-tuning-heading");
   const heading = header.getByRole("heading", { level: 2 });
   const info = header.getByRole("button", { name: title, exact: true });
   await expect(panel.locator('button:has(> svg[data-icon="info"])')).toHaveCount(1);
@@ -119,10 +113,43 @@ async function expectHeaderInfo(panel, title) {
   await expect(info).toHaveText("");
   await expect(info).toHaveAttribute("data-size", "icon-compact");
   await expect(info).toHaveAttribute("aria-haspopup", "dialog");
-  const [headerBox, titleBox, infoBox] = await Promise.all([header.boundingBox(), heading.boundingBox(), info.boundingBox()]);
-  expect(infoBox.x + infoBox.width).toBeCloseTo(headerBox.x + headerBox.width, 1);
+  const [headerBox, infoBox] = await Promise.all([header.boundingBox(), info.boundingBox()]);
+  const titleBox = await heading.count() ? await heading.boundingBox() : headerBox;
+  const headerInset = await header.evaluate(element => {
+    const style = getComputedStyle(element);
+    return parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+  });
+  expect(infoBox.x + infoBox.width).toBeCloseTo(headerBox.x + headerBox.width - headerInset, 1);
   expect(infoBox.y + infoBox.height / 2).toBeCloseTo(titleBox.y + titleBox.height / 2, 1);
   return info;
+}
+
+async function expectTuningLayout(cpu, gpu, width) {
+  const [cpuBox, gpuBox, cpuStage, gpuStage, tabs] = await Promise.all([
+    cpu.boundingBox(), gpu.boundingBox(), cpu.locator(".ccc-tuning-stage").boundingBox(),
+    gpu.locator(".ccc-tuning-stage").boundingBox(), cpu.getByRole("tablist", { name: "电压应用方式" }).boundingBox(),
+  ]);
+  if (width === 1440) {
+    expect(cpuBox.y).toBeCloseTo(gpuBox.y, 0);
+    expect(cpuBox.height).toBeCloseTo(gpuBox.height, 0);
+    expect(cpuStage.height).toBeCloseTo(gpuStage.height, 0);
+    expect(cpuBox.x + cpuBox.width).toBeLessThan(gpuBox.x);
+  } else {
+    expect(cpuBox.x).toBeCloseTo(gpuBox.x, 0);
+    expect(cpuBox.width).toBeCloseTo(gpuBox.width, 0);
+    expect(cpuBox.y + cpuBox.height).toBeLessThan(gpuBox.y);
+  }
+  if (width >= 900) expect(tabs.y + tabs.height).toBeLessThan(cpuStage.y + cpuStage.height);
+  else expect(tabs.y).toBeGreaterThan(cpuStage.y + cpuStage.height);
+  for (const panel of [cpu, gpu]) {
+    const art = await panel.locator(".ccc-tuning-art").boundingBox();
+    const readings = panel.locator(".ccc-tuning-reading-value");
+    await expect(readings).toHaveCount(2);
+    for (const value of await readings.all()) {
+      const box = await value.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(art.x);
+    }
+  }
 }
 
 test("调校分组随窗口回流，GPU 草稿经预览提交并可恢复", async ({ page }) => {
@@ -144,15 +171,25 @@ test("调校分组随窗口回流，GPU 草稿经预览提交并可恢复", asyn
     };
   });
   await openWorkspace(page, "性能与散热");
-  const cpu = page.getByRole("region", { name: "CPU 功耗与电压", exact: true });
-  const gpu = page.getByRole("region", { name: "GPU 频率", exact: true });
+  const cpu = page.getByRole("region", { name: "CPU 调校", exact: true });
+  const gpu = page.getByRole("region", { name: "GPU 调校", exact: true });
   const core = gpu.getByRole("slider", { name: "核心频率偏移", exact: true });
   await expect(core).toBeEnabled();
-  await expect(cpu.getByRole("region", { name: "功耗上限", exact: true }).getByRole("slider")).toHaveCount(2);
+  await expect(cpu.getByRole("slider", { name: /功耗上限/ })).toHaveCount(0);
   await expect(cpu.getByRole("region", { name: "电压偏移", exact: true }).getByRole("slider")).toHaveCount(2);
-  for (const [width, theme] of [[1440, "light"], [360, "dark"]]) {
-    await page.setViewportSize({ width, height: 1000 });
-    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+  for (const [width, theme] of [[1440, "light"], [900, "light"], [360, "dark"]]) {
+    await page.setViewportSize({ width, height: width === 360 ? 1750 : 1000 });
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+      const sample = window.__uiHardwareSnapshot();
+      sample.cpuPackagePower = { kind: "measured", watts: 68.4 };
+      sample.nvidia.powerDrawW = 122.8;
+      window.__uiEmitHardware(sample);
+    }, theme);
+    await expect(cpu.locator(".ccc-tuning-readings")).toHaveText("实时活跃频率2,900 MHz实时封装功耗68.4 W");
+    await expect(gpu.locator(".ccc-tuning-readings")).toHaveText("实时核心频率1,800 MHz实时功耗122.8 W");
+    if (width === 360) await expect(page.locator(".ccc-shell")).toHaveClass(/\bis-collapsed\b/);
+    await expectTuningLayout(cpu, gpu, width);
     const sliderSize = await page.evaluate(() => {
       const tokens = getComputedStyle(document.documentElement);
       return {
@@ -162,13 +199,13 @@ test("调校分组随窗口回流，GPU 草稿经预览提交并可恢复", asyn
       };
     });
     for (const panel of [cpu, gpu]) {
-      const items = await panel.locator(".ccc-tuning-columns > *").evaluateAll(nodes => nodes.map(node => {
+      const items = await panel.locator(".ccc-tuning-offsets > *").evaluateAll(nodes => nodes.map(node => {
         const box = node.getBoundingClientRect();
         return { top: box.top, left: box.left, right: box.right };
       }));
       expect(items).toHaveLength(2);
       expect(items.every(item => item.left >= 0 && item.right <= width)).toBe(true);
-      expect(new Set(items.map(item => item.top)).size).toBe(width === 1440 ? 1 : 2);
+      expect(new Set(items.map(item => item.top)).size).toBe(width === 360 ? 2 : 1);
       await expect(panel.locator(".ccc-range-track").first()).toHaveCSS("height", sliderSize.track);
       await expect(panel.locator(".ccc-range-thumb").first()).toHaveCSS("width", sliderSize.thumb);
     }
@@ -196,7 +233,7 @@ test("GPU 调校保留只读偏移，确认后请求管理员重启并可在取�
     writeBlockedReason: "调整或恢复 GPU 偏移需要管理员权限。",
   }));
   await openWorkspace(page, "性能与散热");
-  const gpu = page.getByRole("region", { name: "GPU 频率", exact: true });
+  const gpu = page.getByRole("region", { name: "GPU 调校", exact: true });
   const core = gpu.getByRole("slider", { name: "核心频率偏移" });
   await expect(core).toBeDisabled();
   await expect(core).toHaveAttribute("aria-valuetext", "35 MHz");
@@ -244,7 +281,7 @@ test("GPU 调校对无法提权的标准账户显示原因并保留只读偏移"
     writeBlockedReason: "当前 Windows 账户没有可用的管理员权限，请使用管理员账户登录 Windows 后打开应用。",
   }));
   await openWorkspace(page, "性能与散热");
-  const gpu = page.getByRole("region", { name: "GPU 频率", exact: true });
+  const gpu = page.getByRole("region", { name: "GPU 调校", exact: true });
   const core = gpu.getByRole("slider", { name: "核心频率偏移" });
   await expect(core).toBeDisabled();
   await expect(core).toHaveAttribute("aria-valuetext", "35 MHz");
@@ -271,7 +308,7 @@ for (const readFails of [false, true]) {
       };
     }, readFails);
     await openWorkspace(page, "性能与散热");
-    const gpu = page.getByRole("region", { name: "GPU 频率", exact: true });
+    const gpu = page.getByRole("region", { name: "GPU 调校", exact: true });
     const core = gpu.getByRole("slider", { name: "核心频率偏移" });
     await core.fill("45");
     const preview = await previewConfiguration(page, "GPU 频率");
@@ -318,7 +355,7 @@ test("性能调校可用键盘切换预设，概览只展示回读后的模式",
   });
   await openWorkspace(page, "概览");
   const currentMode = page.getByRole("region", { name: "当前模式", exact: true });
-  await expect(currentMode.getByRole("status")).toHaveText("娱乐");
+  await expect(currentMode.getByRole("status")).toHaveText("娱乐模式");
   await expect(currentMode.locator("svg.ccc-preset-artwork")).toHaveAttribute("data-preset-palette", "entertainment");
   await expect(modes).toHaveCount(0);
   await expect(page.getByRole("region", { name: "页面操作", exact: true })).toHaveCount(0);
@@ -345,6 +382,31 @@ for (const theme of ["light", "dark"]) {
           return box.width > 0 && box.right > innerWidth + 1;
         }).map(section => section.getAttribute("aria-label")));
         expect(overflow).toEqual([]);
+        if (id === "graphics") {
+          await expect(main.getByRole("region", { name: "独显电源", exact: true })).toHaveCount(0);
+          for (const [module, part] of [
+            ["屏幕显示", ".ccc-display-mode-visual"],
+            ["显卡模式", ".ccc-graphics-route"],
+            ["键盘功能", ".ccc-keyboard-setting"], ["触摸板", ".ccc-device-status-preview"],
+            ["麦克风静音", ".ccc-device-status-preview"], ["飞行模式", ".ccc-device-status-preview"],
+          ]) {
+            const detail = main.getByRole("region", { name: module, exact: true });
+            await expect(detail).toHaveCSS("background-image", "none");
+            const preview = detail.locator(part).first();
+            await expect(preview).toHaveCSS("background-image", "none");
+            await expect(preview.locator(":scope > svg")).toHaveCSS("position", "static");
+            const layout = await preview.evaluate(node => {
+              const artwork = node.querySelector(":scope > svg");
+              const art = artwork.getBoundingClientRect();
+              const separate = Array.from(node.children).filter(child => child !== artwork).every(child => {
+                const box = child.getBoundingClientRect();
+                return art.right <= box.left + 1 || box.right <= art.left + 1 || art.bottom <= box.top + 1 || box.bottom <= art.top + 1;
+              });
+              return { separate, fits: node.scrollWidth <= node.clientWidth + 1 };
+            });
+            expect(layout, module).toEqual({ separate: true, fits: true });
+          }
+        }
         if (id === "performance") {
           const modes = main.getByRole("region", { name: "预设模式", exact: true });
           await expectPresetLayout(modes);
@@ -362,16 +424,17 @@ async function expectPresetLayout(panel) {
     const block = selector => region.querySelector(selector).getBoundingClientRect();
     const center = ({ left, width }) => left + width / 2;
     const stage = region.getBoundingClientRect();
-    const artwork = block(":scope > .ccc-preset-artwork");
-    const caption = block(".ccc-preset-current");
+    const scene = block(".ccc-preset-scene");
     const controls = block(".ccc-preset-switcher");
     const inputs = [...region.querySelectorAll(".ccc-segmented-option")];
     return {
       columns: new Set(inputs.map(input => input.getBoundingClientRect().left)).size,
-      centered: [artwork, caption, controls].every(box => Math.abs(center(box) - center(stage)) < 1),
-      ordered: artwork.bottom <= caption.top + 1 && caption.bottom < controls.top,
+      centered: Math.abs(center(controls) - center(stage)) < 1,
+      ordered: scene.bottom < controls.top,
+      layers: [".ccc-preset-power", ".ccc-preset-current", ".ccc-preset-artwork"]
+        .map(selector => getComputedStyle(region.querySelector(selector)).zIndex),
       fits: inputs.every(input => input.scrollWidth <= input.clientWidth + 1) && controls.width <= stage.width + 1,
     };
   });
-  expect(layout).toEqual({ columns: 4, centered: true, ordered: true, fits: true });
+  expect(layout).toEqual({ columns: 4, centered: true, ordered: true, layers: ["0", "1", "2"], fits: true });
 }

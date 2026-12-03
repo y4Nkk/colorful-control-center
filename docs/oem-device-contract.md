@@ -26,7 +26,7 @@ Windows显示模式接口使用[ChangeDisplaySettingsExW](https://learn.microsof
 
 `gpuPower`严格保存原厂节点ID、显示名称及`values.enabled/automaticPowerOff`，捕获只读取当前事实，节点关闭时不捕获不可读取的GPU偏移。手动确认绑定完整当前设备及软件风扇事实，旧设备、旧预览或文件变化拒绝执行；关闭目标不能同时包含GPU偏移或软件曲线目标。
 
-显示整组试用须先保留；随后锁外准备独显授权，再全域预检。需要开启时先执行独显前置步骤，再读取档案所需驱动范围和温度；这些复核失败恢复独显，不继续CPU或其他设置。关闭前释放软件曲线，失败恢复节点后再恢复可读取的原始偏移及原曲线。已开启节点的偏移以实际切换前快照为准，授权期间变化不会被旧快照覆盖。单项与档案复用同一授权Scope。
+显示整组试用须先保留；随后锁外准备独显授权，再全域预检。需要开启时先执行独显前置步骤，再读取档案所需驱动范围和温度；这些复核失败恢复独显，不继续CPU或其他设置。关闭前释放软件曲线，失败恢复节点后再恢复可读取的原始偏移及原曲线。已开启节点的偏移以实际切换前快照为准，授权期间变化不会被旧快照覆盖。档案与原厂模式联动复用同一授权 Scope。
 
 最终节点/策略和显示复核先于映射记录提交及响应会话激活。全部目标已确认但授权收尾失败，保留目标并单独报告；不把收尾问题当作写入失败，只回退部分显示。配置图形只展示开关与数值，不表示物理电源轨已断电。
 
@@ -107,7 +107,7 @@ CC40.cpuoc.OverClockModel.Read_package_WMI18读取四组XMP时序及内存电压
 
 档案使用`preview_profile_gpu_power`读取完整当前预览，`apply_profile`携带`expectedGpuPower`；两者由`api/profiles.ts`唯一封装。捕获、严格保存/导入导出、共享预览、手动与启动都接受同一`gpuPower`契约，没有简化布尔别名或第二个执行器。
 
-`read_gpu_power / apply_gpu_power`；`read_display_modes / apply_display_refresh / apply_display_rotation / keep_display_mode / cancel_display_trial`；`read_graphics_mode / apply_graphics_mode / reboot_for_graphics_mode`。全部通过 `api/devices.ts` 类型化封装，设备和模式请求拒绝未知字段。
+`read_display_modes / apply_display_refresh / apply_display_rotation / keep_display_mode / cancel_display_trial`；`read_graphics_mode / apply_graphics_mode / reboot_for_graphics_mode`。全部通过 `api/devices.ts` 类型化封装，设备和模式请求拒绝未知字段。
 
 平台电源使用`read_platform_power / apply_pd_level / restore_pd_level`，同由`api/devices.ts`封装。15项原生内存与8项页面检查覆盖编号、功率边界、稀疏候选、旧预览、部分失败、适配器变化、校准互斥、读取失败及360px回流；包含平台/校准/充电/性能选项的23项页面组合通过。未加载实际OEM接口或访问硬件。
 

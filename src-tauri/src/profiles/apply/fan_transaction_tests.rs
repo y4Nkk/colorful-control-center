@@ -143,7 +143,8 @@ fn cpu_curve_uses_verified_ack_and_leaves_gpu_live_and_saved_bytes_independent()
         (state.fan_curves[1], state.fan_curves[0])
     };
     let _write = f.hal.begin_write().unwrap();
-    assert_eq!(fanctl::read_profile(&f.hal).unwrap().current_mode, 1);
+    let before = fanctl::checkpoint(&f.hal, true).unwrap();
+    assert_eq!(before.mode(), 1);
     fanctl::apply_curve(&f.hal, Some(cpu_points()), None, None).unwrap();
     {
         let state = f.device.0.lock().unwrap();
@@ -152,7 +153,7 @@ fn cpu_curve_uses_verified_ack_and_leaves_gpu_live_and_saved_bytes_independent()
         assert_eq!(state.pages[4][gpu_temperature + 1], 65);
         assert_eq!(state.fan_mode, 6);
     }
-    f.restore_fan(fanctl::RestoreTarget::Initial).unwrap();
+    fanctl::restore_checkpoint(&f.hal, &before).unwrap();
     let state = f.device.0.lock().unwrap();
     assert_eq!(state.fan_curves[0], old_cpu);
     assert_eq!(state.fan_curves[1], gpu);
@@ -251,37 +252,6 @@ fn transient_unknown_mode_readback_can_settle_to_the_exact_target() {
 }
 
 #[test]
-fn firmware_default_restores_curve_and_offset_if_auto_never_appears() {
-    let f = Fixture::new();
-    let (curves, page) = {
-        let mut state = f.device.0.lock().unwrap();
-        state.pages[1][1] = 2;
-        state.fan_mode = 2;
-        state.fan_curves[0][1] = 65;
-        state.pages[4][5] = 8;
-        state.pages[4][7] = 40;
-        state.offset_raw = 102;
-        state.ignored_fan_writes = 2;
-        (state.fan_curves, state.pages[4])
-    };
-    let _write = f.hal.begin_write().unwrap();
-    let message = f
-        .restore_fan(fanctl::RestoreTarget::FirmwareDefault)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        message.contains("EC 风扇档位回读为 2，目标为 0"),
-        "{message}"
-    );
-    assert!(message.contains("已恢复写入前状态"), "{message}");
-    let state = f.device.0.lock().unwrap();
-    assert!(state.events.iter().any(|event| event == "FAN_RESET"));
-    assert_eq!(state.fan_curves, curves);
-    assert_eq!(state.pages[4], page);
-    assert_eq!((state.fan_mode, state.offset_raw), (2, 102));
-}
-
-#[test]
 fn failed_curve_recovery_still_restores_saved_bytes_raw_offset_and_live_mode() {
     let f = Fixture::new();
     {
@@ -322,7 +292,7 @@ fn turbo_blocks_direct_and_fan_only_profile_curve_activation_before_writes() {
             fanctl::set_mode(&f.hal, 6).map(|_| ()),
             fanctl::apply_curve(&f.hal, Some(cpu_points()), None, None),
         ] {
-            assert!(format!("{:#}", result.unwrap_err()).contains("Turbo"));
+            assert!(format!("{:#}", result.unwrap_err()).contains("风扇加速"));
         }
     }
     let settings = ProfileSettings {
@@ -330,7 +300,7 @@ fn turbo_blocks_direct_and_fan_only_profile_curve_activation_before_writes() {
         ..Default::default()
     };
     let review = review::preview_manual(&f.hal, &f.gpu, f.devices(), &settings).unwrap();
-    assert!(review.blocked.unwrap().contains("Turbo"));
+    assert!(review.blocked.unwrap().contains("风扇加速"));
     assert!(f.device.0.lock().unwrap().events.is_empty());
 }
 
@@ -368,31 +338,24 @@ fn panel_preset_and_profile_activate_existing_rpm_stop_level_as_is() {
     assert_eq!(state.policy_tables[&40], response);
 }
 
-#[test]
-fn failed_rpm_default_cannot_override_a_verified_full_speed_rollback() {
-    let f = Fixture::new();
-    let original = install_rpm_tables(&f);
-    {
-        let mut state = f.device.0.lock().unwrap();
-        state.fan_mode = 1;
-        state.fail_rpm_write = true;
-    }
-    let _write = f.hal.begin_write().unwrap();
-    let error = f
-        .restore_fan(fanctl::RestoreTarget::FirmwareDefault)
-        .unwrap_err();
-    assert!(format!("{error:#}").contains("已恢复写入前状态"));
-    let state = f.device.0.lock().unwrap();
-    assert_eq!((state.fan_mode, state.fan_command), (1, Some(1)));
-    assert_eq!(state.policy_tables[&40], original);
-}
-
 fn install_rpm_tables(f: &Fixture) -> [u8; 256] {
     let mut table = [0; 112];
     table[10..12].copy_from_slice(&5000u16.to_be_bytes());
+    let points = std::array::from_fn(|i| ccc_core::rpm::RpmPoint {
+        temp_c: [35, 40, 45, 50, 60, 65, 70, 80, 90, 100][i],
+        rpm_pct: [20, 30, 40, 45, 50, 60, 70, 80, 90, 100][i],
+    });
     let mut response = [0; 256];
-    response[..112].copy_from_slice(&ccc_core::rpm::encode_default(&table, 0, 3).unwrap());
-    response[128..240].copy_from_slice(&ccc_core::rpm::encode_default(&table, 1, 3).unwrap());
+    for index in 0..2 {
+        let mut recorded = ccc_core::rpm::encode_curve(&table, index, 3, &points).unwrap();
+        recorded[42..44].fill(0);
+        recorded[62..64].fill(0);
+        recorded[82..92].fill(26);
+        recorded[92..102].fill(10);
+        recorded[102..112].fill(0x61);
+        let start = index * 128;
+        response[start..start + recorded.len()].copy_from_slice(&recorded);
+    }
     let mut state = f.device.0.lock().unwrap();
     state.bios[20] = 0x10;
     state.policy_tables.insert(40, response);

@@ -28,12 +28,13 @@ test("主界面和硬件图表实际加载随应用分发的字体", async ({ pa
   for (const selector of [".ccc-hardware-description h3", ".ccc-hardware-description p"])
     await expectFont(selector, "WenQuanYi Zen Hei");
   for (const selector of ["output[aria-label='CPU 当前温度']", "output[aria-label='活跃频率']",
-    "output[aria-label='当前频率']", "[aria-label='当前内存使用率'] output"])
+    "output[aria-label='当前频率']"])
     await expectFont(selector, "Google Sans Code", "600");
   await expectFont(".ccc-trend-tick", "Google Sans Code", "400");
+  await expectFont("output[aria-label='当前内存使用率']", "Google Sans Code", "700");
 
   await openWorkspace(page, "性能与散热");
-  await expectFont(".ccc-fan-dial-value", "Google Sans Code", "600");
+  await expectFont(".ccc-fan-dial-value", "Google Sans Code", "700");
   await expectFont(".ccc-fan-dial-scale", "Google Sans Code", "400");
 
   await openWorkspace(page, "设置");

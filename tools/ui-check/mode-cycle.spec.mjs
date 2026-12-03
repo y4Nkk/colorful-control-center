@@ -108,8 +108,17 @@ test("模式循环宽窄及深浅布局保留左右模块边框", async ({ page 
     expect(boxes).toHaveLength(2); expect(boxes.every(box => box.border > 0)).toBeTruthy();
     const artwork = preview(page).locator("svg.ccc-mode-art");
     await expect(artwork).toHaveCount(4);
-    for (const palette of ["quiet", "eco", "performance", "entertainment"])
-      await expect(artwork.and(page.locator(`[data-preset-palette="${palette}"]`))).toHaveAttribute("viewBox", "0 0 24 24");
+    for (const palette of ["quiet", "eco", "performance", "entertainment"]) {
+      const icon = artwork.and(page.locator(`[data-preset-palette="${palette}"]`));
+      await expect(icon).toBeVisible();
+      const contained = await icon.evaluate(svg => {
+        const frame = svg.viewBox.baseVal, drawing = svg.getBBox();
+        return frame.width === frame.height && drawing.width > 0 && drawing.height > 0 &&
+          drawing.x >= frame.x && drawing.y >= frame.y && drawing.x + drawing.width <= frame.x + frame.width &&
+          drawing.y + drawing.height <= frame.y + frame.height;
+      });
+      expect(contained, palette).toBe(true);
+    }
     const sizes = await artwork.evaluateAll(items => items.map(svg => svg.getBoundingClientRect().toJSON()));
     expect(sizes.every(size => size.width === 32 && size.height === 32)).toBe(true);
     if (width === 1440) expect(boxes[1].x).toBeGreaterThan(boxes[0].x + boxes[0].width);

@@ -11,7 +11,7 @@ test("界面遵循共享设计尺度，允许操作蓝、图表、管理员标�
   const reference = readFileSync(new URL("../docs/design-references/apple/DESIGN.md", import.meta.url), "utf8");
   assert.deepEqual(inspectAppleDesign(reference, [["theme.css", `:root {
     --ccc-radius-card: 18px; --ccc-text-md: 14px; --ccc-action-fill: #3a83f7;
-    --ccc-display-art-metal: #a5b6cf; --ccc-chart-track: #ebebeb; --ccc-chart-blue: #3392ff;
+    --ccc-display-art-metal: #a5b6cf; --ccc-chart-track: #ebebeb; --ccc-series-from: #46388e; --ccc-series-to: #1769a1;
     --ccc-administrator-elevated: light-dark(#1e8e3e, #4cd964);
     --ccc-fact-success: light-dark(#1e8e3e, #30d158); --ccc-fact-warning: light-dark(#b25000, #ff9f0a);
   }`]]), []);

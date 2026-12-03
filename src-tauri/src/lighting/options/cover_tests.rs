@@ -6,7 +6,7 @@ fn memory() -> Memory {
         let mut caps = io.caps.borrow_mut();
         caps.keyboard_type = 3;
         caps.logo = false;
-        caps.light_bar = false;
+        caps.ordinary_light_bar = false;
         caps.top_cover = true;
     }
     io.page.borrow_mut()[100..104].copy_from_slice(&[3, 10, 20, 30]);

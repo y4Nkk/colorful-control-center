@@ -47,13 +47,13 @@ test("开关直接启用，跨页面保留试用后关闭并恢复启用前状�
   await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "设备配置" }).click();
   const toggle = card(page).getByRole("switch", { name: "启用自动刷新率" });
   await expect(toggle).toBeChecked();
-  await expect(card(page).getByText(/^(已启用|未启用)$/)).toHaveCount(0);
+  await expect(card(page).getByText("运行中", { exact: true })).toBeVisible();
   await expect(toggle).toHaveAccessibleDescription("停用时恢复 60 Hz");
   expect(await calls(page, "restore_automatic_refresh")).toEqual([]);
   await toggle.click();
   await expect.poll(() => page.evaluate(() => window.__uiFixture.display.displays[0].current.frequency)).toBe(60);
   await expect(toggle).not.toBeChecked();
-  await expect(card(page).getByText(/^(已启用|未启用)$/)).toHaveCount(0);
+  await expect(card(page).getByText("关闭", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__uiFixture.faults)).toEqual([]);
 });
 
@@ -119,15 +119,19 @@ test("频率无需变化时直接启用并恢复策略，全程没有显示试�
 
 test("模块边框和全局确认适配宽窄及深浅主题", async ({ page }) => {
   const readout = card(page).locator(".ccc-refresh-readout");
+  const screen = readout.locator(".ccc-refresh-screen");
   const targets = readout.locator(".ccc-refresh-rates");
-  const artwork = readout.locator("svg.ccc-refresh-target-art");
-  await expect(readout.locator(".ccc-refresh-screen")).toHaveText(/^当前主屏\s*60 Hz$/);
+  await expect(screen).toHaveText(/^当前主屏\s*60 Hz$/);
   await expect(readout.locator("[data-icon]")).toHaveCount(0);
   await expect(targets.locator("dt")).toHaveText(["低刷新率", "恢复刷新率"]);
   await expect(targets.locator("dd")).toHaveText(["60 Hz", "144 Hz"]);
-  await expect(artwork).toHaveAttribute("aria-hidden", "true");
-  await expect(artwork).toHaveAttribute("focusable", "false");
-  await expect(artwork).toHaveCSS("pointer-events", "none");
+  for (const artwork of [screen.locator("svg.ccc-refresh-scan"), readout.locator("svg.ccc-refresh-target-art")]) {
+    await expect(artwork).toHaveAttribute("aria-hidden", "true");
+    await expect(artwork).toHaveAttribute("focusable", "false");
+    await expect(artwork).toHaveCSS("pointer-events", "none");
+  }
+  await expect(screen).toHaveCSS("background-image", "none");
+  await expect(readout.locator(".ccc-refresh-targets")).toHaveCSS("background-image", "none");
   for (const theme of ["light", "dark"]) {
     await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
     for (const width of [360, 760, 1440]) {
@@ -149,6 +153,12 @@ test("模块边框和全局确认适配宽窄及深浅主题", async ({ page }) 
       expect(geometry.border).toBeGreaterThan(0);
       expect(geometry.footerLast).toBe(true);
       expect(geometry.footerInset).toBeCloseTo(geometry.padding, 0);
+      expect(await screen.evaluate(element => {
+        const reading = document.createRange();
+        reading.selectNodeContents(element.querySelector("strong"));
+        const scan = element.querySelector(".ccc-refresh-scan").getBoundingClientRect();
+        return reading.getBoundingClientRect().right <= scan.left && scan.width > 0;
+      })).toBe(true);
       const gap = await targets.evaluate(element => {
         const [low, restore] = [...element.children].map(rate => rate.getBoundingClientRect());
         return restore.left - low.right;
@@ -157,7 +167,11 @@ test("模块边框和全局确认适配宽窄及深浅主题", async ({ page }) 
       if (width === 1440) {
         const display = await page.getByRole("region", { name: "屏幕显示", exact: true }).boundingBox();
         const auto = await card(page).boundingBox();
-        expect(display.y).toBeCloseTo(auto.y, 0);
+        const graphics = await page.getByRole("region", { name: "显卡模式", exact: true }).boundingBox();
+        expect(display.y + display.height).toBeLessThan(auto.y);
+        expect(display.x).toBeCloseTo(auto.x, 0);
+        expect(display.x + display.width).toBeCloseTo(graphics.x + graphics.width, 0);
+        expect(auto.y).toBeCloseTo(graphics.y, 0);
       }
       if (width !== 760) await card(page).screenshot({ path: `target/ui-check/auto-refresh-${theme}-${width}.png` });
     }
@@ -251,7 +265,7 @@ test("读数未知或离开活动页时扫描纹理静止", async ({ page }) => 
   await expect(scan).toHaveAttribute("data-active", "true");
   expect(await scanAnimations(page)).toHaveLength(4);
   await openWorkspace(page, "设置");
-  const hiddenScan = page.locator('section[aria-label="自动刷新率"] svg.ccc-refresh-scan');
+  const hiddenScan = page.locator("svg.ccc-refresh-scan");
   await expect(hiddenScan).not.toHaveAttribute("data-active", "true");
   expect(await hiddenScan.evaluate(svg => svg.getAnimations({ subtree: true }).length)).toBe(0);
   await openWorkspace(page, "设备配置");

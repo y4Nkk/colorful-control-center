@@ -3,8 +3,6 @@ export function installConfigurationFixture(supply) {
   data.supplyMode = supply;
   data.supplyModeRevision = 0;
   data.calibrationSupported = true;
-  data.dust = { revision: "dust-0", running: false, current: { weekdays: 10, hour: 10, onResume: false }, initial: null,
-    softwareActive: false, lastStart: null, startBlockedReason: null, scheduleBlockedReason: null };
   data.platform = { deepS5: true, warnings: [], powerDelivery: { revision: "pd-0", encoding: "adapterV1", currentLevel: 1, currentValid: true,
     availableLevels: [1, 2, 4], zeroBased: false, adapterWatts: 100, initial: null, restoreBlockedReason: null, blockedReason: null } };
   data.usb = { revision: "usb-0", plans: [

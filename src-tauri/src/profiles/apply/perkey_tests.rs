@@ -53,7 +53,7 @@ fn strict_shape_mcu_type_and_mutual_exclusion_fail_before_cpu_or_led_writes() {
     item.keyboard_lighting = Some(serde_json::from_value(serde_json::json!({"keyboardType":1,"enabled":true,"settings":{"family":"white","brightness":3}})).unwrap());
     invalid.push(item);
     let mut item = h.settings(false);
-    item.lighting_options = Some(serde_json::from_value(serde_json::json!({"keyboardType":6,"values":{"idleTimer":{"enabled":true,"seconds":60},"bootOverride":null,"logo":null,"lightBar":null}})).unwrap());
+    item.lighting_options = Some(serde_json::from_value(serde_json::json!({"keyboardType":6,"values":{"idleTimer":{"enabled":true,"seconds":60},"bootOverride":null,"logo":null}})).unwrap());
     invalid.push(item);
     for item in invalid {
         assert!(h.apply(&item).is_err());
@@ -123,7 +123,7 @@ fn perkey_and_options_merge_shared_page_and_both_restore_after_gpu_failure() {
     let original = h.pages();
     let mut wanted = h.settings(false);
     failing_gpu(&mut wanted);
-    wanted.lighting_options = Some(serde_json::from_value(serde_json::json!({"keyboardType":3,"values":{"idleTimer":{"enabled":true,"seconds":65},"bootOverride":null,"logo":null,"lightBar":null}})).unwrap());
+    wanted.lighting_options = Some(serde_json::from_value(serde_json::json!({"keyboardType":3,"values":{"idleTimer":{"enabled":true,"seconds":65},"bootOverride":null,"logo":null}})).unwrap());
     h.f.device.0.lock().unwrap().fail_gpu = true;
     let steps = h.apply(&wanted).unwrap();
     assert!(

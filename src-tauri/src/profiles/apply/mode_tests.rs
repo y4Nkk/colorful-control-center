@@ -248,62 +248,6 @@ fn later_profile_gpu_failure_recovers_linked_policy_then_exact_runtime_cpu() {
     assert!(mode < cpu);
 }
 
-fn custom_saved_fan(f: &Fixture) {
-    let mut state = f.device.0.lock().unwrap();
-    state.bios[0] = 1;
-    state.bios[20] = 0x40;
-    state.pages[4][73] = 6;
-    state.pages[4][16..20].copy_from_slice(&[20, 45, 75, 100]);
-    state.pages[4][22..26].copy_from_slice(&[40, 60, 80, 100]);
-}
-#[test]
-fn default_fan_reset_synchronizes_defaults_and_is_fully_reversible() {
-    let f = Fixture::new();
-    custom_saved_fan(&f);
-    {
-        let mut state = f.device.0.lock().unwrap();
-        state.offset_raw = 77;
-        state.pages[4][7] = 20;
-        state.pages[4][77] = 15;
-    }
-    let original = f.device.0.lock().unwrap().pages[4];
-    let _write = f.hal.begin_write().unwrap();
-    f.restore_fan(fanctl::RestoreTarget::FirmwareDefault).unwrap();
-    {
-        let state = f.device.0.lock().unwrap();
-        assert_eq!(state.pages[4][73], 0);
-        assert_eq!(
-            (state.offset_raw, state.pages[4][7], state.pages[4][77]),
-            (0, 0, 0)
-        );
-        assert_eq!(&state.pages[4][16..20], &[20, 40, 80, 100]);
-    }
-    f.restore_fan(fanctl::RestoreTarget::Initial).unwrap();
-    let state = f.device.0.lock().unwrap();
-    assert_eq!(state.pages[4], original);
-    assert_eq!(state.offset_raw, 77);
-}
-#[test]
-fn default_command_failure_retains_original_fan_state_and_recovery_path() {
-    let f = Fixture::new();
-    custom_saved_fan(&f);
-    let original = f.device.0.lock().unwrap().pages[4];
-    {
-        let mut state = f.device.0.lock().unwrap();
-        state.fan_mode = 1;
-        state.fail_default = true;
-    }
-    let _write = f.hal.begin_write().unwrap();
-    assert!(f.restore_fan(fanctl::RestoreTarget::FirmwareDefault).is_err());
-    {
-        let state = f.device.0.lock().unwrap();
-        assert_eq!(state.pages[4], original);
-        assert_eq!(state.fan_mode, 1);
-        assert_eq!(state.fan_command, Some(1));
-    }
-    assert!(f.hal.recovery().unwrap().fan.is_some());
-}
-
 #[test]
 fn partial_mode_save_failure_is_compensated_by_the_real_workflow() {
     let f = Fixture::new();

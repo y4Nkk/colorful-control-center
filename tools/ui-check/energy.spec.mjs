@@ -1,6 +1,7 @@
 import { openPowerArea } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
+import { expectSolidPowerPaint } from "./power-paint.mjs";
 
 test.beforeEach(async ({ page }) => { await page.addInitScript({ content: MOCK_IPC }); await page.goto("/"); await openPowerArea(page, "电源设置"); });
 const panelOf = page => page.getByRole("region", { name: "电池节能计划", exact: true });
@@ -37,6 +38,7 @@ test("星期与时段仅修改草稿，确认绑定当前计划", async ({ page 
   await choose(editor, "时段 1 开始", "09:00");
   expect(await writes(page)).toBe(0);
   await expect(editor.getByRole("img", { name: "待应用时段：09:00到18:00", exact: true })).toBeVisible();
+  await expectSolidPowerPaint(editor.locator("[data-energy-slot]").first(), "fill", "energy-schedule");
   await saveButton(editor).click();
   await expect(saveButton(editor)).toHaveCount(0);
   await page.setViewportSize({ width: 360, height: 360 });

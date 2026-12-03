@@ -3,7 +3,7 @@ import { GroupCard } from "../components/GroupCard";
 import { Loading } from "../components/Loading";
 import { OEM_POWER_MODES, type SystemInventory } from "../api/client";
 import { HardwareReadings } from "../components/control/HardwareReadings";
-import { PresetArtwork, PresetBackdrop } from "../components/control/PresetArtwork";
+import { PresetBackdrop, PresetScene } from "../components/control/PresetArtwork";
 import { retryHardwareMonitoring, useHardwareHistory, useHardwareStatus } from "./useHardwareHistory";
 
 function MonitoringStatus({ active }: { active: boolean }) {
@@ -13,7 +13,7 @@ function MonitoringStatus({ active }: { active: boolean }) {
   const tone = stale ? "ccc-control-caption is-warn" : error && !connected ? "ccc-control-error" : "ccc-control-caption";
   const reportedMode = stale ? null : mode;
   const name = reportedMode == null ? undefined : OEM_POWER_MODES[reportedMode];
-  return <GroupCard title="当前模式" icon="performance" className="ccc-preset-panel ccc-current-mode"
+  return <GroupCard aria-label="当前模式" className="ccc-preset-panel ccc-current-mode"
     description={(state || fanOffline || gpuPaused) && <div className="ccc-control-status">
       {state && <span className={tone}>{state}</span>}
       {fanOffline && <span className="ccc-control-caption is-warn">风扇通道离线</span>}
@@ -21,8 +21,9 @@ function MonitoringStatus({ active }: { active: boolean }) {
     </div>}
     actions={(error || stale) && <Button icon="refresh" variant="ghost" size="compact" type="button" onClick={retryHardwareMonitoring}>重试</Button>}>
     <PresetBackdrop mode={reportedMode ?? undefined} />
-    <PresetArtwork mode={reportedMode ?? undefined} active={active} />
-    <output>{name ?? (connecting ? <Loading embedded label="正在读取…" /> : "未知")}</output>
+    <PresetScene mode={reportedMode ?? undefined} active={active}>
+      <output className="ccc-preset-current">{name ? `${name}模式` : connecting ? <Loading embedded label="正在读取…" /> : "未知"}</output>
+    </PresetScene>
   </GroupCard>;
 }
 
@@ -39,8 +40,8 @@ export function ControlWorkspace({ active, inventory }: ControlWorkspaceProps) {
 }
 
 function OverviewReadings({ active, inventory }: ControlWorkspaceProps) {
-  const { live, samples, memoryHistory } = useHardwareHistory(active);
+  const { live, samples, memoryCapacity } = useHardwareHistory(active);
   const { stale, error } = useHardwareStatus(active);
-  return <HardwareReadings live={live} samples={samples} inventory={inventory} memoryHistory={memoryHistory}
-    retainCpuFrequency={!stale && error === null} />;
+  return <HardwareReadings live={live} samples={samples} inventory={inventory} memoryCapacity={memoryCapacity}
+    readingsCurrent={!stale && error === null} />;
 }

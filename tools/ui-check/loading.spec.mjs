@@ -40,18 +40,14 @@ test("卡片首读显示旋转图标和说明，系统或应用减少动效时�
 });
 
 test("按钮提交中锁定入口、标记忙碌并显示进度图标", async ({ page }) => {
-  await page.addInitScript({ content: `${MOCK_IPC}
-    window.__uiFixture.dust = { revision: "dust-0", running: false, current: null, initial: null, softwareActive: false,
-      lastStart: null, startBlockedReason: null, scheduleBlockedReason: null };
-    ${hold("start_fan_dust")}` });
+  await page.addInitScript({ content: `${MOCK_IPC}\n${hold("clear_webview_cache")}` });
   await page.goto("/");
-  await openWorkspace(page, "性能与散热");
-  const panel = page.getByRole("region", { name: "风扇除尘", exact: true });
-  const trigger = panel.getByRole("button", { name: "立即除尘", exact: true });
+  await openWorkspace(page, "设置");
+  const trigger = page.getByRole("button", { name: "清理缓存", exact: true });
   await expect(trigger).toBeEnabled();
   await expect(trigger).toHaveCSS("cursor", "pointer");
   await trigger.click();
-  await page.getByRole("dialog").getByRole("button", { name: "确认开始一次除尘？", exact: true }).click();
+  await page.getByRole("dialog", { name: "清理缓存", exact: true }).getByRole("button", { name: "确认清理", exact: true }).click();
   await expect(trigger).toBeDisabled();
   await expect(trigger).toHaveAttribute("aria-busy", "true");
   await expect(trigger.locator('[data-icon="loading"]')).toHaveCount(1);
@@ -65,8 +61,9 @@ test("电池与电源计划首读使用统一等待组件，失败结束等待�
   await page.goto("/");
   await openPowerArea(page, "电源设置");
   const battery = page.getByRole("region", { name: "电池与充电", exact: true });
+  const batteryReadout = battery.getByRole("region", { name: "当前电池读数", exact: true });
   const plans = page.getByRole("region", { name: "Windows 电源计划", exact: true });
-  await expect(battery.getByRole("status")).toHaveText("正在读取电池状态…");
+  await expect(batteryReadout.getByRole("status")).toHaveText("正在读取电池状态…");
   await expect(battery.getByText("暂无电量读数")).toHaveCount(0);
   await expect(plans.getByRole("status")).toHaveText("正在读取电源计划…");
   await page.evaluate(() => {
@@ -74,11 +71,11 @@ test("电池与电源计划首读使用统一等待组件，失败结束等待�
     window.__release();
   });
   await expect(battery.getByRole("alert")).toContainText("隔离电池读取失败");
-  await expect(battery.getByRole("status")).toHaveCount(0);
-  await expect(plans.getByRole("combobox", { name: "选择计划", exact: true })).toBeVisible();
+  await expect(batteryReadout.getByRole("status")).toHaveCount(0);
+  await expect(plans.getByRole("group", { name: "选择计划", exact: true })).toBeVisible();
   await expect(plans.getByRole("status")).toHaveCount(0);
   await page.evaluate(() => { window.__uiFixture.batteryReadFault = null; });
   await battery.getByRole("button", { name: "重新读取电池", exact: true }).click();
-  await expect(battery.getByRole("meter")).toBeVisible();
+  await expect(batteryReadout.getByRole("meter", { name: "当前电量", exact: true })).toBeVisible();
   await expect(battery.getByRole("alert")).toHaveCount(0);
 });

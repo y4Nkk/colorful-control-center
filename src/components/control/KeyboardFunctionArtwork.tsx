@@ -1,60 +1,42 @@
-import { useId } from "react";
 import type { KeyboardValues } from "../../api/client";
 
-function Keycap({ id, legend, transform }: { id: string; legend: "fn" | "win"; transform: string }) {
-  const shell = "M9 1h32a7 7 0 0 1 7 6l2 23a7 7 0 0 1-7 8H7a7 7 0 0 1-7-8L2 7a7 7 0 0 1 7-6Z";
-  return <g transform={transform}>
-    <path d={shell} transform="translate(0 4)" fill="var(--ccc-display-art-depth)" />
-    <path d={shell} fill={`url(#${id}-metal)`} stroke="var(--ccc-display-art-metal)" strokeWidth=".85" />
-    <path d="M11 5h28q4.5 0 5 4.5l1.5 16q.5 5.5-5 5.5h-31q-5.5 0-5-5.5l1.5-16Q6.5 5 11 5Z"
-      fill={`url(#${id}-glass)`} />
-    <path d="M11 5h28q4.5 0 5 4.5l.2 2.2c-11 5.4-24 2.6-39.3 10.1L6 9.5Q6.5 5 11 5Z"
-      fill="var(--ccc-display-art-ice)" opacity=".24" />
-    <path d="M9 36.5h32" stroke="var(--ccc-hardware-art-highlight)" strokeOpacity=".69" strokeWidth=".9" strokeLinecap="round" />
-    <g fill="var(--ccc-hardware-art-highlight)">
+type Legend = "fn" | "win";
+
+function Keycap({ legend, x, small = false }: { legend: Legend; x: number; small?: boolean }) {
+  const width = small ? 27 : 43;
+  const height = small ? 21 : 32;
+  return <g transform={`translate(${x} ${small ? 13.5 : 7})`}>
+    <rect width={width} height={height} rx={small ? 4 : 6} fill="var(--device-art-face)" />
+    <g transform={`translate(${width / 2} ${height / 2})`} fill="var(--device-art-ink)" stroke="none">
       {legend === "fn"
-        ? <text x="25" y="24.5" textAnchor="middle" fontSize="17" fontWeight="650">Fn</text>
-        : <path d="M16.5 10h7.5v7.5h-7.5Zm9.5 0h7.5v7.5H26Zm-9.5 9.5h7.5V27h-7.5Zm9.5 0h7.5V27H26Z" />}
+        ? <text y={small ? 5 : 6.5} textAnchor="middle" fontSize={small ? 15 : 20} fontWeight="700" fontFamily="var(--ccc-font-sans)">Fn</text>
+        : <path transform={small ? "scale(.78)" : undefined} d="M-8-8h7v7h-7zm9 0h7v7H1zM-8 1h7v7h-7zm9 0h7v7H1z" />}
     </g>
   </g>;
 }
 
-export function KeyboardFunctionArtwork({ setting }: { setting: keyof KeyboardValues }) {
-  const id = `ccc-keyboard-function-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const swap = setting === "fnWinSwap";
-  const shackle = "M63 36v-7a8 8 0 0 1 16 0v7";
+function Lock({ enabled }: { enabled: boolean | null }) {
+  const shackle = enabled === false ? "M49 25v-6a6 6 0 0 1 12 0" : "M49 25v-6a6 6 0 0 1 12 0v6";
+  return <>
+    <path d={shackle} strokeDasharray={enabled === null ? "3 4" : undefined} />
+    <rect x="44" y="25" width="22" height="16" rx="4" fill={enabled ? "var(--device-art-accent)" : "var(--device-art-face)"} />
+    <path d={enabled === null ? "M52 33h6" : "M55 31.5v3.5"} stroke={enabled ? "var(--device-art-face)" : undefined} />
+  </>;
+}
 
-  return <svg className="ccc-keyboard-function-art" viewBox="0 0 96 64" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id={`${id}-metal`} x2=".82" y2="1">
-        <stop stopColor="var(--ccc-display-art-metal-light)" />
-        <stop offset=".6" stopColor="var(--ccc-display-art-metal)" />
-        <stop offset="1" stopColor="var(--ccc-hardware-art-metal-shade)" />
-      </linearGradient>
-      <linearGradient id={`${id}-glass`} x1=".16" y1="1" x2=".9" y2="0">
-        <stop stopColor="var(--ccc-display-art-depth)" />
-        <stop offset=".64" stopColor="var(--ccc-display-art-blue)" />
-        <stop offset="1" stopColor="var(--ccc-display-art-violet)" />
-      </linearGradient>
-      <radialGradient id={`${id}-shadow`}>
-        <stop stopColor="var(--ccc-hardware-art-black)" stopOpacity=".22" />
-        <stop offset="1" stopColor="var(--ccc-hardware-art-black)" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    <ellipse cx="48" cy={swap ? 49 : 54} rx="43" ry="5" fill={`url(#${id}-shadow)`} />
-    {swap ? <>
-      <Keycap id={id} legend="fn" transform="translate(5 15) scale(.8)" />
-      <Keycap id={id} legend="win" transform="translate(51 15) scale(.8)" />
-      <path d="M22 12Q47 1 73 11m-4.5-6 4.5 6-7.5 1M74 51Q49 62 23 52m4.5 6-4.5-6 7.5-1"
-        fill="none" stroke="var(--ccc-action-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+export function KeyboardFunctionArtwork({ setting, enabled }: { setting: keyof KeyboardValues; enabled: boolean | null }) {
+  return <svg className="ccc-keyboard-function-art ccc-device-illustration" viewBox="0 0 72 48"
+    aria-hidden="true" focusable="false" data-device-illustration={setting} data-device-state={enabled === null ? "unknown" : enabled ? "on" : "off"}>
+    {setting === "fnWinSwap" ? <>
+      <Keycap legend={enabled ? "win" : "fn"} x={4} small />
+      <Keycap legend={enabled ? "fn" : "win"} x={41} small />
+      <g stroke={enabled ? "var(--device-art-accent)" : undefined}>
+        <path d="M19 7h33M53 41H20" strokeDasharray={enabled === null ? "4 4" : undefined} />
+        <path d="m48 3 4 4-4 4m-24 26-4 4 4 4" />
+      </g>
     </> : <>
-      <Keycap id={id} legend={setting === "fnLocked" ? "fn" : "win"} transform="translate(9 8) scale(1.12)" />
-      <path d={shackle} fill="none" stroke="var(--ccc-display-art-depth)" strokeWidth="6.3" />
-      <path d={shackle} fill="none" stroke={`url(#${id}-metal)`} strokeWidth="4.1" />
-      <rect x="57" y="33" width="28" height="21" rx="5" fill={`url(#${id}-metal)`}
-        stroke="var(--ccc-display-art-depth)" strokeWidth=".9" />
-      <path d="M60.5 37q0-1.5 2-1.5h16" fill="none" stroke="var(--ccc-hardware-art-highlight)" strokeOpacity=".72" strokeLinecap="round" />
-      <path d="M69.5 45a2.6 2.6 0 1 1 3 0l.6 3.7h-4.2Z" fill="var(--ccc-display-art-depth)" />
+      <Keycap legend={setting === "fnLocked" ? "fn" : "win"} x={5} />
+      <Lock enabled={enabled} />
     </>}
   </svg>;
 }

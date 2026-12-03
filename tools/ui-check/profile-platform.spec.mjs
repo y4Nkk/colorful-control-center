@@ -1,5 +1,5 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { MOCK_IPC } from "./mock-ipc.mjs";
@@ -77,7 +77,7 @@ test("旧版零起始档案按语义显示且确认保留原始编号", async ({
 });
 
 test("启动选择共享完整平台预览，保存选择不写平台", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const startup = page.getByRole("region", { name: "启动档案", exact: true });
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

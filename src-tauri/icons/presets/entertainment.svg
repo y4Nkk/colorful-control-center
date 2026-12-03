@@ -1,6 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" data-preset-palette="entertainment">
-  <ellipse cx="12" cy="12" rx="9.2" ry="3.7" transform="rotate(21 12 12)" fill="none" stroke="var(--ccc-preset-low)" stroke-width="1.9"/>
-  <ellipse cx="12" cy="12" rx="10.1" ry="4.1" transform="rotate(-20 12 12)" fill="none" stroke="var(--ccc-preset-low)" stroke-width="2"/>
-  <circle cx="12" cy="11.8" r="5.7" fill="var(--ccc-preset-low)"/>
-  <path d="M1.9 12a10.1 4.1 0 0 0 20.2 0" transform="rotate(-20 12 12)" fill="none" stroke="var(--ccc-preset-mid)" stroke-width="2.1" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" data-preset-palette="entertainment">
+  <defs>
+    <linearGradient id="knot-rose"><stop stop-color="var(--ccc-preset-mid)"/><stop offset="1" stop-color="var(--ccc-preset-rose)"/></linearGradient>
+    <linearGradient id="knot-silk" x1="0" y1="1" x2="1" y2="0"><stop stop-color="var(--ccc-preset-low)"/><stop offset="1" stop-color="var(--ccc-preset-mid)"/></linearGradient>
+    <path id="right-petal" d="M24 19.4c9.7 0 17 6.4 16.7 12.4-.2 4.9-5.5 7.7-11.7 5.5-4-1.4-7.6-5-10.3-8.7"/>
+    <path id="top-petal" d="M18.7 28.6C12 17 18 7.2 24 7.2s12 9.8 5.3 21.4"/>
+    <path id="left-petal" d="M29.3 28.6c-6.2 9.9-15.9 12.2-20.1 7.6-5.7-6.3 3.3-16.8 14.8-16.8"/>
+    <path id="knot-crossing" d="M29 37.3c-4-1.4-7.6-5-10.3-8.7"/>
+  </defs>
+  <g fill="none" stroke="var(--ccc-preset-deep)" stroke-linejoin="round">
+    <use href="#right-petal" stroke-width="7.6"/>
+    <use href="#right-petal" stroke="url(#knot-rose)" stroke-width="5.4"/>
+    <use href="#top-petal" stroke-width="7.6"/>
+    <use href="#top-petal" stroke="url(#knot-silk)" stroke-width="5.4"/>
+    <use href="#left-petal" stroke-width="7.6"/>
+    <use href="#left-petal" stroke="var(--ccc-preset-accent)" stroke-width="5.4"/>
+    <use href="#knot-crossing" stroke-width="7.6"/>
+    <use href="#knot-crossing" stroke="url(#knot-rose)" stroke-width="5.4"/>
+  </g>
 </svg>

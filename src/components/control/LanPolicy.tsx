@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { applyLanPolicy, LAN_POLICY_LABEL, previewLanPolicy, readLanPolicy, restoreLanPolicy, type LanChange,
   type LanDevice, type LanField, type LanProfile, type LanRequest, type LanTargets } from "../../api/client";
 import { Button } from "../Button";
 import { ConfigurationAction } from "../ConfigurationAction";
+import { DetailsDialog } from "../DetailsDialog";
 import { Dialog } from "../Dialog";
 import { FactList, FactStatus } from "../FactList";
 import { GroupCard, SettingRow } from "../GroupCard";
@@ -25,6 +26,7 @@ function LanEditor({ device, revision, busy, submit }: LanEditorProps) {
   const [review, setReview] = useState<LanChange[] | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const detailId = useId();
   const fields = supported(device);
   const request: LanRequest = { expectedRevision: revision, deviceId: device.identity.instance,
     values: Object.fromEntries(fields.filter(field => draft[field] !== undefined && draft[field] !== device.values[field])
@@ -38,16 +40,20 @@ function LanEditor({ device, revision, busy, submit }: LanEditorProps) {
   };
   return <div className="ccc-lan-editor">
     <p className="ccc-control-caption">{device.name}</p>
-    {fields.map(field => <SettingRow key={field} className="ccc-lan-row" label={LAN_FIELDS[field]}>
-      <Switch label={LAN_FIELDS[field]} checked={draft[field] ?? !!device.values[field]} disabled={busy || previewing}
-        onChange={value => { setDraft({ ...draft, [field]: value }); setReview(null); setError(null); }} />
-    </SettingRow>)}
+    {fields.map(field => {
+      const { label, detail } = LAN_FIELDS[field];
+      const description = `${detailId}-${field}`;
+      return <SettingRow key={field} className="ccc-lan-row" label={label} detail={<span id={description}>{detail}</span>}>
+        <Switch label={label} describedBy={description} checked={draft[field] ?? !!device.values[field]} disabled={busy || previewing}
+          onChange={value => { setDraft({ ...draft, [field]: value }); setReview(null); setError(null); }} />
+      </SettingRow>;
+    })}
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {review?.length ? <ConfigurationAction label={LAN_POLICY_LABEL} applyLabel="确认应用网卡设置"
       revision={revision} blocked={busy} onConfirm={() => submit(request)}>
       <p className="ccc-control-caption">应用时所选网卡会短暂断开。</p>
       <FactList layout="comparison" compact facts={review.map(({ field, before, target }) => ({
-        label: LAN_FIELDS[field], current: lanState(before), value: lanState(target),
+        label: LAN_FIELDS[field].label, current: lanState(before), value: lanState(target),
       }))} />
     </ConfigurationAction> : <div className="ccc-setting-control">
       <Button busy={previewing} disabled={busy || !Object.keys(request.values).length}
@@ -81,7 +87,7 @@ function Recovery({ device, profile, busy, restore }: { device: LanDevice; profi
     <ConfigurationAction label={LAN_POLICY_LABEL} restore revision={profile.revision} onConfirm={restore}>
       <p>恢复时所选网卡会短暂断开。</p>
       <FactList layout="comparison" compact facts={Object.entries(initial.fields).map(([field, value]) => ({
-        label: LAN_FIELDS[field as LanField], current: lanState(!!device.values[field as LanField]), value: lanState(value),
+        label: LAN_FIELDS[field as LanField].label, current: lanState(!!device.values[field as LanField]), value: lanState(value),
       }))} />
     </ConfigurationAction>
   </SettingRow>;
@@ -92,7 +98,9 @@ export function LanPolicy({ active, revision }: { active: boolean; revision: num
   const [deviceId, selectDevice] = useState("");
   const device = profile?.frame.devices.find(item => item.identity.instance === deviceId) ?? profile?.frame.devices[0];
   const fields = device ? supported(device) : [];
-  return <GroupCard title={LAN_POLICY_LABEL} icon="network"
+  const summary: LanField[] = fields.filter(field => field === "deviceSleepOnDisconnect" || field === "wakeOnMagicPacket");
+  const current = [...summary, ...fields.filter(field => !summary.includes(field))].slice(0, 2);
+  return <GroupCard title={LAN_POLICY_LABEL}
     actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label={"重新读取" + LAN_POLICY_LABEL} disabled={busy} onClick={reread} />}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {!profile && !error && <Loading label="正在读取网卡设置…" />}
@@ -104,16 +112,20 @@ export function LanPolicy({ active, revision }: { active: boolean; revision: num
         <Select label="网卡" size="compact" options={profile.frame.devices.map(({ identity, name }) => ({ value: identity.instance, label: name }))}
           value={device.identity.instance} disabled={busy} onChange={selectDevice} />
       </SettingRow>
-      <div className="ccc-lan-current">
-        <SettingRow className="ccc-lan-row" label="电源管理"
-          detail={!fields.length && (device.readIssue ?? "当前驱动未提供可配置的电源管理设置。")}>
-          {!!fields.length && !profile.blockedReason && <LanEditorDialog device={device} revision={profile.revision} busy={busy}
-            submit={request => run(() => applyLanPolicy(request), "网卡电源设置已回读")} />}
-        </SettingRow>
-        {fields.length > 0 && <FactList label="当前网卡电源管理" layout="settings" compact facts={fields.map(field => ({
-          label: LAN_FIELDS[field], value: <FactStatus>{lanState(!!device.values[field])}</FactStatus>,
-        }))} />}
-      </div>
+      {current.length > 0
+        ? <FactList label="当前网卡电源管理" layout="cards" compact facts={current.map(field => ({
+          label: field === "wakeOnMagicPacket" ? "网络唤醒" : LAN_FIELDS[field].label,
+          value: <FactStatus enabled={device.values[field]} />,
+        }))} />
+        : <p className="ccc-control-caption">{device.readIssue ?? "当前驱动未提供可配置的电源管理设置。"}</p>}
+      {fields.length > 0 && <div className="ccc-actions ccc-power-actions ccc-module-control-end">
+        {profile.blockedReason ? <DetailsDialog title="查看网卡状态" icon={null}>
+          <FactList compact facts={fields.map(field => ({
+            label: LAN_FIELDS[field].label, value: <FactStatus enabled={device.values[field]} />,
+          }))} />
+        </DetailsDialog> : <LanEditorDialog device={device} revision={profile.revision} busy={busy}
+          submit={request => run(() => applyLanPolicy(request), "网卡电源设置已回读")} />}
+      </div>}
       <Recovery device={device} profile={profile} busy={busy}
         restore={() => run(() => restoreLanPolicy(profile.revision, device.identity.instance), "网卡电源设置已恢复")} />
     </>}

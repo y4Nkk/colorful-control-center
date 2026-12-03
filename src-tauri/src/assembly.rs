@@ -1,7 +1,7 @@
 //! 应用领域状态的唯一装配；实际设备连接仅发生在正常原生启动。
 use crate::{
     battery, display, fanctl, gpu_power, gpuctl, graphics_mode, hal::Hal, hotkeys, keyboard,
-    keymap, lighting, microphone, osd, platform, powerctl, profiles, touchpad,
+    keymap, lighting, microphone, osd, platform, power_budget, powerctl, profiles, touchpad,
 };
 use anyhow::Result;
 use tauri::Manager;
@@ -28,6 +28,11 @@ pub(super) fn setup(app: &tauri::AppHandle) -> Result<()> {
     if let Err(error) = power.read_runtime(&hal, &clocks) {
         log::warn!("[gpu-power] 初始状态：{error:#}");
     }
+    let budget = power_budget::Controller::new(dir.join(power_budget::RECORD_NAME));
+    if let Err(error) = budget.recover_startup(&hal) {
+        log::warn!("[power-budget] 恢复上次会话：{error:#}");
+    }
+    app.manage(budget);
     app.manage(hal);
     app.manage(crate::monitoring::Controller::default());
     app.manage(crate::peripheral_battery::Controller::default());
@@ -54,7 +59,6 @@ pub(super) fn setup(app: &tauri::AppHandle) -> Result<()> {
     app.manage(platform::lan::Controller::new(
         dir.join(platform::lan::RECORD_NAME),
     ));
-    app.manage(fanctl::dust::Controller::default());
     app.manage(fanctl::custom::Store(dir.join(fanctl::custom::RECORD_NAME)));
     input(app, &dir);
     Ok(())

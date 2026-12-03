@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { profilePanel } from "./profile-review.mjs";
+import { expectSeriesGradient } from "./series-gradient.mjs";
 import { openPowerArea } from "./workspace.mjs";
 
 const openProfiles = page => openPowerArea(page, "配置档案");
+const personalPreview = page => page.getByRole("region", { name: "档案列表", exact: true })
+  .getByRole("region", { name: "档案预览", exact: true });
 const savedSettings = page => page.evaluate(() => window.__uiFixture.calls.find(call => call.command === "save_profile").args.args);
 const saveButton = page => page.getByRole("button", { name: "保存当前配置", exact: true });
 const fileInput = page => page.getByLabel("导入配置档案", { exact: true });
@@ -37,7 +40,7 @@ test("空库展示内置档案，保存性能组不受其他设备失败影响",
   await expect(editor.getByRole("button", { name: "查看已读取的参数" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("profiles-capture.png") });
   await editor.getByRole("button", { name: "保存档案", exact: true }).click();
-  await expect(profilePanel(page).getByRole("heading", { name: "夜间静音" })).toBeVisible();
+  await expect(personalPreview(page).getByRole("heading", { name: "夜间静音" })).toBeVisible();
   expect(await savedSettings(page)).toMatchObject({ expectedRevision: null,
     settings: { pl1W: 65, display: null, batteryCharge: null, keyboardLighting: null, lanPolicy: null } });
   await page.evaluate(() => {
@@ -51,7 +54,7 @@ test("空库展示内置档案，保存性能组不受其他设备失败影响",
   const curve = profilePanel(page).getByRole("img", { name: "CPU 当前与档案曲线" });
   await expect(curve.locator("..").locator("figcaption")).toContainText("风扇强度");
   await expect(curve.locator(".ccc-profile-curve-current")).toBeVisible();
-  await expect(curve.locator(".ccc-profile-curve-target")).toBeVisible();
+  await expectSeriesGradient(curve.locator(".ccc-profile-curve-target"), "stroke", "profile-fan-cpu");
   const details = profilePanel(page).getByRole("button", { name: "查看全部设置" });
   await expect(details).toHaveAttribute("aria-expanded", "false");
   await details.click();
@@ -98,27 +101,34 @@ test("覆盖提示关联规则并允许在电源页重新确认同一个档案",
   await expect(page.getByRole("button", { name: "授权启动应用档案", exact: true })).toBeEnabled();
 });
 
-test("导入先预览再保存，删除须确认所见版本", async ({ page }) => {
+test("旧档案导入预览和保存只包含现有设置，删除须确认所见版本", async ({ page }) => {
   await page.evaluate(() => { window.__uiFixture.profile = null; });
   await openProfiles(page);
-  const file = { version: 1, name: "测试导入", savedAtMs: 1, settings: { pl1W: 50 } };
+  const remaining = { idleTimer: { enabled: true, seconds: 45 }, logo: null, bootOverride: false, topCover: null };
+  const file = { version: 1, name: "测试导入", savedAtMs: 1, settings: { pl1W: 50,
+    lightingOptions: { keyboardType: 6, values: { ...remaining, lightBar: { enabled: true, color: { r: 4, g: 8, b: 12 } } } },
+    dustSchedule: { weekdays: 65, hour: 23, onResume: true } } };
   const input = { name: "fixture.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) };
   await fileInput(page).setInputFiles(input);
-  const preview = profilePanel(page);
+  const preview = personalPreview(page);
   await expect(preview.getByRole("heading", { name: "测试导入" })).toBeFocused();
   await expect(preview.getByText("待导入", { exact: true })).toBeVisible();
   const targets = preview.locator("dl[aria-label='档案目标值']");
   await expect(targets).toHaveAttribute("data-layout", "rows");
   await expect(targets).toContainText("50 W");
+  await expect(preview).not.toContainText("除尘");
   await expect(targets.getByRole("group", { name: "当前值" })).toHaveCount(0);
   expect(await mutations(page)).toEqual([]);
   await preview.getByRole("button", { name: "取消导入", exact: true }).click();
   await expect(preview).toHaveCount(0);
   await expect(page.getByRole("button", { name: "导入档案", exact: true })).toBeFocused();
   await fileInput(page).setInputFiles(input);
-  await preview.getByRole("button", { name: "导入档案", exact: true }).click();
+  await preview.getByRole("button", { name: "确认导入", exact: true }).click();
   await expect(preview.getByRole("button", { name: "应用档案", exact: true })).toBeVisible();
   expect(await mutations(page)).toEqual(["save_profile"]);
+  const saved = (await savedSettings(page)).settings;
+  expect(saved).not.toHaveProperty("dustSchedule");
+  expect(saved.lightingOptions).toEqual({ keyboardType: 6, values: remaining });
   await preview.getByRole("button", { name: "更多", exact: true }).click();
   await preview.getByRole("button", { name: "删除档案", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "删除档案", exact: true });

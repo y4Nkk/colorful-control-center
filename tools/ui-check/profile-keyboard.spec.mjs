@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { readFile } from "node:fs/promises";
@@ -20,12 +20,12 @@ test.beforeEach(async ({ page }) => {
     data.profile.settings.keyboardLighting = { keyboardType: 6, enabled: false, settings: { family: "zoneRgb", brightness: 3, effect: "zones", allColor: color,
       zones: [{ enabled: true, color }, { enabled: false, color: { r: 255, g: 0, b: 0 } }, { enabled: true, color: { r: 0, g: 255, b: 0 } }] } };
     data.profile.settings.lightingOptions = { keyboardType: 6, values: { idleTimer: { enabled: true, seconds: 65 }, bootOverride: true,
-      logo: { enabled: true, color: { r: 255, g: 0, b: 0 } }, lightBar: { enabled: false, color: { r: 0, g: 0, b: 255 } } , topCover: null} };
+      logo: { enabled: true, color: { r: 255, g: 0, b: 0 } }, topCover: null } };
     data.keyboardSettings.current = structuredClone(data.profile.settings.keyboard);
     const light = data.profile.settings.keyboardLighting;
     data.keyboard.current = { brightnessLevel: 3, enabled: light.enabled, rawMode: 1, effect: "zones", allColor: color, zones: structuredClone(light.settings.zones) };
     data.lightingOptions.current = structuredClone(data.profile.settings.lightingOptions.values);
-    data.lightingOptions.capabilities = { keyboardType: 6, peripheralSupportKnown: true, bootOverride: true, logo: true, lightBar: true , topCover: false};
+    data.lightingOptions.capabilities = { keyboardType: 6, peripheralSupportKnown: true, bootOverride: true, logo: true, topCover: false };
   });
   await page.goto("/"); await openWorkspace(page, "设备配置");
 });
@@ -37,7 +37,8 @@ test("三类键盘卡片只读展示开关与保留亮度，确认携带全部�
   await expect(panel.getByLabel("档案键盘功能")).not.toContainText("Fn / Win 交换");
   await expect(panel.getByLabel("档案键盘灯效")).toContainText("关闭 · 保留亮度 3 级");
   await expect(panel.getByLabel("档案键盘灯效")).toContainText("分区");
-  await expect(panel.getByLabel("档案灯光策略与外围灯区")).toContainText("65 秒后关灯");
+  await expect(panel.getByLabel("档案灯光策略与外围灯区")).toContainText("1 分钟 5 秒后关灯");
+  await expect(panel.getByLabel("档案灯光策略与外围灯区")).not.toContainText("灯条");
   await expect(panel.getByRole("img", { name: "Logo档案颜色", exact: true }).locator("rect")).toHaveCSS("fill", "rgb(255, 0, 0)");
   expect(await writes(page)).toEqual([]);
   await previewConfiguration(page);
@@ -48,6 +49,7 @@ test("三类键盘卡片只读展示开关与保留亮度，确认携带全部�
   expect(calls[0].args.expected.settings.keyboardLighting.enabled).toBe(false);
   expect(calls[0].args.expected.settings.keyboardLighting.settings.brightness).toBe(3);
   expect(calls[0].args.expected.settings.lightingOptions.values.idleTimer.seconds).toBe(65);
+  expect(calls[0].args.expected.settings.lightingOptions.values).not.toHaveProperty("lightBar");
   const results = await openProfileResults(page);
   await expect(results).toContainText("灯光策略与外围灯区");
 });
@@ -64,6 +66,7 @@ test("保存捕获真实开关和档位，导出完整型号化键盘与外围�
   expect(exported.settings.keyboard.fnLocked).toBe(true);
   expect(exported.settings.keyboardLighting).toMatchObject({ keyboardType: 6, enabled: false, settings: { brightness: 3 } });
   expect(exported.settings.lightingOptions.values.logo.color).toEqual({ r: 255, g: 0, b: 0 });
+  expect(exported.settings.lightingOptions.values).not.toHaveProperty("lightBar");
 });
 
 test("白光导入有独立档位与示意，无RGB色区编辑入口", async ({ page }) => {
@@ -106,7 +109,7 @@ test("同名目标变化拒绝旧确认，失败补偿按设备分别展示", as
 });
 
 test("启动档案共用三类卡片，保存选择不执行设备写入", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const panel = page.getByRole("region", { name: "启动档案", exact: true });
   await panel.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

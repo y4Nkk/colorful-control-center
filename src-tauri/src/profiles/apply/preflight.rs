@@ -58,7 +58,6 @@ pub(super) fn preflight(
         initial.and_then(|p| p.mode.as_ref()),
     )?;
     let options = options_preflight(hal, settings, mode.as_ref().map(|p| &p.core))?;
-    let dust = dust_preflight(hal, devices, settings)?;
     let graphics = graphics::Plan::prepare(
         hal,
         gpu,
@@ -75,7 +74,7 @@ pub(super) fn preflight(
     let mux_fan = mux
         .as_ref()
         .is_some_and(|review| review.changes() && review.software_fan_running);
-    let mut fan = fan_preflight(hal, settings, dust.as_ref(), graphics.deferred)?;
+    let mut fan = fan_preflight(hal, settings, graphics.deferred)?;
     if fan.is_none() && (graphics.needs_fan_snapshot() || mux_fan) {
         fan = Some(fanctl::checkpoint(hal, false)?);
     }
@@ -101,7 +100,6 @@ pub(super) fn preflight(
             graphics,
             mux,
             runtime,
-            dust,
             keyboard: keyboard::Plan::prepare(hal, devices, settings)?,
             touchpad: settings
                 .touchpad
@@ -144,7 +142,6 @@ fn options_preflight(
 fn fan_preflight(
     hal: &Hal,
     settings: &ProfileSettings,
-    dust: Option<&fanctl::dust::Plan>,
     awaiting_gpu: bool,
 ) -> Result<Option<fanctl::FanCheckpoint>> {
     let include_curve = settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some();
@@ -155,12 +152,7 @@ fn fan_preflight(
     let profile = fanctl::read_profile(hal)?;
     if let Some(curves) = &settings.fan_software_curves {
         if awaiting_gpu {
-            if !dust.is_some_and(|plan| plan.disables_schedule()) {
-                fanctl::dust::ensure_software_allowed(hal)?;
-            }
             fanctl::software::validate_points(hal, curves)?;
-        } else if dust.is_some_and(|plan| plan.disables_schedule()) {
-            fanctl::software::validate_configuration(hal, curves)?;
         } else {
             fanctl::software::validate(hal, curves)?;
         }
@@ -182,20 +174,4 @@ fn fan_preflight(
         hal,
         include_curve || settings.fan_mode == Some(6),
     )?))
-}
-
-fn dust_preflight(
-    hal: &Hal,
-    devices: &Scopes<'_>,
-    settings: &ProfileSettings,
-) -> Result<Option<fanctl::dust::Plan>> {
-    let software_after = settings.fan_software_curves.is_some()
-        || (settings.fan_mode.is_none()
-            && settings.fan_curves.is_none()
-            && settings.fan_rpm_curves.is_none()
-            && fanctl::software::active(hal)?);
-    settings
-        .dust_schedule
-        .map(|schedule| devices.dust.prepare(hal, schedule, software_after))
-        .transpose()
 }

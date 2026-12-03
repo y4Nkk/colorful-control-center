@@ -8,7 +8,7 @@ import { FactList } from "../FactList";
 import { OemConflictAction } from "../OemConflictAction";
 import { GroupCard } from "../GroupCard";
 import { useBatteryCalibration } from "./useBatteryCalibration";
-import { BatteryHealthFacts } from "./BatteryHealthFacts";
+import { BatteryCalibrationGuide, BatteryHealthSummary } from "./BatteryHealthFacts";
 import { useDeviceSettings } from "./useDeviceSettings";
 
 const phases: { id: CalibrationPhase; label: string }[] = [
@@ -33,14 +33,16 @@ export function BatteryCalibrationSettings({ active, locked, onChanged, onBusy, 
   const revision = profile?.revision;
   const status = profile?.recoveryRequired ? profile.controlAcquired ? "上次校准尚需恢复" : "需要解除准备记录"
     : task ? statusNames[task.status] : profile?.workerRunning ? "正在准备" : null;
-  return <GroupCard title="电池校准" icon="battery" level="h3"
+  const healthReport = health.profile && health.profile.status !== "notPresent" ? health.profile : null;
+  return <GroupCard title="电池校准" level="h3" className="ccc-battery-calibration-summary"
     actions={<>
       <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取校准"
         disabled={busy || locked} onClick={() => { health.reread(); model.reread(); }} />
+      {healthReport && <BatteryCalibrationGuide report={healthReport} reread={health.reread} />}
     </>}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {health.error && <p className="ccc-control-error" role="alert">{health.error}</p>}
-    {health.profile && <BatteryHealthFacts report={health.profile} reread={health.reread} />}
+    {health.profile && <BatteryHealthSummary report={health.profile} />}
     <OemConflictAction issues={[error, profile?.unavailableReason, profile?.error]} disabled={busy || locked} onClosed={model.reread} />
     {profile ? <>
       {status && <div className="ccc-module-summary">

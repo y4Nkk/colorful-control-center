@@ -4,7 +4,9 @@ import { magnetAt } from "../lib/range-magnet";
 interface SliderInput {
   min: number;
   max: number;
+  step: number;
   magnetInterval?: number;
+  vertical?: boolean;
   disabled: boolean;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
@@ -16,30 +18,32 @@ interface Drag {
   grabOffset: number;
   start: number;
   value: number;
-  lastX?: number;
+  lastPosition?: number;
   magnet?: number;
 }
 
 const RANGE_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
-function sampleDrag(drag: Drag, clientX: number, bounds: DOMRect, { min, max, magnetInterval }: SliderInput) {
-  const pixelsPerUnit = bounds.width / (max - min);
-  const raw = min + (clientX - drag.grabOffset - bounds.left) / pixelsPerUnit;
+function sampleDrag(drag: Drag, positionPx: number, start: number, length: number, { min, max, step, magnetInterval }: SliderInput) {
+  const pixelsPerUnit = length / (max - min);
+  const raw = min + (positionPx - drag.grabOffset - start) / pixelsPerUnit;
   drag.magnet = magnetInterval ? magnetAt(raw, pixelsPerUnit, drag.magnet, min, max, magnetInterval) : undefined;
-  return drag.magnet ?? Math.max(min, Math.min(max, Math.round(raw)));
+  // Match the native range input's grid, including a fractional minimum.
+  const position = Math.max(min, Math.min(max, drag.magnet ?? raw));
+  const value = min + Math.round((position - min) / step) * step;
+  return Math.max(min, Math.min(max, Number(value.toPrecision(15))));
 }
 
-function startDrag(event: PointerEvent, field: HTMLInputElement, bounds: DOMRect, min: number, max: number): Drag {
+function startDrag(pointerId: number, positionPx: number, field: HTMLInputElement, startPx: number, length: number, thumb: number, min: number, max: number): Drag {
   const start = field.valueAsNumber;
-  const thumbX = bounds.left + (start - min) / (max - min) * bounds.width;
-  const delta = event.clientX - thumbX;
-  const grabbed = Math.abs(delta) <= (field.getBoundingClientRect().width - bounds.width) / 2;
-  return { pointerId: event.pointerId, grabOffset: grabbed ? delta : 0, start, value: start,
-    lastX: grabbed ? event.clientX : undefined };
+  const delta = positionPx - (startPx + (start - min) / (max - min) * length);
+  const grabbed = Math.abs(delta) <= thumb / 2;
+  return { pointerId, grabOffset: grabbed ? delta : 0, start, value: start, lastPosition: grabbed ? positionPx : undefined };
 }
 
 export function useSliderInput(options: SliderInput) {
-  const { min, max, disabled, onChange, onCommit, onCancel } = options;
+  const { min, max, disabled, vertical, onChange, onCommit, onCancel } = options;
+  const axis = vertical ? "clientY" : "clientX", edge = vertical ? "top" : "left", size = vertical ? "height" : "width";
   const input = useRef<HTMLInputElement>(null);
   const rail = useRef<HTMLSpanElement>(null);
   const gesture = useRef<Drag | "keyboard" | null>(null);
@@ -53,12 +57,12 @@ export function useSliderInput(options: SliderInput) {
     onCancel?.();
   }
 
-  function update(drag: Drag, clientX: number) {
-    if (drag.lastX === clientX) return;
-    drag.lastX = clientX;
+  function update(drag: Drag, positionPx: number) {
+    if (drag.lastPosition === positionPx) return;
+    drag.lastPosition = positionPx;
     const bounds = rail.current?.getBoundingClientRect();
-    if (!bounds?.width || max <= min) return;
-    const next = sampleDrag(drag, clientX, bounds, options);
+    if (!bounds?.[size] || max <= min) return;
+    const next = sampleDrag(drag, positionPx, bounds[edge], bounds[size], options);
     if (next === drag.value) return;
     drag.value = next;
     onChange(next);
@@ -67,21 +71,22 @@ export function useSliderInput(options: SliderInput) {
   function begin(event: PointerEvent<HTMLDivElement>) {
     const field = input.current;
     const bounds = rail.current?.getBoundingClientRect();
-    if (disabled || !event.isPrimary || event.button !== 0 || gesture.current || !field || !bounds?.width || max <= min) return;
+    if (disabled || !event.isPrimary || event.button !== 0 || gesture.current || !field || !bounds?.[size] || max <= min) return;
     event.preventDefault();
     field.focus({ preventScroll: true });
-    const drag = startDrag(event, field, bounds, min, max);
+    const thumb = field.getBoundingClientRect()[size] - bounds[size];
+    const drag = startDrag(event.pointerId, event[axis], field, bounds[edge], bounds[size], thumb, min, max);
     gesture.current = drag;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
-    update(drag, event.clientX);
+    update(drag, event[axis]);
   }
 
   function handlePointer(event: PointerEvent<HTMLDivElement>) {
     const drag = gesture.current;
     if (!drag || drag === "keyboard" || drag.pointerId !== event.pointerId) return;
     if (disabled || event.type === "pointercancel" || event.type === "lostpointercapture") return cancel();
-    update(drag, event.clientX);
+    update(drag, event[axis]);
     if (event.type !== "pointerup") return;
     gesture.current = null;
     setDragging(false);

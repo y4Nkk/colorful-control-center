@@ -13,11 +13,17 @@ test.beforeEach(async ({ page }) => {
       presets: ["static", "breath", "blink", "cycle", "meteor", "wave", "ripple", "random"].map(effect => ({ kind: "x170", settings: { ...settings, effect, color: ["static", "breath", "blink", "meteor"].includes(effect) ? settings.color : null } })) };
   });
   await page.goto("/"); await openWorkspace(page, "键盘与灯光");
+  const panel = region(page);
+  const open = page.getByRole("button", { name: "独立灯条", exact: true });
+  await expect(open).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(panel.getByRole("switch", { name: "独立灯条开关", exact: true })).toHaveCount(0);
+  await open.click();
 });
-test("独立灯条模式直接切换，配色在卡内应用和恢复", async ({ page }) => {
+test("独立灯条模式直接切换，配色在弹窗应用和恢复", async ({ page }) => {
   const panel = region(page);
   await expect(panel.getByRole("switch", { name: "独立灯条开关", exact: true })).toBeChecked();
-  await expect(panel.getByText(/^X170 · 开启 · /)).toHaveCount(0);
+  await expect(panel.locator('button:has(> svg[data-icon="refresh"])')).toHaveCount(0);
+  await expect(panel.getByRole("status")).toHaveText("X170 · 开启 · 静态");
   await panel.getByRole("combobox", { name: "独立灯条模式", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(8);
   await page.getByRole("option", { name: "呼吸", exact: true }).click();
@@ -38,14 +44,14 @@ test("读取失败撤销执行快照且不丢草稿，外部变化撤销旧确�
   await setPickerColor(panel, "独立灯条颜色", "#abcdef");
   await previewConfiguration(page, "独立灯条");
   await page.evaluate(() => { window.__uiFixture.lightBar.revision = "external"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(availableAction(page, "独立灯条")).toBeVisible();
   await page.evaluate(() => { window.__uiFixture.lightBarReadFault = "隔离灯条读取失败"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(panel.getByRole("alert")).toContainText("隔离灯条读取失败");
   await expect(availableAction(page, "独立灯条")).toHaveCount(0);
   await page.evaluate(() => { window.__uiFixture.lightBarReadFault = null; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(colorButton(panel, "独立灯条颜色")).toHaveAccessibleDescription("#ABCDEF");
   expect(await writes(page)).toHaveLength(0);
 });
@@ -57,7 +63,7 @@ test("部分失败保留恢复入口，未知当前值仍可恢复已记录初�
   await submitConfiguration(await previewConfiguration(page, "独立灯条"));
   await expect(panel.getByRole("alert")).toContainText("隔离发送失败");
   await page.evaluate(() => { window.__uiFixture.lightBar.current = null; window.__uiFixture.lightBar.revision = "unknown"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(panel).toContainText("当前保存值未知");
   await expect(availableAction(page, "独立灯条")).toHaveCount(0);
   await previewConfiguration(page, "独立灯条", true);
@@ -67,11 +73,11 @@ test("部分失败保留恢复入口，未知当前值仍可恢复已记录初�
 test("设备冲突阻止写入，无能力隐藏且不生成默认配置", async ({ page }) => {
   const panel = region(page);
   await page.evaluate(() => { window.__uiFixture.lightBar.blockedReason = "原厂控制者仍在运行"; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await setPickerColor(panel, "独立灯条颜色", "#123456");
   await expect(availableAction(page, "独立灯条")).toHaveCount(0);
   await page.evaluate(() => { window.__uiFixture.lightBar = null; });
-  await panel.getByRole("button", { name: "重新读取独立灯条", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(panel).toHaveCount(0); expect(await writes(page)).toHaveLength(0);
 });
 test("左右卡片有间隔，窄屏回流，非颜色模式保留草稿说明", async ({ page }) => {

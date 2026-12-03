@@ -46,9 +46,8 @@ export function useLightingOptions(active: boolean, revision: number) {
       await reload(false, true).catch(() => {});
     } finally { writing.current = false; setBusy(false); }
   };
-  const reread = () => { if (!writing.current) void reload().catch(() => {}); };
   return { profile: profile ?? null, loaded: profile !== undefined, draft, setDraft, busy,
-    error: [actionError, readError].filter(Boolean).join("；") || null, run, reread };
+    error: [actionError, readError].filter(Boolean).join("；") || null, run };
 }
 
 function reconcileOptions(before: LightingOptionsDraft, draft: LightingOptionsDraft, current: LightingOptionsDraft): LightingOptionsDraft {
@@ -58,7 +57,6 @@ function reconcileOptions(before: LightingOptionsDraft, draft: LightingOptionsDr
     idleTimer: preserveEditedFields(before.idleTimer, draft.idleTimer, current.idleTimer),
     bootOverride: current.bootOverride,
     logo: keep(before.logo, draft.logo, current.logo),
-    lightBar: keep(before.lightBar, draft.lightBar, current.lightBar),
     topCover: keep(before.topCover, draft.topCover, current.topCover),
   };
 }

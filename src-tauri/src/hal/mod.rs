@@ -5,6 +5,7 @@ pub(crate) mod airplane;
 pub(crate) mod audio;
 pub(crate) mod authorization;
 pub(crate) mod beep_audio;
+mod cpu_package_power;
 mod cpu_utility;
 pub(crate) mod event_log;
 mod fan_guard;
@@ -27,6 +28,7 @@ pub(crate) mod oem_owner;
 pub mod overview;
 pub(crate) mod panel_aux;
 pub(crate) mod panel_inventory;
+pub(crate) mod platform_power;
 #[cfg(not(test))]
 pub mod pawnio;
 pub(crate) mod power_events;
@@ -44,14 +46,11 @@ pub use memory::OemMemoryReading;
 pub(crate) use monitor::{DisplaySampling, DisplayScope};
 
 use anyhow::{Result, anyhow};
-use ccc_core::{fan_sensors::FanReadings, settings::Patch};
+use ccc_core::fan_sensors::FanReadings;
 use serde::Serialize;
-use std::{
-    collections::BTreeMap,
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
-    },
+use std::sync::{
+    Mutex, MutexGuard,
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 pub(crate) const SOFTWARE_FAN_IDLE_STATUS: &str = "软件风扇曲线未运行";
@@ -60,6 +59,7 @@ pub(crate) const SOFTWARE_FAN_IDLE_STATUS: &str = "软件风扇曲线未运行";
 #[serde(rename_all = "camelCase")]
 pub struct NvidiaSnapshot {
     pub connection_id: u32,
+    pub device_uuid: String,
     pub name: String,
     pub temp_c: Option<f64>,
     pub utilization_pct: Option<f64>,
@@ -79,6 +79,9 @@ pub struct HardwareSnapshot {
     pub dchu_available: bool,
     pub oem_power_mode: Option<u8>,
     pub cpu_utility: Option<CpuUtilityReading>,
+    pub(crate) cpu_package_power: cpu_package_power::Reading,
+    pub(crate) platform_power: platform_power::Reading,
+    pub battery_power_w: Option<f64>,
     pub fan: FanReadings,
     pub nvidia: Option<NvidiaSnapshot>,
     pub oem_memory: Option<OemMemoryReading>,
@@ -90,10 +93,6 @@ pub struct HardwareSnapshot {
 #[derive(Default)]
 pub struct Recovery {
     pub oem_mode: Option<crate::powerctl::mode::Snapshot>,
-    pub power: Vec<Patch>,
-    pub runtime_pl: Option<u64>,
-    pub voltage: BTreeMap<u64, i16>,
-    pub fan: Option<crate::fanctl::FanCheckpoint>,
 }
 
 pub struct Hal {
@@ -131,6 +130,8 @@ pub struct Hal {
     pub(crate) test_fan_control: Option<firmware::ReadDirectControl>,
     safety: Mutex<String>,
     mutation: std::sync::Arc<Mutex<()>>,
+    // Published by the budget transaction before releasing the shared mutation lock.
+    pub(crate) budget_cpu_fields: AtomicU64,
     fan_recovery_needed: AtomicBool,
     software_fan_safety: Mutex<fan_safety::journal::Journal>,
     pub(crate) software_fan: Mutex<Option<crate::fanctl::software::Session>>,
@@ -168,6 +169,7 @@ impl Hal {
             nvidia_suspended: AtomicBool::new(false),
             recovery: Mutex::new(Recovery::default()),
             mutation: std::sync::Arc::new(Mutex::new(())),
+            budget_cpu_fields: AtomicU64::new(0),
             fan_guard: Mutex::new(None),
             #[cfg(test)]
             test_fan_guard: None,
@@ -261,6 +263,7 @@ impl Hal {
             test_fan_control: None,
             safety: Mutex::new(SOFTWARE_FAN_IDLE_STATUS.into()),
             mutation: std::sync::Arc::new(Mutex::new(())),
+            budget_cpu_fields: AtomicU64::new(0),
             fan_recovery_needed: AtomicBool::new(false),
             software_fan_safety: Mutex::new(fan_safety::journal::Journal::default()),
             software_fan: Mutex::new(None),

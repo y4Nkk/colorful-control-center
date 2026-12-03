@@ -40,7 +40,7 @@ export function useKeymap(active: boolean, revision = 0) {
     const timer = setInterval(() => { void reload().catch(() => {}); }, 5000);
     return () => { disposed = true; clearInterval(timer); ++generation.current; };
   }, [active, revision, reload]);
-  const reread = () => { setActionError(null); if (!writing.current) void reload().catch(() => {}); };
+  const onConflictClosed = () => { setActionError(null); if (!writing.current) void reload().catch(() => {}); };
   const run = async (action: () => Promise<void>, title: string, resetDraft = true) => {
     if (!active || writing.current) return;
     writing.current = true; ++generation.current; setBusy(true); setActionError(null);
@@ -48,7 +48,7 @@ export function useKeymap(active: boolean, revision = 0) {
     catch (error) {
       setActionError(String(error));
       await reload(false, true).catch(() => {});
-      conflict.review([String(error)], reread);
+      conflict.review([String(error)], onConflictClosed);
     }
     finally { writing.current = false; setBusy(false); }
   };
@@ -59,5 +59,5 @@ export function useKeymap(active: boolean, revision = 0) {
   };
   const changeGroup = (next: KeymapDeviceSettings) => setDraft(previous => previous &&
     { devices: previous.devices.map(group => group.device === next.device ? next : group) });
-  return { profile, draft, setDraft, changeGroup, loaded, busy, error: [actionError, readError].filter(Boolean).join("；") || null, run, toggle, reread };
+  return { profile, draft, setDraft, changeGroup, loaded, busy, error: [actionError, readError].filter(Boolean).join("；") || null, run, toggle, onConflictClosed };
 }

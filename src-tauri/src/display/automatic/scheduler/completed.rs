@@ -85,6 +85,18 @@ impl Scheduler {
             .retain(|work| work.trigger == Trigger::UserChange);
         Some(work)
     }
+    pub(in crate::display::automatic) fn defer(&mut self, work: Work) {
+        if !self.permits(work.epoch) {
+            return;
+        }
+        if let Some(id) = work.completion {
+            if let Some(completed) = self.completed.as_mut().filter(|item| item.id == id) {
+                completed.in_flight = false;
+            }
+        } else {
+            self.pending.push_front(work);
+        }
+    }
     pub(in crate::display::automatic) fn acknowledge(&mut self, work: Work) {
         if work.completion.is_some()
             && self.completed.as_ref().map(|completed| completed.id) == work.completion

@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { changeButton, configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { readFile } from "node:fs/promises";
@@ -95,7 +95,7 @@ test("驱动在确认后变化时拒绝激活，重新预览显示错误", async
 });
 
 test("启动选择展示组合联动，保存完整文件且不发送应用", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const panel = page.getByRole("region", { name: "启动档案", exact: true });
   await panel.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();
@@ -115,11 +115,11 @@ test("保留开启DTT但驱动未知时，先关闭DTT才能应用其他选项",
     const options = window.__uiFixture.performanceOptions;
     options.current.dtt = true; options.dttDriverAvailable = null;
   });
-  await panel.getByRole("button", { name: "重新读取散热控制", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   const turbo = panel.getByRole("switch", { name: "风扇加速", exact: true });
   const dtt = panel.getByRole("switch", { name: "动态调校", exact: true });
   await expect(turbo).toHaveAttribute("aria-disabled", "true");
-  await expect(panel).toContainText("请确认驱动或关闭 DTT");
+  await expect(panel).toContainText("请确认驱动或关闭动态调校");
   expect(await writes(page)).toEqual([]);
   await dtt.click();
   await expect(dtt).not.toBeChecked();

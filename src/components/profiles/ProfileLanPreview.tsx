@@ -1,7 +1,7 @@
 import { LAN_POLICY_LABEL, type LanField, type ProfileSettings } from "../../api/client";
 import { FactList, FactStatus } from "../FactList";
 import { GroupCard } from "../GroupCard";
-import { LAN_FIELDS, lanState } from "../control/lan-values";
+import { LAN_FIELDS } from "../control/lan-values";
 
 export function ProfileLanPreview({ settings }: { settings: ProfileSettings }) {
   const devices = settings.lanPolicy?.devices;
@@ -11,7 +11,7 @@ export function ProfileLanPreview({ settings }: { settings: ProfileSettings }) {
     {devices.map(device => <FactList key={device.identity.instance} label={device.name} compact facts={[
       { label: "网卡", value: device.name },
       ...Object.entries(device.values).map(([field, value]) => ({
-        label: LAN_FIELDS[field as LanField], value: <FactStatus>{lanState(value)}</FactStatus>,
+        label: LAN_FIELDS[field as LanField].label, value: <FactStatus enabled={value} />,
       })),
     ]} />)}
   </GroupCard>;

@@ -1,0 +1,172 @@
+.ccc-control .ccc-device-display-scene {
+  --display-inset: clamp(var(--ccc-space-4), 3cqw, var(--ccc-space-6));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: var(--display-inset);
+}
+.ccc-device-display-scene > .ccc-group-heading .ccc-panel-title {
+  color: light-dark(var(--ccc-display-art-depth), var(--ccc-display-art-ice));
+  font-size: var(--ccc-text-workspace-title);
+  font-weight: 700;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+.ccc-device-display-scene > .ccc-group-heading > .ccc-module-tools {
+  min-block-size: max(var(--ccc-control-height-compact), calc(var(--ccc-text-workspace-title) * 1.1));
+}
+.ccc-device-display-scene .ccc-display-settings {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ccc-space-5);
+  padding-block: var(--ccc-space-2);
+}
+.ccc-device-display-scene .ccc-display-mode-visual > svg {
+  max-inline-size: 26rem;
+  max-block-size: 20rem;
+}
+.ccc-display-settings > .ccc-display-controls {
+  container: ccc-display-controls / inline-size;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--ccc-space-2) var(--ccc-space-4);
+  max-inline-size: 21rem;
+}
+.ccc-display-settings .ccc-display-controls > .ccc-setting-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-block-size: var(--ccc-control-height);
+}
+.ccc-display-settings .ccc-setting-row > .ccc-setting-control { margin-inline-start: 0; justify-content: flex-start; }
+.ccc-display-settings .ccc-settings-label { color: var(--ccc-text-muted); }
+.ccc-display-brightness {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  align-items: center;
+  inline-size: 100%;
+  max-inline-size: 14rem;
+  gap: var(--ccc-space-2);
+}
+.ccc-display-brightness > span { text-align: end; }
+.ccc-display-settings .ccc-setting-control > .ccc-control-error { flex-basis: 100%; }
+@container ccc-display-controls (max-width: 14rem) {
+  .ccc-display-settings .ccc-display-controls > .ccc-setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--ccc-space-1);
+  }
+}
+.ccc-device-display-scene .ccc-display-trial {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ccc-space-2) var(--ccc-space-4);
+  margin: 0 calc(-1 * var(--display-inset)) calc(-1 * var(--display-inset));
+  padding: var(--ccc-space-3) var(--display-inset);
+  background: var(--ccc-content);
+  border-block-start: var(--ccc-border);
+  border-radius: 0;
+}
+.ccc-display-trial-readout { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.ccc-display-trial-readout > strong { font-size: var(--ccc-text-md); }
+
+.ccc-device-refresh-scene .ccc-refresh-targets { border: 0; background: var(--ccc-content-muted); }
+.ccc-device-refresh-scene .ccc-refresh-rates::before { content: none; }
+.ccc-device-refresh-scene .ccc-refresh-rates > div { padding: var(--ccc-space-3) var(--ccc-space-4) var(--ccc-space-5); }
+.ccc-device-refresh-scene .ccc-refresh-rates > div:last-child { text-align: end; }
+.ccc-device-refresh-scene .ccc-refresh-rates dd { color: var(--ccc-action-ink); font-size: var(--ccc-text-temperature); }
+.ccc-device-refresh-scene .ccc-refresh-rates > div:last-child dd { justify-content: flex-end; }
+.ccc-refresh-direction {
+  position: absolute;
+  inset-block-start: 40%;
+  inset-inline-start: 50%;
+  translate: -50%;
+  color: var(--ccc-chart-label);
+}
+.ccc-device-refresh-scene .ccc-refresh-control { margin-block-start: auto; }
+
+.ccc-graphics-live-mode { color: var(--ccc-text); font-size: var(--ccc-text-md); }
+.ccc-graphics-route {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  justify-items: center;
+  min-inline-size: 0;
+  padding: var(--ccc-space-2);
+  border-radius: var(--ccc-radius-utility);
+  background: var(--ccc-content-muted);
+}
+.ccc-graphics-route-art {
+  display: block;
+  inline-size: min(100%, 22rem);
+  block-size: auto;
+  color: light-dark(var(--ccc-display-art-depth), var(--ccc-display-art-ice));
+  font-family: var(--ccc-font-sans);
+}
+.ccc-graphics-choices { display: flex; flex-wrap: wrap; gap: var(--ccc-space-2); }
+.ccc-graphics-choices > [aria-pressed] { flex: 1 1 auto; justify-content: center; }
+.ccc-device-touchpad { container: ccc-device / inline-size; }
+.ccc-device-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ccc-space-3);
+  min-inline-size: 0;
+}
+.ccc-device-status-preview {
+  display: flex;
+  flex: 1 1 8rem;
+  align-items: center;
+  gap: var(--ccc-space-2);
+  min-inline-size: 0;
+}
+.ccc-device-status-preview > svg { flex: none; inline-size: 4.25rem; block-size: auto; }
+.ccc-device-status-info { display: grid; gap: var(--ccc-space-1); min-inline-size: 0; margin: 0; }
+.ccc-device-status-value { color: var(--ccc-text); font-size: var(--ccc-text-lg); font-weight: 600; overflow-wrap: anywhere; }
+.ccc-device-status-value > span { font-family: var(--ccc-font-sans); font-size: var(--ccc-text-sm); font-weight: 500; }
+.ccc-device-status > .ccc-setting-control { margin-inline-start: auto; min-block-size: var(--ccc-control-height); }
+
+.ccc-device-microphone > .ccc-device-status {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 1fr auto;
+  align-items: stretch;
+}
+.ccc-device-microphone .ccc-device-status-preview {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: var(--ccc-space-2) var(--ccc-space-3);
+  text-align: center;
+}
+.ccc-device-microphone .ccc-device-status-preview > svg { inline-size: 6.75rem; }
+.ccc-device-microphone .ccc-device-status-value { font-size: var(--ccc-text-xl); }
+.ccc-device-microphone .ccc-setting-control { justify-content: center; margin-inline: 0; }
+
+@container ccc-device (max-width: 266px) {
+  .ccc-device-touchpad .ccc-device-status > .ccc-setting-control { flex-basis: 100%; }
+}
+
+.ccc-device-illustration {
+  --device-art-face: light-dark(color-mix(in srgb, var(--ccc-display-art-blue) 14%, var(--ccc-display-art-metal-light)), var(--ccc-display-art-metal));
+  --device-art-ink: light-dark(var(--ccc-display-art-depth), var(--ccc-hardware-art-metal));
+  --device-art-accent: light-dark(var(--ccc-display-art-blue), var(--ccc-display-art-ice));
+  fill: none;
+  stroke: var(--device-art-ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .ccc-device-illustration {
+    forced-color-adjust: none;
+    --device-art-face: Canvas;
+    --device-art-ink: CanvasText;
+    --device-art-accent: Highlight;
+  }
+}
+
+@container ccc-control (max-width: 40rem) {
+  .ccc-device-display-scene .ccc-display-settings { grid-template-columns: minmax(0, 1fr); }
+}

@@ -65,6 +65,7 @@ export function useDeviceSettings<T>(read: () => Promise<T>, active: boolean, re
   const refresh = useCallback(() => {
     if (active && !writing.current) return reload();
   }, [active, reload]);
+  const clearActionError = useCallback(() => setActionError(null), []);
   const reread = () => {
     if (!active || writing.current) return;
     setActionError(null);
@@ -72,5 +73,5 @@ export function useDeviceSettings<T>(read: () => Promise<T>, active: boolean, re
   };
   const error = [actionError, readError].filter(Boolean).join("。") || null;
   return { profile: readError === null ? profile ?? null : null, lastProfile: profile ?? null,
-    loaded: profile !== undefined || readError !== null, busy, error, run, reread, refresh };
+    loaded: profile !== undefined || readError !== null, busy, error, run, reread, refresh, clearActionError };
 }

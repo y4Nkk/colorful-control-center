@@ -108,6 +108,42 @@ fn strict_target_rejects_unknown_aliases_invalid_instances_and_conflicts() {
     assert!(crate::profiles::validate(&settings).is_err());
     assert!(f.gpu_environment.io.0.lock().unwrap().events.is_empty());
 }
+
+#[test]
+fn migrated_profile_cannot_disable_the_firmware_schedule_before_software_curves() {
+    for enabled in [true, false] {
+        let f = setup(enabled);
+        let firmware_schedule = [1, 1, 9, 0, 0];
+        {
+            let mut state = f.device.0.lock().unwrap();
+            state.bios[0] = 1;
+            state.bios[10] |= 128;
+            state.pages[4][81..86].copy_from_slice(&firmware_schedule);
+        }
+        let mut settings = wanted(&f, true);
+        settings.fan_software_curves = Some(curves());
+        settings.pl1_w = Some(77.0);
+        let mut source = serde_json::to_value(crate::profiles::ProfileFile {
+            version: 1,
+            name: "旧风扇档案".into(),
+            saved_at_ms: 0,
+            settings,
+        })
+        .unwrap();
+        source["settings"]["dustSchedule"] =
+            serde_json::json!({"weekdays":0,"hour":0,"onResume":false});
+        let file = crate::profiles::import(&source.to_string()).unwrap();
+        let error = apply_settings(&f.hal, &f.gpu, f.devices(), &file.settings)
+            .err()
+            .unwrap();
+        assert!(format!("{error:#}").contains("固件已启用定时或唤醒除尘"));
+        let state = f.device.0.lock().unwrap();
+        assert_eq!(state.pages[4][81..86], firmware_schedule);
+        assert!(state.events.is_empty());
+        assert_eq!(f.gpu_environment.authorizations.load(Ordering::SeqCst), 0);
+    }
+}
+
 #[test]
 fn unchanged_target_requires_no_authorization() {
     let f = setup(true);
@@ -164,7 +200,7 @@ fn unavailable_temperature_after_enable_restores_off_before_other_targets() {
     assert!(f.device.0.lock().unwrap().events.is_empty());
 }
 #[test]
-fn profile_shutdown_and_later_single_action_each_request_authorization() {
+fn profile_shutdown_and_later_enable_each_request_authorization() {
     let f = setup(true);
     f.gpu_environment
         .io
@@ -175,10 +211,7 @@ fn profile_shutdown_and_later_single_action_each_request_authorization() {
         .automatic_power_off = true;
     success(&apply(&f, &wanted(&f, false)));
     assert!(f.hal.gpu_suspended());
-    let current = f.gpu_environment.io.device();
-    f.gpu_power
-        .apply_runtime(&f.hal, &f.gpu, &f.display.controller, &current, true)
-        .unwrap();
+    success(&apply(&f, &wanted(&f, true)));
     assert!(!f.hal.gpu_suspended());
     assert!(!f.gpu_environment.io.device().automatic_power_off);
     assert_eq!(f.gpu_environment.authorizations.load(Ordering::SeqCst), 2);

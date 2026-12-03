@@ -80,7 +80,7 @@ pub(crate) async fn restore_perkey_lighting(app: tauri::AppHandle) -> Result<(),
     .map_err(|e| format!("{e:#}"))
 }
 
-/// 读取键盘灯事实（判型检测 + page2 保存值 + 基线；永不 Err，可用性折叠进 available）。
+/// 读取键盘灯事实（判型检测 + page2 保存值；可用性折叠进 available）。
 #[tauri::command]
 pub(crate) async fn read_keyboard_lighting(
     app: tauri::AppHandle,
@@ -107,18 +107,6 @@ pub(crate) async fn apply_keyboard_lighting(
     .map_err(|e| format!("键盘灯应用任务失败：{e}"))
 }
 
-/// 回放本应用首次写入前的键盘灯基线（原始命令 + page2 事务回写）。
-#[tauri::command]
-pub(crate) async fn restore_keyboard_lighting(
-    app: tauri::AppHandle,
-) -> Result<ApplyOutcome, String> {
-    crate::shutdown::blocking(move || {
-        app.state::<LightingController>()
-            .restore(&app.state::<Hal>())
-    })
-    .await
-    .map_err(|e| format!("键盘灯恢复任务失败：{e}"))
-}
 #[tauri::command]
 pub(crate) async fn read_multi_zone_lighting(
     app: tauri::AppHandle,

@@ -48,6 +48,22 @@ fn rgb_cycle_preserves_saved_brightness_when_off_and_never_replays_mode_or_color
 }
 
 #[test]
+fn rgb_cycle_off_word_keeps_the_ordinary_light_bar() {
+    let mut page = preset();
+    page[104..108].copy_from_slice(&[1, 23, 45, 67]);
+    let io = io(page);
+    io.light_bar.set(true);
+    let info = Info {
+        light_bar: true,
+        ..info(22, 4)
+    };
+    let report = handle(&io, &mut None, &info).unwrap().unwrap();
+    assert_eq!(report.level, 0);
+    assert_eq!(*io.words.lock().unwrap(), [(103, 0xE0008007)]);
+    assert_eq!(&io.page.lock().unwrap()[104..108], [1, 23, 45, 67]);
+}
+
+#[test]
 fn active_zero_has_no_original_cycle_transition_and_does_not_create_baseline() {
     let mut page = preset();
     page[35] = 0;

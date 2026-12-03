@@ -6,7 +6,7 @@ const moduleAction = (page, scope, restore = false) =>
 export const changeButton = page => moduleAction(page).locator("[data-configuration-apply]");
 export const restoreButton = (page, scope) => moduleAction(page, scope, true).locator(":scope > button");
 export const configurationView = (page, restore = false) => restore
-  ? page.locator("dialog[open]").filter({ has: page.getByRole("button", { name: "确认恢复", exact: true }) })
+  ? page.getByRole("button", { name: "确认恢复", exact: true }).locator("xpath=ancestor::dialog[@open][1]")
   : moduleAction(page);
 
 export function availableAction(page, scope, restore = false) {

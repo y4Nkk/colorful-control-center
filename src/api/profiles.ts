@@ -1,5 +1,5 @@
 /** 配置档案，应用流水线逐步报告结果。 */
-import type { CurvePoints, RpmPoint, SoftwareCurves, DustSchedule } from "./fans";
+import type { CurvePoints, RpmPoint, SoftwareCurves } from "./fans";
 import type { RuntimeCpuSettings, OemModeTarget, OemPerformanceValues } from "./power";
 import type { LightBarValues } from "./lightbar";
 import type { KeyboardValues } from "./keyboard";
@@ -31,7 +31,6 @@ export interface ProfileSettings {
   gtOffsetMv: number | null;
   gpu: { coreOffsetMhz: number | null; memOffsetMhz: number | null } | null;
   lightBar: LightBarValues | null;
-  dustSchedule: DustSchedule | null;
   keyboard: KeyboardValues | null;
   keyboardLighting: KeyboardLightingTarget | null;
   multiZoneLighting: MultiZoneTarget | null;
@@ -66,6 +65,7 @@ export interface ProfileMeta {
   name: string;
   groups: ProfileGroup[];
   revision: string;
+  legacyBindingDigest?: string;
 }
 
 export interface ManualProfilePreview {

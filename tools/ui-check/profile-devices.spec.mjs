@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { changeButton, configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { readFile } from "node:fs/promises";
@@ -60,7 +60,7 @@ test("导入X170先显示模式颜色，确认导入仍不应用设备", async (
   const review = await previewConfiguration(page);
   await expect(preview(page).getByLabel("档案独立灯条")).toContainText("X170 · 开启 · 呼吸 · 亮度 4 级 · 速度 1 档 · #123456");
   expect(await writes(page)).toEqual([]);
-  await review.getByRole("button", { name: "导入档案", exact: true }).click();
+  await review.getByRole("button", { name: "确认导入", exact: true }).click();
   await expect(preview(page).getByRole("heading", { name: "导入灯条" })).toBeVisible();
   await expect(changeButton(page)).toBeVisible();
   expect((await writes(page)).map(c => c.command)).toEqual(["save_profile"]);
@@ -102,7 +102,7 @@ test("组合失败及恢复失败逐步显示，不报告档案全部成功", as
 });
 
 test("启动选择复用完整参数预览，保存只改变启动意图", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const panel = page.getByRole("region", { name: "启动档案", exact: true });
   await panel.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();
@@ -114,6 +114,30 @@ test("启动选择复用完整参数预览，保存只改变启动意图", async
   expect((await writes(page)).map(c => c.command)).toEqual(["set_startup_profile"]);
   expect(await page.evaluate(() => window.__uiFixture.startupSelection?.profile)).toBe("隔离档案");
   expect((await writes(page))[0].args.expected.settings.lightBar.kind).toBe("x58");
+});
+
+test("启动确认发现文件被外部修改后拒绝保存，重选后展示新参数", async ({ page }) => {
+  await openPowerProfileEditor(page);
+  const panel = page.getByRole("region", { name: "启动档案", exact: true });
+  const select = panel.getByRole("combobox", { name: "启动档案", exact: true });
+  await select.click();
+  await page.getByRole("option", { name: "隔离档案", exact: true }).click();
+  const parameters = await openStartupParameters(page);
+  await expect(parameters.getByLabel("档案独立灯条")).toContainText("亮度 1 级");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.__uiFixture.profile.settings.lightBar.settings.brightness = 4; });
+  await configurationView(page).getByRole("button", { name: "授权启动应用档案", exact: true }).click();
+  await expect(panel.getByRole("alert")).toContainText("启动档案已变化");
+  expect(await page.evaluate(() => window.__uiFixture.startupSelection ?? null)).toBeNull();
+
+  await select.click();
+  await page.getByRole("option", { name: "不应用档案", exact: true }).click();
+  await select.click();
+  await page.getByRole("option", { name: "隔离档案", exact: true }).click();
+  const updated = await openStartupParameters(page);
+  await expect(updated.getByLabel("档案独立灯条")).toContainText("亮度 4 级");
+  await page.keyboard.press("Escape");
+  await expect(configurationView(page).getByRole("button", { name: "授权启动应用档案", exact: true })).toBeEnabled();
 });
 
 test("设备档案卡片浅深色及窄宽布局保持边框间隔与可读性", async ({ page }) => {

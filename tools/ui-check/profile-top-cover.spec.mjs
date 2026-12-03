@@ -1,6 +1,6 @@
 import { openProfileResults, openProfileSave, openStartupParameters, saveProfileButton, showProfileMenu, showProfileSettings } from "./profile-review.mjs";
 import { configurationView, previewConfiguration } from "./configuration-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { MOCK_IPC } from "./mock-ipc.mjs";
@@ -33,7 +33,8 @@ test("独立顶盖档案预览只读，确认后更新控制台并复用初始�
   await expect(results).toContainText("灯光策略与外围灯区");
   await page.keyboard.press("Escape");
   await navigate(page, "键盘与灯光");
-  const panel = page.getByRole("region", { name: "灯光策略与外围灯区", exact: true });
+  await page.getByRole("button", { name: "配置灯光参数", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "配置灯光参数", exact: true });
   await expect(panel.getByRole("slider", { name: "顶盖亮度", exact: true })).toHaveValue("2");
   const restore = await previewConfiguration(page, "灯光策略与外围灯区", true);
   await expect(restore).toContainText(/独立顶盖亮度3级 · #0a141e/i);
@@ -88,7 +89,7 @@ test("显示试用取消不执行顶盖，其余目标需保留后执行", async
 });
 
 test("启动档案预览和确认绑定完整顶盖目标，保存选择不执行", async ({ page }) => {
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const panel = page.getByRole("region", { name: "启动档案", exact: true });
   await panel.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

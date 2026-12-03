@@ -23,6 +23,7 @@ test("状态通知独立预览确认，保存不切换任何设备", async ({ pa
   await expect(review).toContainText("原厂状态通知");
   await expect(review).toContainText("只报告");
   await expect(review).toContainText("寂静模式");
+  await expect(review).not.toContainText("除尘");
   await expect(review).toContainText("按原厂规则识别到 USB 键盘时跳过数字锁提示");
   expect(await writes(page)).toEqual([]);
   await review.getByRole("button", { name: "保存热键接管范围", exact: true }).click();
@@ -91,7 +92,7 @@ test("通知能力变化撤销旧确认，已选范围仍能取消", async ({ pa
 
 test("原厂状态在独立屏显显示，屏显窗口只读取提示", async ({ page }) => {
   await page.goto("/?surface=osd");
-  for (const [index, title] of ["数字锁", "大写锁", "滚动锁", "扩展坞", "GPS", "寂静模式", "移动网络", "风扇除尘", "风扇加速", "充电状态"].entries()) {
+  for (const [index, title] of ["数字锁", "大写锁", "滚动锁", "扩展坞", "GPS", "寂静模式", "移动网络", "风扇加速", "充电状态"].entries()) {
     await page.evaluate(({ sequence, title }) => window.__uiEmit("osd-state", {
       sequence, revision: sequence, message: { title, detail: "原厂报告：已开启", error: false, level: null },
       visible: true, appearance: null, appearanceError: null, error: null,

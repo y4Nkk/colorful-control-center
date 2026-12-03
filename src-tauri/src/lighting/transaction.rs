@@ -13,6 +13,7 @@ pub(super) fn emit_raw(io: &impl LightingIo, base: &Baseline, block: &SavedBlock
             all_color,
             zones,
         } => {
+            let mask = encode_onoff_mask(block, &zones, enabled, base.light_bar)?;
             io.write_word(
                 CMD_RGB,
                 encode_rgb_brightness_word(if enabled { brightness } else { 0 }, base.raw_type)?,
@@ -33,10 +34,7 @@ pub(super) fn emit_raw(io: &impl LightingIo, base: &Baseline, block: &SavedBlock
             if let Some(word) = effect.word() {
                 io.write_word(CMD_RGB, word)?;
             }
-            io.write_word(
-                CMD_RGB,
-                encode_onoff_mask(block, &zones, enabled, base.light_bar),
-            )
+            io.write_word(CMD_RGB, mask)
         }
     }
 }
@@ -96,6 +94,14 @@ pub(super) fn apply_target(
     if after.bytes == current.block {
         return Ok(());
     }
+    if current.light_bar {
+        after
+            .ordinary_light_bar_enabled()
+            .map_err(|error| ApplyError {
+                message: error.to_string(),
+                rollback: None,
+            })?;
+    }
     baseline.get_or_insert_with(|| current.clone());
     *needs_rollback = true;
     if let Err(error) = emit_raw(io, &current, &after).and_then(|_| io.apply_saved(&patches)) {
@@ -144,6 +150,7 @@ pub(super) fn capture(
     })
 }
 
+#[cfg(test)]
 pub(super) fn restore_initial(io: &impl LightingIo, baseline: &Option<Baseline>) -> ApplyOutcome {
     let Some(captured) = baseline else {
         return failure("没有可恢复的基准：本会话尚未写入过键盘灯".into());

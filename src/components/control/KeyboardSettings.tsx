@@ -16,14 +16,14 @@ export function KeyboardSettings({ active, revision }: { active: boolean; revisi
     const request = { expectedRevision: profile.revision, values: { ...profile.current, [key]: value } };
     void run(() => applyKeyboardSettings(request), "键盘设置已应用");
   };
-  return <GroupCard title="键盘功能" icon="keyboard" aria-busy={busy || undefined}
+  return <GroupCard title="键盘功能" aria-busy={busy || undefined}
     actions={<>
       <DetailsDialog title="键盘功能说明" label="详情">{FIELDS.map(field => <p key={field.key}><strong>{field.title}</strong> · {field.description}</p>)}</DetailsDialog>
         <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取键盘" disabled={busy} onClick={reread} />
     </>}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {profile ? <div className="ccc-setting-tiles">{FIELDS.map(({ key, title }) => <Surface as="div" variant="inset" className="ccc-keyboard-setting" key={key}>
-      <KeyboardFunctionArtwork setting={key} />
+      <KeyboardFunctionArtwork setting={key} enabled={profile.current[key]} />
       <div><strong>{title}</strong>
         {profile.current[key] === null && <p className="ccc-control-caption">此设备未提供</p>}</div>
       <Switch label={title} checked={profile.current[key] ?? false}

@@ -13,9 +13,11 @@ import { ParameterDescriptions } from "../control/ParameterHelp";
 import { GPU_TUNING_HELP } from "../control/parameterDescriptions";
 import { TuningPanelHeader } from "../control/TuningPanelHeader";
 
-const TITLE = "GPU 频率";
+const TITLE = "GPU 调校";
 
-export function GpuTuning({ active, revision, onSettled }: { active: boolean; revision: number; onSettled: () => void }) {
+export function GpuTuning({ active, revision, onSettled, gpuId }: {
+  active: boolean; revision: number; onSettled: () => void; gpuId: string | undefined;
+}) {
   const [profile, setProfile] = useState<GpuProfile | null>(null);
   const [coreDraft, setCoreDraft] = useState<number | null>(null);
   const [memDraft, setMemDraft] = useState<number | null>(null);
@@ -67,25 +69,28 @@ export function GpuTuning({ active, revision, onSettled }: { active: boolean; re
     finally { running.current = false; setBusy(false); onSettled(); }
   };
   const unavailableReason = readError ?? profile?.unavailableReason;
-  return <Surface as="section" variant="group" className="ccc-panel" aria-label={TITLE} aria-busy={busy || undefined}>
-    <TuningPanelHeader title={TITLE} icon="gpu" hardwareName={profile?.gpuName ?? null} detailsTitle="GPU 参数与诊断">
+  return <Surface as="section" variant="group" className="ccc-tuning-card" aria-label={TITLE} aria-busy={busy || undefined}>
+    <TuningPanelHeader kind="gpu" active={active} title={TITLE} hardwareName={profile?.gpuName ?? null}
+      gpuId={gpuId} detailsTitle="GPU 参数与诊断">
       {actionError && <p className="ccc-control-error" role="alert"><Icon name="error" size={16} />{actionError}</p>}
       {(!profile?.available || readError !== null) && <p className="ccc-control-caption">{unavailableReason ?? "等待读取偏移"}</p>}
       {profile?.writeBlockedReason && <p className="ccc-control-caption">{profile.writeBlockedReason}</p>}
       <ParameterDescriptions items={GPU_TUNING_HELP} />
       {profile?.warnings.map(w => <p key={w} className="ccc-control-caption is-warn"><Icon name="warning" size={16} />{w}</p>)}
     </TuningPanelHeader>
-    {profile?.available ? <GpuControls profile={profile} core={coreDraft ?? profile.coreOffsetMhz ?? 0}
-      mem={memDraft ?? profile.memOffsetMhz ?? 0} busy={busy} readValid={readError === null} error={actionError}
-      setCore={(value) => setCoreDraft(value === profile.coreOffsetMhz ? null : value)}
-      setMem={(value) => setMemDraft(value === profile.memOffsetMhz ? null : value)} run={run} /> : <>
-      {actionError && <p className="ccc-control-error" role="alert">{actionError}</p>}
-      {unavailableReason ? <p className="ccc-control-caption">无法读取当前偏移 · {unavailableReason}</p> : <Loading label="正在读取…" />}
-    </>}
-    {(!profile?.available || readError !== null) && <div className="ccc-tuning-scope">
-      {profile?.available && <p className="ccc-control-error" role="alert">无法读取当前偏移 · {readError}。显示上次读取的设置。</p>}
-      <Button icon="refresh" variant="ghost" size="compact" disabled={busy} onClick={() => void load()}>重试</Button>
-    </div>}
+    <div className="ccc-tuning-body">
+      {profile?.available ? <GpuControls profile={profile} core={coreDraft ?? profile.coreOffsetMhz ?? 0}
+        mem={memDraft ?? profile.memOffsetMhz ?? 0} busy={busy} readValid={readError === null} error={actionError}
+        setCore={(value) => setCoreDraft(value === profile.coreOffsetMhz ? null : value)}
+        setMem={(value) => setMemDraft(value === profile.memOffsetMhz ? null : value)} run={run} /> : <>
+        {actionError && <p className="ccc-control-error" role="alert">{actionError}</p>}
+        {unavailableReason ? <p className="ccc-control-caption">无法读取当前偏移 · {unavailableReason}</p> : <Loading label="正在读取…" />}
+      </>}
+      {(!profile?.available || readError !== null) && <div className="ccc-tuning-scope">
+        {profile?.available && <p className="ccc-control-error" role="alert">无法读取当前偏移 · {readError}。显示上次读取的设置。</p>}
+        <Button icon="refresh" variant="ghost" size="compact" disabled={busy} onClick={() => void load()}>重试</Button>
+      </div>}
+    </div>
   </Surface>;
 }
 
@@ -106,14 +111,17 @@ function GpuControls({ profile: p, core, mem, busy, readValid, error, setCore, s
     ...(memDirty ? [{ label: "显存频率偏移", from: `${p.memOffsetMhz} MHz`, to: `${mem} MHz` }] : []),
   ];
   return <>
-    <div className="ccc-tuning-group ccc-tuning-columns">
-      <ScaleSlider label="核心频率偏移" unit="MHz" min={p.coreMinMhz} max={Math.max(p.coreMinMhz, p.coreMaxMhz)} magnetInterval={50}
-        current={p.coreOffsetMhz ?? 0} draft={core} disabled={controlsDisabled || !p.coreEditable} busy={busy}
-        unavailable={p.coreOffsetMhz == null} onChange={setCore} />
-      <ScaleSlider label="显存频率偏移" unit="MHz" min={p.memMinMhz} max={Math.max(p.memMinMhz, p.memMaxMhz)} magnetInterval={100}
-        current={p.memOffsetMhz ?? 0} draft={mem} disabled={controlsDisabled || !p.memEditable} busy={busy}
-        unavailable={p.memOffsetMhz == null} onChange={setMem} />
-    </div>
+      <section className="ccc-tuning-group" aria-label="频率偏移">
+        <h3>频率偏移</h3>
+        <div className="ccc-tuning-offsets">
+          <ScaleSlider label="核心频率偏移" unit="MHz" min={p.coreMinMhz} max={Math.max(p.coreMinMhz, p.coreMaxMhz)} magnetInterval={50}
+            current={p.coreOffsetMhz ?? 0} draft={core} disabled={controlsDisabled || !p.coreEditable} busy={busy}
+            unavailable={p.coreOffsetMhz == null} onChange={setCore} />
+          <ScaleSlider label="显存频率偏移" unit="MHz" min={p.memMinMhz} max={Math.max(p.memMinMhz, p.memMaxMhz)} magnetInterval={100}
+            current={p.memOffsetMhz ?? 0} draft={mem} disabled={controlsDisabled || !p.memEditable} busy={busy}
+            unavailable={p.memOffsetMhz == null} onChange={setMem} />
+        </div>
+      </section>
       {writeBlocked && <div className="ccc-tuning-scope">
         <p className="ccc-control-caption">{p.writeBlockedReason}</p>
         {administrator.access === "canElevate" && <Button variant="secondary" icon="confirm" size="compact"

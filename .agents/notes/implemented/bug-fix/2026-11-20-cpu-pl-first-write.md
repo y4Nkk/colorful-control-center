@@ -12,7 +12,7 @@ Status: implemented
 
 ## 影响与验证
 
-`tools/ui-check/mock-ipc.mjs` 补齐 `apply_saved_cpu/apply_runtime_cpu/restore_power_profile` 三个缺失命令（真实回写语义：写后回读生效）。新增 `cpu-power-first-write.spec.mjs`：未上报时滑杆可用且锚定 135/135、拖动后预览"未上报 → 120 W / 135 W"整组提交、提交参数精确断言、写后回读显示已上报值；MSR 不可用时首载停在保存页签且即时页签整组禁用。36 条相关既有页面回归与 `npm run build` 通过。`cargo check` 因工作区既有的 `startup/login/model.rs` 未提交改动（lifetime 错误）失败，与本次无关（本次零 Rust 改动）。
+`tools/ui-check/mock-ipc.mjs` 为 `apply_saved_cpu` 与 `apply_runtime_cpu` 模拟写后回读。新增 `cpu-power-first-write.spec.mjs` 覆盖未上报时滑杆可用且锚定 135/135、拖动后预览"未上报 → 120 W / 135 W"整组提交、提交参数精确断言、写后回读显示已上报值。MSR 不可用时首载停在保存页签且即时页签整组禁用。36 条相关既有页面回归与 `npm run build` 通过。`cargo check` 因工作区既有的 `startup/login/model.rs` 未提交改动（lifetime 错误）失败，与本次无关（本次零 Rust 改动）。
 
 真机风险：page6 写入在 CPUOC 能力位关闭的机型上是否被固件/XTU3SERVICE 消费仍属契约 §11.3 未知项——UI 首写只保证"请求已保存"的既有语义，不承诺物理生效；MSR 立即应用通道的恢复依赖 PawnIO 一键提权批复测（§11.7 遗留），不在本次范围。
 

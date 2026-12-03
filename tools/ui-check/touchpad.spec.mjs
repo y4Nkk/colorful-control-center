@@ -14,7 +14,7 @@ async function expectPreference(page, value) {
   await page.keyboard.press("Escape");
 }
 async function expectDiagnostic(page, message) {
-  expect(await details(page)).toContainText(message);
+  await expect(await details(page)).toContainText(message);
   await page.keyboard.press("Escape");
 }
 test.beforeEach(async ({ page }) => { await page.addInitScript({ content: MOCK_IPC }); await page.goto("/"); await openWorkspace(page, "设备配置"); });
@@ -25,7 +25,7 @@ test("触摸板页内直接切换，系统开关与保存偏好同步提交", as
   expect(await writes(page)).toHaveLength(0);
   await panel(page).getByRole("radio", { name: "关闭", exact: true }).click();
   await expect(panel(page).getByRole("radio", { name: "关闭", exact: true })).toBeChecked();
-  await expect(current(page)).not.toContainText("已关闭");
+  await expect(current(page)).toHaveCount(0);
   await panel(page).getByRole("radio", { name: "启用", exact: true }).click();
   await expect(panel(page).getByRole("radio", { name: "启用", exact: true })).toBeChecked();
   await expect(panel(page).getByRole("button", { name: "恢复初始设置", exact: true })).toHaveCount(0);

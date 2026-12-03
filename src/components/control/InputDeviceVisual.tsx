@@ -1,76 +1,50 @@
-import { useId } from "react";
+import { HardwareMaterialArtwork, type MaterialPaint } from "./HardwareMaterialArtwork";
 
-function TouchpadArtwork({ id }: { id: string }) {
-  const shell = "M26 13.5h44q3.5 0 5.2 3.2l13 25.8q4.1 8-4.9 8H12.7q-9 0-4.9-8l13-25.8q1.7-3.2 5.2-3.2Z";
+type TouchpadState = "on" | "off" | "unknown";
+type MicrophoneState = "available" | "muted" | "partial" | "unknown";
+type Props = { kind: "touchpad"; state: TouchpadState } | { kind: "microphone"; state: MicrophoneState };
+
+function TouchpadArtwork({ state, paint }: { state: TouchpadState; paint: MaterialPaint }) {
   return <>
-    <defs>
-      <linearGradient id={`${id}-glass`} x1=".14" y1="1" x2=".86" y2="0">
-        <stop stopColor="var(--ccc-display-art-depth)" />
-        <stop offset=".66" stopColor="var(--ccc-display-art-blue)" />
-        <stop offset="1" stopColor="var(--ccc-display-art-violet)" />
-      </linearGradient>
-      <linearGradient id={`${id}-reflection`} x1=".17" y1="1" x2=".9" y2="0">
-        <stop stopColor="var(--ccc-display-art-ice)" stopOpacity="0" />
-        <stop offset="1" stopColor="var(--ccc-display-art-ice)" stopOpacity=".66" />
-      </linearGradient>
-    </defs>
-    <ellipse cx="48" cy="55" rx="44" ry="6" fill={`url(#${id}-shadow)`} />
-    <path d={shell} transform="translate(0 3)" fill="var(--ccc-display-art-depth)" />
-    <path d={shell} fill={`url(#${id}-metal)`} stroke="var(--ccc-display-art-metal)" strokeWidth=".85" />
-    <path d="M27 17h42q2.8 0 4 2.8l11.1 22.8q2 4.2-3.4 4.2H15.3q-5.4 0-3.4-4.2L23 19.8q1.2-2.8 4-2.8Z"
-      fill={`url(#${id}-glass)`} />
-    <path d="M27 17h42q2.8 0 4 2.8l2.2 4.5c-12.9 7.8-24.9 4.3-41.7 8.7-7.2 1.9-13.7 4.8-20.1 7.8L23 19.8q1.2-2.8 4-2.8Z"
-      fill={`url(#${id}-reflection)`} />
-    <path d="M16 50.5h64" fill="none" stroke="var(--ccc-hardware-art-highlight)" strokeOpacity=".78" strokeWidth="1" />
-    <g fill="none" stroke="var(--ccc-display-art-ice)" strokeWidth="1.3">
-      <ellipse cx="48" cy="33" rx="14" ry="6" opacity=".64" />
-      <ellipse cx="48" cy="33" rx="7" ry="3.1" />
-    </g>
+    <ellipse data-material-shadow="" cx="64" cy="68" rx="44" ry="6" fill={paint.shadow} />
+    <path d="M8 29q0-4 5-5L80 8q4-1 7 2l25 24v10L41 65 9 39Z" fill="var(--material-deep)" />
+    <path d="m10 29 73-18 29 23L41 55Z" fill={paint.metal} />
+    <path d="m18 29 64-16 22 19-64 17Z" fill={paint.glass} />
+    <path d="m47 49 60-16-2 6-60 17Z" fill={paint.face} />
+    <path d="m72 44-1 5M12 30l29 24 69-20" fill="none" stroke="var(--ccc-hardware-art-highlight)" opacity=".76" />
+    {state === "on" ? <g data-touch-point="" data-material-signal="" fill="none" strokeWidth="2.4" strokeLinecap="round">
+      <path d="M43 35q10-1 16-7" />
+      <ellipse cx="65" cy="25" rx="5" ry="3" fill="var(--ccc-display-art-ice)" opacity=".8" />
+    </g> : <path d={state === "off" ? "m48 37 22-15" : "m51 32 13-3"} data-material-signal=""
+      fill="none" strokeWidth="2.6" strokeLinecap="round" />}
   </>;
 }
 
-function MicrophoneArtwork({ id }: { id: string }) {
-  const cradle = "M27.5 28.5v2a20.5 20.5 0 0 0 41 0v-2";
-  const metal = `url(#${id}-metal)`;
+function MicrophoneArtwork({ state, paint }: { state: MicrophoneState; paint: MaterialPaint }) {
   return <>
-    <defs>
-      <linearGradient id={`${id}-grille`} x2=".86" y2=".55">
-        <stop stopColor="var(--ccc-display-art-ice)" />
-        <stop offset=".5" stopColor="var(--ccc-display-art-blue)" />
-        <stop offset="1" stopColor="var(--ccc-display-art-depth)" />
-      </linearGradient>
-    </defs>
-    <ellipse cx="48" cy="59" rx="31" ry="4.5" fill={`url(#${id}-shadow)`} />
-    <path d="M26 54.5h44v1.8c0 2.1-9.9 3.8-22 3.8s-22-1.7-22-3.8Z" fill="var(--ccc-display-art-depth)" />
-    <ellipse cx="48" cy="54.5" rx="22" ry="3.7" fill={metal} />
-    <rect x="45" y="47" width="6" height="8.5" rx="2.3" fill={metal} stroke="var(--ccc-display-art-metal)" strokeWidth=".8" />
-    <g fill="none" strokeLinecap="round">
-      <path d={cradle} stroke="var(--ccc-display-art-depth)" strokeWidth="4.8" />
-      <path d={cradle} stroke={metal} strokeWidth="2.8" />
-      <path d="M27.5 27.5H35m26 0h7.5" stroke="var(--ccc-display-art-metal)" strokeWidth="5.5" />
-    </g>
-    <rect x="33" y="4.5" width="30" height="39" rx="15" fill={metal} stroke="var(--ccc-display-art-metal)" strokeWidth="1" />
-    <rect x="36" y="7.5" width="24" height="31.5" rx="12" fill={`url(#${id}-grille)`} />
-    <path d="M44 13.5h8m-10 4h12m-13 4h14m-14 4h14m-13 4h12m-10 4h8" fill="none"
-      stroke="var(--ccc-display-art-depth)" strokeOpacity=".79" strokeWidth="1.45" strokeLinecap="round" />
-    <path d="M39 18a9 9 0 0 1 9-9m-4 32h8" fill="none" stroke="var(--ccc-hardware-art-highlight)"
-      strokeOpacity=".72" strokeWidth="1" strokeLinecap="round" />
+    <ellipse data-material-shadow="" cx="58" cy="79" rx="34" ry="6" fill={paint.shadow} />
+    <path d="M52 64h10v8l15 4v5H36v-5l16-4Z" fill={paint.glass} />
+    <path d="M36 76h41v3H36Z" fill={paint.metal} />
+    <path d="M35 39v6a22 22 0 0 0 44 0v-6" fill="none" stroke="var(--material-deep)" strokeWidth="6" strokeLinecap="round" />
+    <path d="M34 39v5a22 22 0 0 0 44 0v-5" fill="none" stroke={paint.metal} strokeWidth="4.5" strokeLinecap="round" />
+    <rect x="44" y="6" width="29" height="48" rx="14.5" fill="var(--material-deep)" />
+    <rect x="40" y="5" width="29" height="47" rx="14.5" fill={paint.metal} />
+    <rect x="44" y="10" width="21" height="30" rx="10.5" fill={paint.glass} />
+    <path d="M48 18h13m-14 5h15m-15 5h15m-14 5h13" fill="none"
+      stroke="var(--ccc-hardware-art-highlight)" opacity=".52" strokeLinecap="round" />
+    <path d="M48 45h13" fill="none" stroke="var(--material-low)" strokeWidth="2" strokeLinecap="round" />
+    {state === "muted" ? <path d="m34 55 45-44" data-material-signal="" fill="none" strokeWidth="4" strokeLinecap="round" />
+      : state === "unknown" ? <path d="M88 32h13" data-material-signal="" fill="none" strokeWidth="2.8" strokeLinecap="round" />
+      : <g data-mic-waves="" data-material-signal="" fill="none" strokeWidth="2.6" strokeLinecap="round">
+        <path d="M84 25q8 9 0 18" />
+        {state === "available" && <path d="M94 17q14 18 0 34" opacity=".68" />}
+      </g>}
   </>;
 }
 
-export function InputDeviceVisual({ kind }: { kind: "touchpad" | "microphone" }) {
-  const id = `ccc-input-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  return <svg className="ccc-device-art" viewBox="0 0 96 64" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id={`${id}-metal`} x2=".82" y2="1">
-        <stop stopColor="var(--ccc-display-art-metal-light)" />
-        <stop offset="1" stopColor="var(--ccc-display-art-metal)" />
-      </linearGradient>
-      <radialGradient id={`${id}-shadow`}>
-        <stop stopColor="var(--ccc-hardware-art-black)" stopOpacity=".27" />
-        <stop offset="1" stopColor="var(--ccc-hardware-art-black)" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    {kind === "touchpad" ? <TouchpadArtwork id={id} /> : <MicrophoneArtwork id={id} />}
-  </svg>;
+export function InputDeviceVisual({ kind, state }: Props) {
+  return <HardwareMaterialArtwork className="ccc-device-art" viewBox={kind === "touchpad" ? "0 0 120 76" : "0 0 120 86"}
+    device={kind} state={state}>{paint => kind === "touchpad"
+      ? <TouchpadArtwork state={state} paint={paint} />
+      : <MicrophoneArtwork state={state} paint={paint} />}</HardwareMaterialArtwork>;
 }

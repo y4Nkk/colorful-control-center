@@ -17,15 +17,17 @@ test.beforeEach(async ({ page }) => {
 
 async function openCpuPanel(page) {
   await openWorkspace(page, "性能与散热");
-  const panel = page.getByRole("region", { name: "CPU 功耗与电压", exact: true });
+  const panel = page.getByRole("region", { name: "功耗分配", exact: true }).getByRole("region", { name: "CPU 功耗上限", exact: true });
+  await expect(panel.getByRole("tab", { name: "保存设置", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(panel.getByRole("slider", { name: "持续功耗上限", exact: true })).toBeVisible();
   return panel;
 }
 
+const voltagePanel = page => page.getByRole("region", { name: "CPU 调校", exact: true });
+
 test("PL 保存值未上报时锚定出厂默认并整组首写", async ({ page }) => {
   await page.goto("/");
   const panel = await openCpuPanel(page);
-  await expect(panel.getByRole("tab", { name: "保存设置", exact: true })).toHaveAttribute("aria-selected", "true");
   const pl1 = panel.getByRole("slider", { name: "持续功耗上限", exact: true });
   const pl2 = panel.getByRole("slider", { name: "短时功耗上限", exact: true });
   await expect(pl1).toBeEnabled();
@@ -65,6 +67,7 @@ test("PL 保存值未上报时锚定出厂默认并整组首写", async ({ page 
   await expect(pl2).toHaveAttribute("aria-valuetext", "135 W");
   await expect(pl1).toHaveCSS("cursor", "pointer");
   await expect(panel.locator(".ccc-range-marker")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^恢复\s*CPU/ })).toHaveCount(0);
   expect(await page.evaluate(() => window.__uiFixture.calls
     .filter(call => call.command === "apply_saved_cpu"))).toEqual([
     { command: "apply_saved_cpu", args: { controls: { pl1W: 120, pl2W: 135, coreOffsetMv: null, gtOffsetMv: null } } },
@@ -74,10 +77,15 @@ test("PL 保存值未上报时锚定出厂默认并整组首写", async ({ page 
 test("MSR 不可用时即时页签整组禁用且首载停在保存页签", async ({ page }) => {
   await page.goto("/");
   const panel = await openCpuPanel(page);
-  await panel.getByRole("tab", { name: "立即应用", exact: true }).click();
+  await panel.getByRole("tab", { name: "即时调整", exact: true }).click();
   await expect(panel.getByText("即时调节不可用", { exact: true })).toBeVisible();
-  for (const name of ["持续功耗上限", "短时功耗上限", "核心电压偏移", "核显电压偏移"])
+  for (const name of ["持续功耗上限", "短时功耗上限"])
     await expect(panel.getByRole("slider", { name, exact: true })).toBeDisabled();
+  const voltage = voltagePanel(page);
+  await expect(voltage.getByRole("tab", { name: "保存设置" })).toHaveAttribute("aria-selected", "true");
+  await voltage.getByRole("tab", { name: "即时调整" }).click();
+  for (const name of ["核心电压偏移", "核显电压偏移"])
+    await expect(voltage.getByRole("slider", { name, exact: true })).toBeDisabled();
 });
 
 test("回读丢失功耗起点后清除待提交的功耗草稿", async ({ page }) => {
@@ -115,8 +123,8 @@ for (const [label, values] of [
       await expect(slider).toHaveAttribute("aria-valuetext", "未上报");
     }
     await expect(panel).toContainText("缺少有效的成对功耗读数");
-    await panel.getByRole("slider", { name: "核心电压偏移", exact: true }).fill("-10");
-    const view = await previewConfiguration(page, "保存设置 · CPU");
+    await voltagePanel(page).getByRole("slider", { name: "核心电压偏移", exact: true }).fill("-10");
+    const view = await previewConfiguration(page, "保存设置 · CPU 电压");
     await expect(view.getByText(/功耗上限/)).toHaveCount(0);
     await submitConfiguration(view);
     expect(await page.evaluate(() => window.__uiFixture.calls

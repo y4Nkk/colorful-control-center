@@ -1,0 +1,196 @@
+.ccc-tuning-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0;
+}
+.ccc-tuning-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(38%, 235px);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--ccc-space-3);
+  min-block-size: 178px;
+  min-inline-size: 0;
+  padding: var(--ccc-space-4) var(--ccc-space-5);
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  border-block-end: var(--ccc-border);
+}
+.ccc-tuning-heading {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ccc-space-2);
+}
+.ccc-tuning-heading > button { flex: none; }
+.ccc-tuning-heading .ccc-panel-title, .ccc-budget-stage .ccc-panel-title {
+  font-size: var(--ccc-text-tuning-title);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -.035em;
+  color: color-mix(in srgb, var(--ccc-series-from) 68%, var(--ccc-text));
+}
+.ccc-tuning-stage-copy { position: relative; z-index: 2; min-inline-size: 0; }
+.ccc-tuning-stage-copy > .ccc-control-caption { margin-block-start: var(--ccc-space-1); }
+.ccc-tuning-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ccc-space-2) var(--ccc-space-4);
+  margin-block-start: var(--ccc-space-3);
+}
+.ccc-tuning-reading { display: grid; min-inline-size: min(100%, 6.5rem); }
+.ccc-tuning-reading-label { font-size: var(--ccc-text-xs); color: var(--ccc-text-muted); }
+.ccc-tuning-reading-value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ccc-space-1);
+  color: color-mix(in srgb, var(--ccc-series-from) 83%, var(--ccc-text));
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.ccc-tuning-reading-value strong { font-size: var(--ccc-text-tuning-reading); letter-spacing: -.065em; }
+.ccc-tuning-reading-value small { font-size: var(--ccc-text-sm); font-weight: 600; }
+.ccc-tuning-art {
+  position: absolute;
+  grid-area: 1 / 2 / 3 / 3;
+  z-index: 1;
+  inset: auto 0 calc(var(--ccc-space-1) - var(--ccc-space-4));
+  pointer-events: none;
+}
+.ccc-tuning-body { display: grid; align-content: start; gap: var(--ccc-space-3); min-inline-size: 0; padding: var(--ccc-space-4) var(--ccc-space-5) var(--ccc-space-5); }
+.ccc-tuning-body > .ccc-module-action { margin-block-start: 0; }
+.ccc-tuning-scope { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ccc-space-2) var(--ccc-space-3); }
+.ccc-cpu-scope, .ccc-budget-cpu-scope { justify-self: start; }
+.ccc-tuning-group, .ccc-tuning-offsets, .ccc-budget-grid { display: grid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; }
+.ccc-tuning-group, .ccc-tuning-offsets { gap: var(--ccc-space-3); align-content: start; }
+.ccc-tuning-group h3 { margin: 0; font-size: var(--ccc-text-lg); font-weight: 600; line-height: 1.4; }
+:is(.ccc-tuning-card, .ccc-power-budget) .ccc-slider { min-inline-size: 0; }
+:is(.ccc-tuning-card, .ccc-power-budget) .ccc-slider-read { white-space: nowrap; }
+.ccc-budget-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: var(--ccc-space-2);
+  padding: var(--ccc-space-1) var(--ccc-space-5);
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  border-block-end: var(--ccc-border);
+  background: color-mix(in srgb, var(--ccc-series-from) 6%, var(--ccc-content));
+}
+.ccc-budget-stage .ccc-power-budget-artwork {
+  --material-light: var(--ccc-hardware-art-board-light);
+  --material-mid: var(--ccc-hardware-art-board);
+  --material-low: var(--ccc-hardware-art-edge);
+  justify-self: end;
+  inline-size: min(100%, 22rem);
+  block-size: clamp(74px, 14cqw, 124px);
+}
+.ccc-budget-content { display: grid; gap: var(--ccc-space-4); min-inline-size: 0; padding: var(--ccc-space-4) var(--ccc-space-5); }
+.ccc-budget-grid { gap: var(--ccc-space-3); }
+.ccc-budget-grid > section {
+  padding: var(--ccc-space-4);
+  border: var(--ccc-border-width) solid color-mix(in srgb, var(--ccc-series-from) 15%, var(--ccc-content));
+  border-radius: var(--ccc-radius-control);
+  background: color-mix(in srgb, var(--ccc-series-from) 8%, var(--ccc-content));
+}
+.ccc-budget-grid h3 { color: color-mix(in srgb, var(--ccc-series-from) 78%, var(--ccc-text)); }
+.ccc-budget-authorization:empty { display: none; }
+.ccc-budget-watts { inline-size: 6.5rem; text-align: end; }
+.ccc-budget-unit { font-size: var(--ccc-text-sm); }
+.ccc-budget-watt-editor > .ccc-setting-row, .ccc-setting-row.ccc-budget-switch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--ccc-space-2);
+}
+.ccc-budget-switch-row { min-block-size: var(--ccc-control-height-compact); }
+.ccc-budget-primary .ccc-slider-label, .ccc-budget-secondary .ccc-slider-label { font-weight: 600; }
+:is(.ccc-budget-context, .ccc-budget-status, .ccc-budget-feedback, .ccc-budget-cpu-panel:not([hidden])) {
+  display: grid;
+  gap: var(--ccc-space-3);
+}
+:is(.ccc-budget-context, .ccc-budget-status, .ccc-budget-feedback):empty { display: none; }
+.ccc-budget-actions {
+  display: grid;
+  gap: var(--ccc-space-2);
+  min-inline-size: 0;
+  border-block-start: var(--ccc-border);
+  padding-block-start: var(--ccc-space-3);
+}
+.ccc-budget-actions > .ccc-actions { justify-self: end; }
+
+/* 卡片共享两行 subgrid，尺寸查询由外层工作区承载，避免布局隔离打断标题行。 */
+@container ccc-control (min-width: 34rem) {
+  .ccc-cpu-scope {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: var(--ccc-space-4);
+    inset-inline-end: calc(var(--ccc-space-5) + var(--ccc-control-height-compact) + var(--ccc-space-2));
+  }
+}
+@container ccc-control (min-width: 406px) {
+  .ccc-tuning-offsets { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ccc-space-5); }
+  .ccc-tuning-offsets > .ccc-slider + .ccc-slider {
+    border-inline-start: var(--ccc-border);
+    padding-inline-start: var(--ccc-space-5);
+  }
+}
+@container ccc-control (min-width: 36rem) {
+  .ccc-budget-grid { row-gap: 0; }
+  .ccc-budget-grid > section {
+    grid-row: span 8;
+    grid-template-rows: subgrid [heading] [context] [switches] [status] [field] [rail] [secondary] [feedback] [end];
+    row-gap: 0;
+  }
+  .ccc-budget-grid > section > h3 { grid-row: heading; margin-block-end: var(--ccc-space-3); }
+  .ccc-budget-context, .ccc-budget-cpu-scope { grid-row: context; align-self: start; margin-block-end: var(--ccc-space-3); }
+  .ccc-budget-switch-row { grid-row: switches; align-self: stretch; margin-block-end: var(--ccc-space-3); }
+  .ccc-budget-status { grid-row: status; align-self: start; margin-block-end: var(--ccc-space-3); }
+  .ccc-budget-grid .ccc-budget-cpu-panel:not([hidden]) {
+    grid-row: switches / feedback;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .ccc-budget-primary {
+    display: grid;
+    grid-row: field / secondary;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .ccc-budget-primary > :first-child { grid-row: field; align-self: center; }
+  .ccc-budget-secondary { grid-row: secondary; margin-block-start: var(--ccc-space-3); }
+  .ccc-budget-feedback { grid-row: feedback; margin-block-start: var(--ccc-space-3); }
+}
+@container ccc-control (min-width: 36rem) and (max-width: 850px) {
+  .ccc-budget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ccc-budget-platform { grid-column: 1 / -1; margin-block-end: var(--ccc-space-3); }
+}
+@container ccc-control (min-width: 851px) {
+  .ccc-budget-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container ccc-control (max-width: 430px) {
+  .ccc-tuning-stage, .ccc-tuning-body, .ccc-budget-stage, .ccc-budget-content { padding-inline: var(--ccc-space-4); }
+  .ccc-budget-watts { inline-size: 6rem; }
+  .ccc-budget-watt-editor > .ccc-setting-row { column-gap: var(--ccc-space-1); }
+}
+@container ccc-control (max-width: 405px) {
+  .ccc-tuning-stage { grid-template-columns: minmax(0, 1fr) 34%; min-block-size: 158px; }
+  .ccc-tuning-offsets > .ccc-slider + .ccc-slider {
+    border-block-start: var(--ccc-border);
+    padding-block-start: var(--ccc-space-3);
+  }
+}
+@container ccc-control (max-width: 285px) {
+  .ccc-budget-watt-editor > .ccc-setting-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  .ccc-tuning-heading .ccc-panel-title, .ccc-tuning-reading-value, .ccc-budget-stage .ccc-panel-title, .ccc-budget-grid h3 { color: CanvasText; }
+  .ccc-budget-stage, .ccc-budget-grid > section { background: Canvas; border-color: CanvasText; }
+}

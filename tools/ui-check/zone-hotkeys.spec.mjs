@@ -45,7 +45,7 @@ test("分区设备能力变化会撤销已预览的授权", async ({ page }) => 
     const cap = data.hotkeys.facts.capabilities.find(cap => cap.scope === "keyboardZones");
     cap.identity = null; cap.reason = "键盘已替换"; data.hotkeys.revision = "zone-replacement";
   });
-  await panel(page).getByRole("button", { name: "重新读取热键", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(availableAction(page, "原厂热键与屏显")).toHaveCount(0);
   await editHotkeys(page);
   await expect(zones).toBeChecked();

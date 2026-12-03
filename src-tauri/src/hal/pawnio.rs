@@ -7,7 +7,7 @@
 //! 安全语义：本模块只做「读 + 受控写」；undervolt 值必须经 powerctl 钳位
 //! （−150..+50 mV，安全设计 docs/design.md §4）。
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -42,10 +42,8 @@ impl PawnIo {
             )
         };
         if handle == INVALID_HANDLE_VALUE {
-            return Err(anyhow!(
-                "打开 \\\\.\\PawnIO 失败：{}（检查安装状态与权限）",
-                std::io::Error::last_os_error()
-            ));
+            return Err(std::io::Error::last_os_error())
+                .context("打开 \\\\.\\PawnIO 失败（检查安装状态与权限）");
         }
         let this = Self { handle };
         let blob = include_bytes!("../../assets/IntelMSR.bin");

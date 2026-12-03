@@ -22,6 +22,25 @@ async function track(page, name) {
 const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(({ command }) =>
   /^(set_fan_offset|apply_(saved_cpu|runtime_cpu|gpu))/.test(command)));
 
+test("悬停高亮灰色刻度，点击刻度仍按滑杆方式改变草稿", async ({ page }) => {
+  const { slider, x, y } = await track(page, "持续功耗上限");
+  const max = Number(await slider.getAttribute("max"));
+  const tick = slider.locator("..").locator('.ccc-range-tick[data-filled="false"]').last();
+  const initial = await slider.inputValue();
+  const color = await tick.evaluate(node => getComputedStyle(node).backgroundColor);
+  await page.mouse.move(x(max), y - 4);
+  await expect(tick).not.toHaveCSS("background-color", color);
+  await expect(tick).toHaveCSS("outline-style", "solid");
+  await expect(tick).toHaveCSS("outline-width", "1px");
+  await expect(slider).toHaveValue(initial);
+  await page.mouse.move(x(max), y - 26);
+  await expect(tick).toHaveCSS("background-color", color);
+  await expect(tick).toHaveCSS("outline-style", "none");
+  await page.mouse.click(x(max), y);
+  await expect(slider).toHaveValue(String(max));
+  expect(await writes(page)).toEqual([]);
+});
+
 test("风扇偏移吸入、保持和脱开，完成时只提交一次", async ({ page }) => {
   const { slider, x, y, pixelsPerUnit } = await track(page, "加速偏移");
   const enter = Math.min(4, 2.4 * pixelsPerUnit);

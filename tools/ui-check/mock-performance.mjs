@@ -16,10 +16,9 @@ export function fanProfile(data) {
     powerMode === 3 && !!(entertainmentCommand(data) & 64);
   const customBlockedReason = turbo ? "风扇加速不能与自定义固件风扇曲线或软件风扇曲线同时启用" : null;
   const offsetSlot = data.fanRemembersOffset ? (powerMode === 4 ? 0 : powerMode) : null;
-  const running = data.dust?.running ? "固件正在除尘，请等待结束后再调整风扇或电源模式" : null;
-  const offsetBlockedReason = fan.offsetBlockedReason ?? running ?? (fan.software ? "软件接管期间无法调节加速偏移。"
+  const offsetBlockedReason = fan.offsetBlockedReason ?? fan.blockedReason ?? (fan.software ? "软件接管期间无法调节加速偏移。"
     : [0, 8].includes(currentMode) && fan.availableModes.includes(currentMode) ? null : "仅自动或寂静模式可调节加速偏移。");
-  const profile = { ...fan, currentMode, customBlockedReason, offsetSlot, blockedReason: running, offsetBlockedReason };
+  const profile = { ...fan, currentMode, customBlockedReason, offsetSlot, offsetBlockedReason };
   if (data.fanKind !== "rpmTable") return profile;
   return { ...profile, curveKind: "rpmTable", offsetPct: null, offsetBlockedReason: "此机型不支持风扇加速偏移。", fans: [],
     rpmFans: fan.rpmFans.length ? fan.rpmFans : [{ id: "cpu", maximumRpm: 5000,
@@ -36,8 +35,7 @@ export function fanView(data) {
       : Object.keys(points).some(key => live[key] !== points[key]));
   }));
   const revision = JSON.stringify([profile.curveKind, channels, saved]);
-  return { ...profile, restoreRevision: JSON.stringify([profile, data.fanRestoreGeneration ?? 0]),
-    custom: profile.customSupported ? { revision, saved, pending } : null, customError: null };
+  return { ...profile, custom: profile.customSupported ? { revision, saved, pending } : null, customError: null };
 }
 
 export function applyPerformanceOptions(data, { values, quietFan, replaceCustomFan }, quiet) {
@@ -105,8 +103,7 @@ export async function invokePerformance(data, command, args) {
   };
   const unsupported = [20720, 20724].includes(data.unsupportedModeProduct);
   const blockedReason = unsupported ? `尚未支持${data.unsupportedModeProduct}机型的完整电源模式控制` : data.calibration.workerRunning || data.calibration.recoveryRequired
-    ? "电池校准正在接管或尚需恢复，暂不能切换电源模式及其关联策略"
-    : data.dust?.running ? "固件正在除尘，请等待结束" : null;
+    ? "电池校准正在接管或尚需恢复，暂不能切换电源模式及其关联策略" : null;
   const availableModes = unsupported ? [] : [0, 1, 2, 3];
   const modeBlocked = !unsupported && ![0, 1, 2, 3].includes(p.currentMode)
     ? "当前原厂模式未知，无法确认恢复前态" : blockedReason;

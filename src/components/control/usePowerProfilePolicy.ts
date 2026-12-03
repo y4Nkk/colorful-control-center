@@ -42,7 +42,9 @@ export function usePowerProfilePolicy(active: boolean, revision: number) {
   const request = makeRequest(view?.record ?? null, draft, choices);
   const staleRules = profileStatus === "ready" ? POWER_RULES.filter(({ key }) => {
     const binding = view?.record?.[key];
-    return binding && profiles.find(profile => profile.name === binding.profile)?.revision !== binding.digest;
+    if (!binding) return false;
+    const profile = profiles.find(profile => profile.name === binding.profile);
+    return !profile || (profile.revision !== binding.digest && profile.legacyBindingDigest !== binding.digest);
   }) : [];
   const refreshAfterExit = () => {
     setError(null);

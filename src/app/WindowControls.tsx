@@ -61,7 +61,7 @@ export function WindowControls({ preferences, preparing = false, onError = repor
   return (
     <div className="ccc-window-controls" role="group" aria-label="窗口控制">
       {!preparing && <Tooltip content={pinLabel} side="bottom">
-        <Button variant={alwaysOnTop ? "secondary" : "ghost"} size="icon" className="ccc-window-button"
+        <Button variant="ghost" size="icon" className="ccc-window-button-pin"
           aria-label="窗口始终置顶" aria-pressed={alwaysOnTop} disabled={pending || busy || alwaysOnTop === undefined}
           onClick={() => void patch({ alwaysOnTop: !alwaysOnTop }, description => {
             toast({ kind: "error", title: `${pinLabel}失败`, description });
@@ -71,19 +71,19 @@ export function WindowControls({ preferences, preparing = false, onError = repor
       </Tooltip>}
       {!preparing && <AdministratorControl pending={pending} />}
       <Tooltip content="最小化窗口" side="bottom">
-        <Button variant="ghost" size="icon" type="button" className="ccc-window-button" aria-label="最小化窗口"
+        <Button variant="ghost" size="custom" className="ccc-window-button-caption" aria-label="最小化窗口"
           disabled={pending} onClick={() => void run(minimizeWindow, "最小化窗口")}>
           <Icon name="minimize" size={16} />
         </Button>
       </Tooltip>
       <Tooltip content={maximizeLabel} side="bottom">
-        <Button variant="ghost" size="icon" type="button" className="ccc-window-button" aria-label={maximizeLabel}
+        <Button variant="ghost" size="custom" className="ccc-window-button-caption" aria-label={maximizeLabel}
           disabled={pending} onClick={() => void run(toggleMaximizeWindow, maximizeLabel)}>
           <Icon name={maximized ? "restore" : "maximize"} size={16} />
         </Button>
       </Tooltip>
       <Tooltip content={closeLabel} side="bottom">
-        <Button variant="ghost" size="icon" tone="danger" type="button" className="ccc-window-button ccc-window-button-close"
+        <Button variant="ghost" size="custom" tone="danger" className="ccc-window-button-caption ccc-window-button-close"
           aria-label="关闭窗口" aria-description={closeLabel}
           disabled={pending || (!preparing && !closeBehavior)} onClick={() => void run(closeWindow, "关闭窗口")}>
           <Icon name="close" size={16} />

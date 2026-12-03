@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import { useId, type ReactNode, type Ref } from "react";
+import { SeriesGradient } from "../SeriesGradient";
 import { CURVE_TEMP_MAX } from "./curve";
 
 const TEMPERATURE_TICKS = [20, 40, 60, 80];
@@ -23,7 +24,7 @@ export function FanCurvePlot({ label, measure, minTemp, plotRef, children }: Plo
       {PERCENT_TICKS.map(value => <span key={value} style={{ top: `${100 - value}%` }}>{value}%</span>)}
     </div>
     <div className="ccc-plot" ref={plotRef} role="group" aria-label={label}
-      aria-description="点选曲线或风扇名称进入点位调节。编辑时用淡色虚线标记当前设置。">
+      aria-description="点选曲线进入点位调节。编辑时用淡色虚线标记当前设置。">
       <svg className="ccc-plot-svg" viewBox={`${minTemp} 0 ${maxTemp - minTemp} 100`} preserveAspectRatio="none" aria-hidden="true">
         <g className="ccc-plot-grid">
           {temperatures.map(temp => <line key={temp} x1={temp} x2={temp} y1={0} y2={100} vectorEffect="non-scaling-stroke" />)}
@@ -47,10 +48,13 @@ export function FanCurveLine({ minTemp, startTemp, draftPath, currentPath, fill,
   minTemp: number; startTemp: number; draftPath: string; currentPath?: string; fill: boolean;
   onChoose: () => void;
 }) {
+  const gradient = useId();
+  const paint = `url(#${gradient})`;
   return <svg className="ccc-plot-svg" viewBox={`${minTemp} 0 ${CURVE_TEMP_MAX - minTemp} 100`} preserveAspectRatio="none" aria-hidden="true">
-    {fill && draftPath && <path className="ccc-plot-area" d={`${draftPath} L${CURVE_TEMP_MAX},100 H${startTemp} Z`} />}
+    <defs><SeriesGradient id={gradient} gradientUnits="userSpaceOnUse" x1={minTemp} x2={CURVE_TEMP_MAX} /></defs>
+    {fill && draftPath && <path className="ccc-plot-area" fill={paint} d={`${draftPath} L${CURVE_TEMP_MAX},100 H${startTemp} Z`} />}
     {currentPath && <path d={currentPath} className="ccc-plot-current" vectorEffect="non-scaling-stroke" />}
-    <path d={draftPath} className="ccc-plot-draft" vectorEffect="non-scaling-stroke" />
+    <path d={draftPath} className="ccc-plot-draft" stroke={paint} vectorEffect="non-scaling-stroke" />
     <path d={draftPath} className="ccc-plot-hit" vectorEffect="non-scaling-stroke" onClick={onChoose} />
   </svg>;
 }

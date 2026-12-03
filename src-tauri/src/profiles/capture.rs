@@ -54,7 +54,6 @@ fn collect(
     use ProfileGroup::*;
     let has = |group| groups.contains(&group);
     // Match Devices::scopes lock order among the selected domains.
-    let dust = acquire(has(Devices), || devices.dust.scope())?;
     let light_bar = acquire(has(Lighting), || devices.light_bar.scope())?;
     let multi_zone = acquire(has(Lighting), || devices.multi_zone.scope())?;
     let keyboard = acquire(has(Devices), || devices.keyboard.scope())?;
@@ -83,7 +82,6 @@ fn collect(
         };
     }
     read_targets! {
-        dust_schedule, "除尘计划", dust.as_ref();
         light_bar, "灯条", light_bar.as_ref();
         multi_zone_lighting, "多区灯光", multi_zone.as_ref();
         keyboard, "键盘功能", keyboard.as_ref();

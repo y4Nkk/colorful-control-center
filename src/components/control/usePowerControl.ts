@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applySavedCpu, applyRuntimeCpu,
-  readPowerProfile, restorePowerProfile, type PowerProfile, type PowerValues,
+  readPowerProfile, type PowerProfile, type PowerValues, type BudgetCpuLimits, type CpuControls,
 } from "../../api/client";
 import { toast } from "../use-toast";
 import type { DiffItem } from "./DiffPreview";
 
-export type PowerTarget = "runtime" | "saved";
+type PowerTarget = "runtime" | "saved";
+type CpuControl = "limits" | "voltage";
+type AppliedControl = { target: PowerTarget; field: CpuControl };
 export const CPU_PL_MIN = 35;
 export const CPU_PL_MAX = 157;
 interface PowerLimits { pl1: number; pl2: number }
+interface RuntimeOwnership { ownsPl1: boolean; ownsPl2: boolean; cpu: BudgetCpuLimits | null }
 interface PowerDraft { limits: PowerLimits | null; coreMv: number; gtMv: number }
+type PowerDrafts = Record<PowerTarget, PowerDraft | null>;
+type PowerPatch = Partial<PowerLimits & Omit<PowerDraft, "limits">>;
+const powerTargets = ["runtime", "saved"] as const;
 const valuesOf = (profile: PowerProfile, target: PowerTarget): PowerValues => target === "runtime" ? profile.runtime : profile;
 const sameLimits = (a: PowerLimits | null, b: PowerLimits | null) => a?.pl1 === b?.pl1 && a?.pl2 === b?.pl2;
 const editableLimit = (value: number | null) => {
@@ -19,71 +25,117 @@ const editableLimit = (value: number | null) => {
   return rounded >= CPU_PL_MIN && rounded <= CPU_PL_MAX ? rounded : null;
 };
 
-const draftOf = (profile: PowerProfile, target: PowerTarget): PowerDraft => {
+const draftOf = (profile: PowerProfile, target: PowerTarget, held?: RuntimeOwnership): PowerDraft => {
   const values = valuesOf(profile, target);
-  const pl1 = editableLimit(values.pl1W ?? (target === "saved" ? profile.defaultPl1W : null));
-  const pl2 = editableLimit(values.pl2W ?? (target === "saved" ? profile.defaultPl2W : null));
+  const partial = target === "runtime" && !!held && held.ownsPl1 !== held.ownsPl2;
+  // 恢复时自由字段也可能已超出界面可写范围，保留实读值作为修正起点。
+  const readLimit = partial ? (watts: number | null) =>
+    watts != null && Number.isFinite(watts) && watts >= 0 ? Math.round(watts) : null : editableLimit;
+  const pl1 = readLimit(values.pl1W ?? (target === "saved" ? profile.defaultPl1W : null));
+  const pl2 = readLimit(values.pl2W ?? (target === "saved" ? profile.defaultPl2W : null));
+  const legalPeer = !partial || (held.ownsPl1 ? (values.pl1W ?? Infinity) <= CPU_PL_MAX : (values.pl2W ?? -Infinity) >= CPU_PL_MIN);
   return {
-    limits: pl1 != null && pl2 != null && pl1 <= pl2 ? { pl1, pl2 } : null,
+    limits: legalPeer && pl1 != null && pl2 != null && (pl1 <= pl2 || partial)
+      ? { pl1, pl2 } : null,
     coreMv: Math.round(values.coreOffsetMv ?? 0), gtMv: Math.round(values.gtOffsetMv ?? 0),
   };
 };
 const plFrom = (value: number | null | undefined) => value == null ? "未上报" : `${Math.round(value)} W`;
 
-function powerChanges(profile: PowerProfile, target: PowerTarget, draft: PowerDraft) {
+function powerChanges(profile: PowerProfile, target: PowerTarget, draft: PowerDraft, held?: RuntimeOwnership) {
   const values = valuesOf(profile, target);
-  const current = draftOf(profile, target);
+  const current = draftOf(profile, target, held);
   const coreReady = values.coreOffsetMv != null;
   const gtReady = values.gtOffsetMv != null;
-  const limits = current.limits && !sameLimits(current.limits, draft.limits) ? draft.limits : null;
+  const runtime = target === "runtime" ? held : undefined;
+  const limits = current.limits && draft.limits && (
+    (!runtime?.ownsPl1 && current.limits.pl1 !== draft.limits.pl1) || (!runtime?.ownsPl2 && current.limits.pl2 !== draft.limits.pl2)
+  ) ? draft.limits : null;
+  const pl1W = !runtime?.ownsPl1 ? limits?.pl1 ?? null : null;
+  const pl2W = !runtime?.ownsPl2 ? limits?.pl2 ?? null : null;
   const core = coreReady && current.coreMv !== draft.coreMv;
   const gt = gtReady && current.gtMv !== draft.gtMv;
-  const items: DiffItem[] = [];
-  if (limits) items.push({ label: "持续功耗上限", from: plFrom(values.pl1W), to: `${limits.pl1} W` },
-    { label: "短时功耗上限", from: plFrom(values.pl2W), to: `${limits.pl2} W` });
-  if (core) items.push({ label: "核心电压偏移", from: `${current.coreMv} mV`, to: `${draft.coreMv} mV` });
-  if (gt) items.push({ label: "核显电压偏移", from: `${current.gtMv} mV`, to: `${draft.gtMv} mV` });
-  return { current, coreReady, gtReady, limits, core, gt, items };
+  const items: Record<CpuControl, DiffItem[]> = { limits: [], voltage: [] };
+  if (pl1W != null) items.limits.push({ label: "持续功耗上限", from: plFrom(values.pl1W), to: `${pl1W} W` });
+  if (pl2W != null) items.limits.push({ label: "短时功耗上限", from: plFrom(values.pl2W), to: `${pl2W} W` });
+  if (core) items.voltage.push({ label: "核心电压偏移", from: `${current.coreMv} mV`, to: `${draft.coreMv} mV` });
+  if (gt) items.voltage.push({ label: "核显电压偏移", from: `${current.gtMv} mV`, to: `${draft.gtMv} mV` });
+  return { current, coreReady, gtReady, limits, pl1W, pl2W, core, gt, items };
 }
 
-async function applyDraft(profile: PowerProfile, target: PowerTarget, draft: PowerDraft) {
-  const dirty = powerChanges(profile, target, draft);
-  const result = await (target === "runtime" ? applyRuntimeCpu : applySavedCpu)({
-    pl1W: dirty.limits?.pl1 ?? null, pl2W: dirty.limits?.pl2 ?? null,
-    coreOffsetMv: dirty.core ? draft.coreMv : null, gtOffsetMv: dirty.gt ? draft.gtMv : null,
+function refreshDrafts(drafts: PowerDrafts, before: PowerProfile | null, next: PowerProfile, applied: AppliedControl | null) {
+  const refresh = (target: PowerTarget) => {
+    const draft = drafts[target];
+    const fresh = draftOf(next, target);
+    if (!before || !draft) return fresh;
+    const changes = powerChanges(before, target, draft);
+    const reset = applied?.target === target ? applied.field : null;
+    return {
+      limits: reset !== "limits" && changes.limits && sameLimits(changes.current.limits, fresh.limits) ? draft.limits : fresh.limits,
+      coreMv: reset !== "voltage" && changes.core ? draft.coreMv : fresh.coreMv,
+      gtMv: reset !== "voltage" && changes.gt ? draft.gtMv : fresh.gtMv,
+    };
+  };
+  return { runtime: refresh("runtime"), saved: refresh("saved") };
+}
+
+function effectiveDraft(current: PowerProfile | null, scope: PowerTarget, draft: PowerDraft | null, held: RuntimeOwnership) {
+  if (!current || !draft || scope !== "runtime" || (!held.ownsPl1 && !held.ownsPl2)) return draft;
+  const live = draftOf(current, scope, held).limits;
+  if (!live || !draft.limits) return { ...draft, limits: live };
+  const peer1 = current.runtime.pl1W ?? live.pl1, peer2 = current.runtime.pl2W ?? live.pl2;
+  return { ...draft, limits: {
+    pl1: held.ownsPl1 || draft.limits.pl1 === live.pl1 ? live.pl1 : Math.min(draft.limits.pl1, Math.floor(peer2)),
+    pl2: held.ownsPl2 || draft.limits.pl2 === live.pl2 ? live.pl2 : Math.max(draft.limits.pl2, Math.ceil(peer1)),
+  } };
+}
+
+function changeLimits(limits: PowerLimits | null, pl1: number | undefined, pl2: number | undefined,
+  held: RuntimeOwnership | null, peer: PowerValues | undefined) {
+  if (!limits) return null;
+  if (pl1 != null && !held?.ownsPl1) return held?.ownsPl2
+    ? { ...limits, pl1: Math.min(pl1, Math.floor(peer?.pl2W ?? limits.pl2)) } : { pl1, pl2: Math.max(pl1, limits.pl2) };
+  if (pl2 != null && !held?.ownsPl2) return held?.ownsPl1
+    ? { ...limits, pl2: Math.max(pl2, Math.ceil(peer?.pl1W ?? limits.pl1)) } : { pl1: Math.min(pl2, limits.pl1), pl2 };
+  return limits;
+}
+
+function powerReviews(profile: PowerProfile | null, drafts: PowerDrafts, held: RuntimeOwnership, field: CpuControl,
+  allocating: boolean, apply: (applied: AppliedControl, controls: CpuControls) => Promise<void>) {
+  if (!profile) return [];
+  return powerTargets.flatMap(target => {
+    if (target === "runtime" && (!profile.msrRuntimeAvailable || (field === "limits" && allocating))) return [];
+    const draft = effectiveDraft(profile, target, drafts[target], held);
+    if (!draft) return [];
+    const change = powerChanges(profile, target, draft, held);
+    const items = change.items[field];
+    if (!items.length) return [];
+    const controls = field === "limits"
+      ? { pl1W: change.pl1W, pl2W: change.pl2W, coreOffsetMv: null, gtOffsetMv: null }
+      : { pl1W: null, pl2W: null, coreOffsetMv: change.core ? draft.coreMv : null, gtOffsetMv: change.gt ? draft.gtMv : null };
+    return [{ target, items, apply: () => apply({ target, field }, controls) }];
   });
-  if (!result.ok) throw new Error(result.message);
 }
 
-export function usePowerControl(active: boolean, revision: number) {
+export function usePowerControl(active: boolean, revision: number, held: RuntimeOwnership, allocating: boolean) {
   const [profile, setProfile] = useState<PowerProfile | null>(null);
-  const [drafts, setDrafts] = useState<Record<PowerTarget, PowerDraft | null>>({ runtime: null, saved: null });
-  const [target, setTarget] = useState<PowerTarget>("runtime");
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<PowerDrafts>({ runtime: null, saved: null });
+  const [targets, setTargets] = useState<Record<CpuControl, PowerTarget>>({ limits: "runtime", voltage: "runtime" });
+  const [actionErrors, setActionErrors] = useState<Record<CpuControl, string | null>>({ limits: null, voltage: null });
   const [readError, setReadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const previous = useRef<PowerProfile | null>(null);
   const loadId = useRef(0);
-  const load = useCallback(async (reset: PowerTarget | "all" | null) => {
+  const load = useCallback(async (applied: AppliedControl | null) => {
     const id = ++loadId.current;
     let next: PowerProfile;
     try { next = await readPowerProfile(); }
     catch (error) { if (id === loadId.current) setReadError(String(error)); return false; }
     if (id !== loadId.current) return false;
     const before = previous.current;
-    setDrafts((current) => Object.fromEntries((["runtime", "saved"] as const).map((key) => {
-      const draft = current[key];
-      const fresh = draftOf(next, key);
-      if (!before || !draft || reset === "all" || reset === key) return [key, fresh];
-      const changes = powerChanges(before, key, draft);
-      return [key, {
-        limits: changes.limits && sameLimits(changes.current.limits, fresh.limits) ? draft.limits : fresh.limits,
-        coreMv: changes.core ? draft.coreMv : fresh.coreMv,
-        gtMv: changes.gt ? draft.gtMv : fresh.gtMv,
-      }];
-    })) as Record<PowerTarget, PowerDraft>);
-    if (!before && !next.msrRuntimeAvailable) setTarget("saved");
+    setDrafts(current => refreshDrafts(current, before, next, applied));
+    if (!before && !next.msrRuntimeAvailable) setTargets({ limits: "saved", voltage: "saved" });
     previous.current = next; setProfile(next); setReadError(null);
     return true;
   }, []);
@@ -92,43 +144,46 @@ export function usePowerControl(active: boolean, revision: number) {
     void load(null);
     return () => { if (!running.current) ++loadId.current; };
   }, [active, revision, load]);
-  const run = async (action: () => Promise<void>, success: string, reset: PowerTarget | "all") => {
+  const run = async (applied: AppliedControl, controls: CpuControls) => {
     if (!active || running.current || readError !== null) return;
+    const { field, target } = applied;
     running.current = true; ++loadId.current; setBusy(true);
     try {
-      await action();
-      const refreshed = await load(reset);
-      setActionError(null);
-      if (refreshed) toast({ kind: "success", title: success });
+      const result = await (target === "runtime" ? applyRuntimeCpu : applySavedCpu)(controls);
+      if (!result.ok) throw new Error(result.message);
+      const refreshed = await load(applied);
+      setActionErrors(previous => ({ ...previous, [field]: null }));
+      if (refreshed) toast({ kind: "success", title: target === "saved" ? "设置已保存" : "实时值已回读确认" });
     } catch (cause) {
       await load(null);
-      setActionError(String(cause));
+      setActionErrors(previous => ({ ...previous, [field]: String(cause) }));
     } finally { running.current = false; setBusy(false); }
   };
-  const draft = drafts[target];
-  const dirty = profile && draft ? powerChanges(profile, target, draft) : null;
-  const change = (patch: Partial<PowerLimits & Omit<PowerDraft, "limits">>) => setDrafts((current) => {
-    const value = current[target];
-    if (!value || running.current) return current;
+  const current = profile && (held.ownsPl1 || held.ownsPl2) && held.cpu
+    ? { ...profile, runtime: { ...profile.runtime, pl1W: held.ownsPl1 ? held.cpu.pl1W : profile.runtime.pl1W,
+      pl2W: held.ownsPl2 ? held.cpu.pl2W : profile.runtime.pl2W } } : profile;
+  const change = (target: PowerTarget, patch: PowerPatch) => setDrafts(previousDrafts => {
+    const value = previousDrafts[target];
+    if (!value || running.current) return previousDrafts;
     const { pl1, pl2, ...voltage } = patch;
-    let limits = value.limits;
-    if (limits && pl1 != null) limits = { pl1, pl2: Math.max(pl1, limits.pl2) };
-    if (limits && pl2 != null) limits = { pl1: Math.min(pl2, limits.pl1), pl2 };
-    return { ...current, [target]: { ...value, ...voltage, limits } };
+    const limits = pl1 !== undefined || pl2 !== undefined
+      ? changeLimits(effectiveDraft(current, target, value, held)?.limits ?? null,
+        pl1, pl2, target === "runtime" ? held : null, current?.runtime) : value.limits;
+    return { ...previousDrafts, [target]: { ...value, ...voltage, limits } };
   });
-  const reviews = profile ? (["runtime", "saved"] as const).flatMap(scope => {
-    const next = drafts[scope];
-    const changes = next && powerChanges(profile, scope, next);
-    return next && changes?.items.length && (scope === "saved" || profile.msrRuntimeAvailable)
-      ? [{ scope, items: changes.items, apply: () => run(() => applyDraft(profile, scope, next),
-        scope === "saved" ? "设置已保存" : "实时值已回读确认", scope) }]
-      : [];
-  }) : [];
-  const restore = () => run(async () => {
-    const result = await restorePowerProfile();
-    if (!result.ok) throw new Error(result.message);
-  }, "功耗与电压已恢复", "all");
-  const error = [actionError, readError].filter(Boolean).join("；") || null;
-  return { profile, draft, target, setTarget, error, readError, busy, dirty, change, reviews, restore,
-    retry: () => { if (active && !running.current) void load(null).then(next => { if (next) setActionError(null); }); } };
+  const control = (field: CpuControl) => {
+    const target = targets[field];
+    const draft = effectiveDraft(current, target, drafts[target], held);
+    const dirty = current && draft ? powerChanges(current, target, draft, held) : null;
+    const error = [actionErrors[field], readError].filter(Boolean).join("；") || null;
+    return { profile, busy, readError, error, target, draft, dirty, change: (patch: PowerPatch) => change(target, patch),
+      setTarget: (value: PowerTarget) => setTargets(previous => ({ ...previous, [field]: value })),
+      reviews: powerReviews(current, drafts, held, field, allocating, run),
+      retry: async () => {
+        if (active && !running.current && await load(null)) setActionErrors(previous => ({ ...previous, [field]: null }));
+      } };
+  };
+  return { limits: control("limits"), voltage: control("voltage") };
 }
+
+export type CpuControlState = ReturnType<typeof usePowerControl>["limits"];

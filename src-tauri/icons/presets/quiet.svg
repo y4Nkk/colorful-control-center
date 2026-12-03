@@ -1,4 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" data-preset-palette="quiet">
-  <path d="M14.4 3.6A7.6 7.6 0 1 0 20 15c-5.8.8-9.5-6.1-5.6-11.4Z" fill="var(--ccc-preset-low)"/>
-  <path d="M4.4 20.3c3.7-.9 6.1.4 9.4.6 2.3.2 4.2-.3 6.1-.8" fill="none" stroke="var(--ccc-preset-mid)" stroke-width="1.8" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" data-preset-palette="quiet">
+  <defs>
+    <linearGradient id="quiet-decay"><stop stop-color="var(--ccc-preset-mid)"/><stop offset=".62" stop-color="var(--ccc-preset-low)"/><stop offset="1" stop-color="var(--ccc-preset-mid)"/></linearGradient>
+    <path id="quiet-trace" d="M4.5 24c2 0 1.6-15.5 5.2-15.5 4.2 0 3.4 30 7.8 30 3.8 0 3.3-22.2 7-22.2 3.1 0 2.8 14.2 5.7 14.2 2.3 0 2.2-9.6 4.4-9.6 2.1 0 1.9 3.1 4.5 3.1h4.4"/>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#quiet-trace" stroke="var(--ccc-preset-deep)" stroke-width="6.6"/>
+    <use href="#quiet-trace" stroke="url(#quiet-decay)" stroke-width="3.4"/>
+  </g>
 </svg>

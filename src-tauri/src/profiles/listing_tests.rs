@@ -1,5 +1,5 @@
 use super::*;
-use crate::profiles::{ProfileSettings, check_revision, list_in, load_from, save_in};
+use crate::profiles::{ProfileFile, ProfileSettings, check_revision, list_in, load_from, save_in};
 use std::{fs::FileTimes, sync::Barrier, thread};
 
 fn profile(name: &str, mode: u8) -> ProfileFile {

@@ -3,6 +3,8 @@ use windows_sys::Win32::Graphics::Gdi::*;
 
 #[path = "display/embedded.rs"]
 mod embedded;
+#[cfg(not(test))]
+pub(crate) use embedded::find_embedded_panel;
 pub(crate) use embedded::{EmbeddedPanel, embedded_panel};
 
 pub struct Native;

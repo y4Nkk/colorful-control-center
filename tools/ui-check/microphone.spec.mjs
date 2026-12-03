@@ -30,7 +30,7 @@ test("直接统一静音并回读，卡内不再提供初始恢复", async ({ pa
   expect(await writes(page)).toHaveLength(0);
   await mute(page).click();
   await expect(mute(page)).toBeChecked();
-  await expect(current(page)).not.toContainText("全部静音");
+  await expect(current(page)).toHaveCount(0);
   expect((await writes(page))[0].args.request.muted).toBe(true);
   await expect(panel(page).getByRole("button", { name: "恢复初始设置", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.__uiFixture.microphones.current.endpoints.map(endpoint => endpoint.muted))).toEqual([true, true]);

@@ -1,4 +1,4 @@
-use super::{ProfileFile, ProfileGroup, ProfileMeta, authorization, profile_path, validate_file};
+use super::{ProfileGroup, ProfileMeta, authorization, migration, profile_path};
 use anyhow::{Context, Result, bail};
 use std::{
     collections::HashMap,
@@ -11,7 +11,7 @@ const MAX_CACHED_BYTES: usize = 4 * 1024 * 1024;
 
 struct CachedProfile {
     bytes: Vec<u8>,
-    meta: ProfileMeta,
+    meta: Option<ProfileMeta>,
 }
 
 #[derive(Default)]
@@ -46,10 +46,10 @@ impl Listing {
             if self.profiles.len() < MAX_CACHED_PROFILES && size <= MAX_CACHED_BYTES - cached_bytes
             {
                 cached_bytes += size;
-                files.push(profile.meta.clone());
+                files.extend(profile.meta.clone());
                 self.profiles.insert(path, profile);
             } else {
-                files.push(profile.meta);
+                files.extend(profile.meta);
             }
         }
         files.sort_by(|a, b| a.name.cmp(&b.name));
@@ -57,19 +57,24 @@ impl Listing {
     }
 }
 
-fn read_metadata(dir: &Path, path: &Path, bytes: &[u8]) -> Result<ProfileMeta> {
-    let file: ProfileFile =
-        serde_json::from_slice(bytes).with_context(|| format!("档案 {} 损坏", path.display()))?;
-    validate_file(&file)?;
-    if profile_path(dir, &file.name)? != path {
+fn read_metadata(dir: &Path, path: &Path, bytes: &[u8]) -> Result<Option<ProfileMeta>> {
+    let source = migration::decode(bytes).with_context(|| format!("档案 {} 损坏", path.display()))?;
+    if profile_path(dir, &source.file.name)? != path {
         bail!("档案名与文件名不一致");
     }
+    source.report_legacy_targets();
+    if source.dust_only() {
+        return Ok(None);
+    }
+    let legacy_binding_digest = source.legacy_binding_digest().map(str::to_owned);
+    let file = source.file;
     let revision = authorization::digest(&file)?;
-    Ok(ProfileMeta {
+    Ok(Some(ProfileMeta {
         groups: ProfileGroup::captured(&file.settings),
         name: file.name,
         revision,
-    })
+        legacy_binding_digest,
+    }))
 }
 
 #[cfg(test)]

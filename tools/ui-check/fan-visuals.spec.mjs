@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
+import { expectSeriesGradient } from "./series-gradient.mjs";
 import { openWorkspace, openPowerArea } from "./workspace.mjs";
 
 test.beforeEach(async ({ page }) => {
@@ -63,25 +64,21 @@ async function expectNoFanWrites(page) {
 const fanWrites = (page) => page.evaluate(() => window.__uiFixture.calls.filter(({ command }) =>
   /^(save_custom_fan|set_fan|restore_fan)/.test(command)));
 const editCurve = page => page.getByRole("button", { name: "编辑曲线", exact: true });
-const applyCurve = page => page.getByRole("region", { name: "风扇实况与曲线" }).getByRole("button", { name: "应用", exact: true });
+const curveDialog = page => page.getByRole("dialog", { name: "风扇曲线", exact: true });
+const applyCurve = page => curveDialog(page).getByRole("button", { name: "应用", exact: true });
 
-async function expectWideEditorLayout(panel, frame, readings, fields, edit) {
-  const settings = panel.getByRole("region", { name: "整机策略" });
-  const workspace = panel.getByRole("region", { name: "风扇实况与曲线" });
-  const [plot, left, right, live, restore, trigger] = await Promise.all([
-    frame.boundingBox(), settings.boundingBox(), workspace.boundingBox(), readings.boundingBox(),
-    settings.getByRole("button", { name: "恢复设置", exact: true }).boundingBox(), edit.boundingBox(),
+async function expectWideEditorLayout(dialog, frame, fields) {
+  const [modal, plot, points] = await Promise.all([
+    dialog.boundingBox(), frame.boundingBox(), fields.boundingBox(),
   ]);
-  expect(left.y).toBeCloseTo(right.y, 0);
-  expect(left.x + left.width).toBeLessThan(right.x);
-  expect(left.y + left.height).toBeCloseTo(right.y + right.height, 0);
-  expect(restore.y + restore.height).toBeLessThan(left.y + left.height);
-  expect(trigger.y).toBeCloseTo(restore.y, 0);
-  expect(trigger.x).toBeGreaterThan(restore.x + restore.width);
-  expect(live.y + live.height).toBeLessThan(plot.y);
-  await expect(frame).toHaveCSS("background-color", await readings.evaluate(node => getComputedStyle(node).backgroundColor));
-  await expect(frame).toHaveCSS("border-radius", await readings.evaluate(node => getComputedStyle(node).borderRadius));
-  expect((await fields.boundingBox()).x).toBeGreaterThan(plot.x + plot.width);
+  expect(plot.x).toBeGreaterThan(modal.x);
+  const card = fields.locator(".ccc-fan-field-group").first();
+  await expect(frame).toHaveCSS("background-color", await card.evaluate(node => getComputedStyle(node).backgroundColor));
+  await expect(frame).toHaveCSS("border-radius", await card.evaluate(node => getComputedStyle(node).borderRadius));
+  expect(points.x).toBeGreaterThan(plot.x + plot.width);
+  expect(points.x + points.width).toBeLessThan(modal.x + modal.width);
+  expect(points.y).toBeCloseTo(plot.y, 0);
+  expect(points.y + points.height).toBeCloseTo(plot.y + plot.height, 0);
 }
 
 test("自定义档默认显示表盘，保存点位后再次点选自定义才写入", async ({ page }) => {
@@ -96,40 +93,42 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   });
   await openWorkspace(page, "性能与散热");
   const panel = page.getByRole("region", { name: "散热控制", exact: true });
-  const frame = page.locator(".ccc-plot-frame:visible");
+  const gauges = page.locator(".ccc-fan-workspace .ccc-fan-speed-grid");
+  const dialog = curveDialog(page);
+  const frame = dialog.locator(".ccc-plot-frame");
+  const custom = panel.getByRole("radio", { name: "自定义", exact: true });
   await expect(panel.getByRole("heading", { name: "风扇转速" })).toBeVisible();
-  await expect(frame).toHaveCount(0);
-  await expect(editCurve(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(custom).toBeChecked();
+  await expect(dialog).toBeHidden();
+  await expect(editCurve(page)).toHaveAttribute("aria-haspopup", "dialog");
   await panel.screenshot({ path: "target/ui-check/cooling-custom-gauges.png" });
   await editCurve(page).click();
-  await expect(panel.getByRole("heading", { name: "风扇曲线", exact: true })).toBeFocused();
+  await expect(dialog.getByRole("heading", { name: "风扇曲线", exact: true })).toBeFocused();
+  await expect(gauges).toBeVisible();
   await expect(applyCurve(page)).toBeDisabled();
   await expectPlotScale(frame, [10, 20, 40, 60, 80, 100], "风扇强度");
   await expect(frame.getByRole("group", { name: "温度与风扇强度曲线", exact: true })).toBeVisible();
   await expect(frame.locator(".ccc-plot-current")).toHaveCount(0);
   const cpuCurve = frame.getByRole("group", { name: "CPU 风扇曲线" });
   const gpuCurve = frame.getByRole("group", { name: "GPU 1 风扇曲线" });
-  await expect(cpuCurve.locator(".ccc-plot-draft")).toHaveCSS("stroke", "oklch(0.623 0.214 259.815)");
-  await expect(gpuCurve.locator(".ccc-plot-draft")).toHaveCSS("stroke", "oklch(0.6 0.118 184.704)");
+  await expectSeriesGradient(cpuCurve.locator(".ccc-plot-draft"), "stroke", "curve-cpu");
+  await expectSeriesGradient(gpuCurve.locator(".ccc-plot-draft"), "stroke", "curve-gpu1");
   await expect(gpuCurve.locator(".ccc-plot-draft")).toHaveAttribute("d", /^M15,/);
-  const workspace = panel.getByRole("region", { name: "风扇实况与曲线" });
-  const fields = panel.locator(".ccc-fan-fields");
+  const fields = dialog.locator(".ccc-fan-fields");
   await expect(fields.getByText("风扇强度 %", { exact: true })).toHaveCount(2);
-  const readings = panel.locator(".ccc-fan-readout-grid");
-  await expect(readings).toContainText("1800 RPM");
-  await expect(workspace.getByRole("tablist")).toHaveCount(0);
-  await expectWideEditorLayout(panel, frame, readings, fields, editCurve(page));
+  await expect(dialog.getByRole("group", { name: / 实况$/ })).toHaveCount(0);
+  await expect(dialog.getByRole("tablist")).toHaveCount(0);
+  await expectWideEditorLayout(dialog, frame, fields);
   const handle = cpuCurve.getByRole("slider", { name: /^T3\/D3 可调点/ });
   const duty = fields.getByRole("group", { name: "CPU 曲线点" }).getByRole("spinbutton", { name: "T3 风扇强度" });
   const gpuDuty = fields.getByRole("group", { name: "GPU 1 曲线点" }).getByRole("spinbutton", { name: "T3 风扇强度" });
-  const fanModes = panel.getByRole("radiogroup", { name: "风扇模式", exact: true });
   await duty.focus();
   await expect(cpuCurve).toHaveAttribute("data-front", "true");
   await startDrag(page, frame, handle, 80, 60);
   await expect(duty).toHaveValue("60");
   await expect(fields.locator(".ccc-curve-point[data-selected=true]")).toContainText("T3");
   await expect(frame.locator(".ccc-plot-current")).toHaveCount(1);
-  await expect(fanModes.getByRole("radio", { name: "自定义", exact: true })).toBeChecked();
+  expect(await page.evaluate(() => window.__uiFixture.fan.currentMode)).toBe(6);
   await expectNoFanWrites(page);
   await page.mouse.up();
   await expect(duty).toHaveValue("60");
@@ -147,15 +146,16 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   await page.mouse.up();
   await expect(duty).toHaveValue("62");
   await page.evaluate(async () => window.__uiEmitHardware(window.__uiHardwareSnapshot()));
-  await expect(readings).toContainText("1800 RPM");
+  await expect(gauges.locator(".ccc-fan-dial").first()).toHaveAttribute("aria-valuetext", "1800 RPM");
   await expect(gpuDuty).toHaveValue("33");
   await gpuDuty.fill("42");
   await expect(gpuCurve).toHaveAttribute("data-front", "true");
   await gpuDuty.press("Enter");
   await gpuDuty.blur();
   await expectNoFanWrites(page);
-  await panel.screenshot({ path: "target/ui-check/cooling-custom-editor.png" });
+  await dialog.screenshot({ path: "target/ui-check/cooling-custom-editor.png" });
   await applyCurve(page).click();
+  await expect(dialog).toBeHidden();
   await expect(panel.getByRole("heading", { name: "风扇转速" })).toBeVisible();
   expect(await fanWrites(page)).toEqual([{ command: "save_custom_fan_curves", args: {
     expectedRevision: expect.any(String), changes: { kind: "twoPoint", curves: {
@@ -164,7 +164,7 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   } }]);
   const actualDuty = () => page.evaluate(() => window.__uiFixture.fan.fans.map(fan => fan.d3Pct));
   expect(await actualDuty()).toEqual([33, 33]);
-  await panel.getByRole("radio", { name: "自定义", exact: true }).click();
+  await custom.click();
   await expect.poll(actualDuty).toEqual([62, 42]);
 });
 
@@ -180,7 +180,7 @@ test("曲线拖动分别吸附整十温度和风扇强度，移远后释放", as
   await startDrag(page, frame, handle, 71, 61);
   await expect(temperature).toHaveValue("70");
   await expect(duty).toHaveValue("60");
-  await moveCurvePoint(page, frame, 72, 62.5);
+  await moveCurvePoint(page, frame, 71.25, 62);
   await expect(temperature).toHaveValue("70");
   await expect(duty).toHaveValue("60");
   await moveCurvePoint(page, frame, 74, 64);
@@ -201,7 +201,8 @@ test("回车和失焦只暂存点位，取消丢弃草稿，应用含当前输�
   await page.evaluate(() => { window.__uiFixture.fan.currentMode = 6; });
   await openWorkspace(page, "性能与散热");
   await editCurve(page).click();
-  const input = page.getByRole("spinbutton", { name: "T2 风扇强度" });
+  const dialog = curveDialog(page);
+  const input = dialog.getByRole("spinbutton", { name: "T2 风扇强度" });
   await input.fill("62");
   await expect(page.locator('.ccc-plot-handle[data-point="p2"]:visible')).toHaveClass(/is-selected/);
   await expect(page.locator(".ccc-plot-draft:visible")).toHaveAttribute("d", /L60,38/);
@@ -220,7 +221,8 @@ test("回车和失焦只暂存点位，取消丢弃草稿，应用含当前输�
   await input.blur();
   await expect(input).toHaveValue("70");
   await expectNoFanWrites(page);
-  await page.getByRole("region", { name: "风扇实况与曲线" }).getByRole("button", { name: "取消", exact: true }).click();
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(editCurve(page)).toBeFocused();
   await editCurve(page).click();
   await expect(input).toHaveValue("50");
@@ -230,45 +232,33 @@ test("回车和失焦只暂存点位，取消丢弃草稿，应用含当前输�
     changes: { curves: { cpu: { t2: 60, d2Pct: 62, t3: 90, d3Pct: 99 } } },
   } }]);
 });
-test("散热恢复保留一个红色按钮，初始与固件默认目标可单独或同时勾选", async ({ page }) => {
+test("风扇曲线弹窗限制背景焦点，关闭或 Escape 丢弃草稿", async ({ page }) => {
   await openWorkspace(page, "性能与散热");
   const panel = page.getByRole("region", { name: "散热控制", exact: true });
-  const trigger = panel.getByRole("button", { name: "恢复设置", exact: true });
-  await expect(panel.locator("[data-module-restore]")).toHaveCount(1);
-  await expect(trigger).toHaveAttribute("data-tone", "danger");
-  await expect(trigger).not.toHaveAttribute("aria-expanded", /.+/);
-  const dialog = page.getByRole("dialog", { name: "恢复设置", exact: true });
-  const initial = dialog.getByRole("checkbox", { name: "初始风扇设置", exact: true });
-  const firmware = dialog.getByRole("checkbox", { name: "固件默认风扇设置", exact: true });
-  const confirm = dialog.getByRole("button", { name: "确认恢复", exact: true });
+  await expect(panel.getByRole("button", { name: "恢复设置", exact: true })).toHaveCount(0);
+  const trigger = editCurve(page);
+  const triggerNode = await trigger.elementHandle();
+  const dialog = curveDialog(page);
+  const heading = dialog.getByRole("heading", { name: "风扇曲线", exact: true });
+  const close = dialog.getByRole("button", { name: "关闭弹窗", exact: true });
+  const input = dialog.getByRole("spinbutton", { name: "T2 风扇强度" });
+  for (const dismiss of [() => close.click(), () => heading.press("Escape")]) {
+    await trigger.click();
+    await expect(heading).toBeFocused();
+    expect(await dialog.evaluate(node => node.matches(":modal"))).toBe(true);
+    await triggerNode.evaluate(node => node.focus());
+    await expect(heading).toBeFocused();
+    await expect(input).toHaveValue("50");
+    await input.fill("62");
+    await input.press("Enter");
+    await expect(applyCurve(page)).toBeEnabled();
+    await dismiss();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
   await trigger.click();
-  await expect(confirm).toBeDisabled();
-  await initial.check();
-  await firmware.check();
-  await expect(initial).toBeChecked();
-  await expect(firmware).toBeChecked();
-  await expect(dialog).toContainText("先恢复初始设置，再应用固件默认值");
-  await expect(dialog).toContainText("清零加速偏移");
+  await expect(input).toHaveValue("50");
   await expectNoFanWrites(page);
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
-  await trigger.click();
-  await expect(confirm).toBeDisabled();
-  await firmware.check();
-  await initial.check();
-  await confirm.click();
-  const restoreTargets = async () => (await fanWrites(page)).map(call => [call.command, call.args.request.target]);
-  const batch = ["restore_fan_settings", "initialAndFirmwareDefault"];
-  await expect.poll(restoreTargets).toEqual([batch]);
-  await trigger.click();
-  await initial.check();
-  await confirm.click();
-  const baseline = ["restore_fan_settings", "initial"];
-  await expect.poll(restoreTargets).toEqual([batch, baseline]);
-  await trigger.click();
-  await firmware.check();
-  await confirm.click();
-  await expect.poll(restoreTargets).toEqual([batch, baseline, ["restore_fan_settings", "firmwareDefault"]]);
 });
 
 test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({ page }) => {
@@ -416,11 +406,11 @@ test("RPM 自定义点选直接使用原表并保留停转级", async ({ page })
   const first = page.getByRole("spinbutton", { name: "RPM 转速" });
   await expect(first).toHaveCount(0);
   await page.getByRole("radio", { name: "自定义", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "自定义", exact: true })).toBeChecked();
   await expect(page.getByRole("heading", { name: "风扇转速" })).toBeVisible();
   await expect(first).toHaveCount(0);
   await editCurve(page).click();
   await expect(first).toHaveValue("0");
-  await expect(page.getByRole("radio", { name: "自定义", exact: true })).toBeChecked();
   await expect(page.getByRole("heading", { name: "待应用变更", exact: true })).toHaveCount(0);
   expect((await fanWrites(page)).map(item => item.command)).toEqual(["set_fan_mode"]);
 });
@@ -464,36 +454,36 @@ test("窄窗深色下单一风扇设置展示十级 RPM 图及固定转速端点
     window.__uiFixture.fan.currentMode = 6;
   });
   await openWorkspace(page, "性能与散热");
+  const custom = page.getByRole("radio", { name: "自定义", exact: true });
+  await expect(custom).toBeChecked();
   await editCurve(page).click();
-  const frame = page.locator(".ccc-plot-frame:visible");
+  const dialog = curveDialog(page);
+  const frame = dialog.locator(".ccc-plot-frame");
+  const fields = dialog.locator(".ccc-fan-fields");
   await expectPlotScale(frame, [0, 20, 40, 60, 80, 100], "目标转速");
-  const settingsBox = await page.getByRole("region", { name: "整机策略" }).boundingBox();
-  const workspaceBox = await page.getByRole("region", { name: "风扇实况与曲线" }).boundingBox();
-  const plotBox = await frame.boundingBox();
-  const pointBox = await page.locator(".ccc-fan-fields:visible").boundingBox();
-  const readingsBox = await page.locator(".ccc-fan-current:visible").boundingBox();
-  const restoreBox = await page.getByRole("button", { name: "恢复设置", exact: true }).boundingBox();
-  expect(readingsBox.y + readingsBox.height).toBeLessThan(plotBox.y);
+  const [modalBox, plotBox, pointBox] = await Promise.all([
+    dialog.boundingBox(), frame.boundingBox(), fields.boundingBox(),
+  ]);
+  expect(modalBox.x).toBeGreaterThan(0);
+  expect(modalBox.x + modalBox.width).toBeLessThan(360);
   expect(plotBox.y + plotBox.height).toBeLessThan(pointBox.y);
-  expect(settingsBox.x).toBeCloseTo(workspaceBox.x, 0);
-  expect(restoreBox.y + restoreBox.height).toBeLessThan(settingsBox.y + settingsBox.height);
-  expect(settingsBox.y + settingsBox.height).toBeLessThan(workspaceBox.y);
   await expect(frame.locator(".ccc-plot-draft")).toHaveAttribute("d", /^M0,80 H40 H45 V72.*H100$/);
   await expect(frame.locator(".ccc-plot-area")).toHaveAttribute("d", /^M0,80 .*H100 L100,100 H0 Z$/);
-  await expect(page.locator(".ccc-fan-fields:visible")).toContainText("最大转速 5000 RPM");
-  await page.getByRole("region", { name: "风扇实况与曲线" }).screenshot({ path: "target/ui-check/fan-grid-rpm-dark-360.png" });
+  await expect(fields).toContainText("最大转速 5000 RPM");
+  await dialog.screenshot({ path: "target/ui-check/fan-grid-rpm-dark-360.png" });
   const rpmPoint = frame.getByRole("slider", { name: "第 1 级温度与转速", exact: true });
   await startDrag(page, frame, rpmPoint, 21, 21);
   await expect(rpmPoint).toHaveAttribute("aria-valuetext", "20°C，最大转速的 20%");
   await expect(page.getByRole("spinbutton", { name: "RPM 温度" })).toHaveValue("20");
   await expectNoFanWrites(page);
   await page.mouse.up();
-  await expect(page.getByRole("radio", { name: "自定义", exact: true })).toBeChecked();
   await expect(rpmPoint).toBeEnabled();
   const last = frame.getByRole("slider", { name: "第 10 级温度与转速", exact: true });
   await expect(last).toHaveAttribute("aria-valuetext", "85°C，最大转速的 100%");
   await expectNoFanWrites(page);
   await applyCurve(page).click();
+  await expect(dialog).toBeHidden();
+  await expect(custom).toBeChecked();
   await expect(page.getByRole("heading", { name: "风扇转速" })).toBeVisible();
   expect((await fanWrites(page)).map(item => item.command)).toEqual(["save_custom_fan_curves"]);
 });

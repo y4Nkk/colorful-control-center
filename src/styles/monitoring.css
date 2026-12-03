@@ -3,45 +3,93 @@
 .ccc-parameter-descriptions strong { color: var(--ccc-text); font-weight: 600; }
 .ccc-parameter-descriptions p { margin: var(--ccc-space-1) 0 0; line-height: 1.7; color: var(--ccc-text-muted); }
 .ccc-sensor-group { display: grid; grid-template-rows: subgrid; gap: var(--ccc-space-4); min-width: 0; padding: var(--ccc-space-4); }
+.ccc-sensor-group, .ccc-capacity-card { container-type: inline-size; }
 .ccc-hardware-identity {
+  position: relative;
   display: grid;
-  grid-template-columns: clamp(56px, 12cqi, 112px) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--ccc-space-2) var(--ccc-space-4);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ccc-space-2);
 }
-.ccc-hardware-symbols { display: grid; gap: var(--ccc-space-2); min-inline-size: 0; }
-.ccc-hardware-emblem { display: grid; place-items: center; min-height: var(--ccc-control-height); padding: var(--ccc-space-1); border-radius: var(--ccc-radius-utility); background: var(--ccc-content-muted); }
-.ccc-hardware-description { display: grid; gap: var(--ccc-space-1); min-width: 0; }
-.ccc-hardware-description h3 { margin: 0; font-size: var(--ccc-text-xl); font-weight: 600; line-height: 1.4; }
+.ccc-hardware-identity:not([data-kind="storage"]) {
+  isolation: isolate;
+  min-block-size: clamp(148px, 34cqw, 204px);
+  margin: calc(-1 * var(--ccc-space-4)) calc(-1 * var(--ccc-space-4)) 0;
+  padding: var(--ccc-space-4);
+  overflow: hidden;
+  border-start-start-radius: var(--ccc-radius-card);
+  border-start-end-radius: var(--ccc-radius-card);
+  background: var(--ccc-content);
+}
+.ccc-telemetry-backdrop { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.ccc-hardware-emblem {
+  position: absolute;
+  z-index: 2;
+  inset: auto clamp(32px, 14cqw, 78px) -6% auto;
+  inline-size: min(62%, 260px);
+  mask-image: linear-gradient(transparent 10%, rgb(0 0 0 / .58) 43%, #000 74%);
+  pointer-events: none;
+}
+.ccc-hardware-identity[data-kind="memory"] .ccc-hardware-emblem { inline-size: min(61%, 355px); inset-inline-end: 11%; inset-block-end: -9%; }
+.ccc-hardware-description { position: relative; z-index: 1; display: grid; gap: var(--ccc-space-1); min-width: 0; }
+.ccc-hardware-identity:not([data-kind="storage"]) .ccc-hardware-description { max-inline-size: 57%; }
+.ccc-hardware-description h3 {
+  margin: 0;
+  color: color-mix(in srgb, var(--ccc-series-from) 72%, var(--ccc-text));
+  font-size: clamp(28px, 9cqw, 53px);
+  font-weight: 700;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+.ccc-hardware-identity[data-kind="storage"] .ccc-hardware-description h3 { color: var(--ccc-storage-ink); font-size: var(--ccc-text-storage-title); }
 .ccc-hardware-description p { margin: 0; font-size: var(--ccc-text-xs); overflow-wrap: anywhere; }
-.ccc-hardware-mark { display: grid; justify-items: center; color: var(--ccc-chart-label); }
-.ccc-hardware-action { display: flex; }
-.ccc-hardware-brand { display: inline-flex; align-items: center; justify-content: center; width: min(64px, 100%); height: var(--ccc-control-height-compact); padding: var(--ccc-space-1); border-radius: var(--ccc-radius-inline); background: var(--ccc-brand-surface); }
-.ccc-hardware-brand img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.ccc-hardware-brand.is-amd { background: var(--ccc-brand-dark-surface); }
+.ccc-hardware-action { position: relative; z-index: 3; display: flex; }
+.ccc-hardware-watermark {
+  position: absolute;
+  z-index: 0;
+  inset: 7% clamp(25px, 8cqw, 63px) auto auto;
+  display: flex;
+  align-items: baseline;
+  color: color-mix(in srgb, var(--ccc-series-from) 69%, var(--ccc-content));
+  font-size: clamp(48px, 17cqw, 108px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.065em;
+  white-space: nowrap;
+}
+.ccc-watermark-fraction { margin-inline-start: .09em; font-size: .43em; letter-spacing: -.04em; }
+.ccc-watermark-unit { margin-inline-start: .44em; font-size: .20em; letter-spacing: normal; }
+.ccc-hardware-watermark[data-missing-status] {
+  inset-block-start: calc(var(--ccc-space-4) + var(--ccc-control-height-compact));
+  inset-inline-end: var(--ccc-space-4);
+  color: var(--ccc-text-muted);
+  font-size: var(--ccc-text-xs);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.ccc-hardware-identity[data-kind="memory"] .ccc-hardware-watermark { inset-block-start: 14%; }
 .ccc-hardware-art { display: block; width: 100%; height: auto; overflow: visible; }
-.ccc-art-etching { font-family: var(--ccc-font-sans); }
 .ccc-overview-metrics {
   container: ccc-metrics / inline-size;
-  background: var(--ccc-content-muted);
-  border-radius: var(--ccc-radius-utility);
-  padding: var(--ccc-space-3);
+  padding-block: var(--ccc-space-1);
 }
 .ccc-overview-metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ccc-space-2); }
 @container ccc-metrics (min-width: 420px) {
   .ccc-overview-metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-.ccc-overview-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ccc-space-4); min-width: 0; }
-:is(.ccc-overview-utilization, .ccc-trend-chart) {
-  padding: var(--ccc-space-3);
-  border-radius: var(--ccc-radius-utility);
-  background: var(--ccc-content-muted);
+.ccc-overview-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ccc-space-4);
+  min-width: 0;
+  border-block-start: var(--ccc-border);
+  padding-block-start: var(--ccc-space-3);
 }
 .ccc-overview-utilization { display: grid; place-items: center; }
 .ccc-overview-utilization .ccc-meter-ring { --ccc-ring-diameter: var(--ccc-meter-ring-size); }
 @container ccc-control (min-width: 356px) {
-  .ccc-overview-charts { grid-template-columns: calc(var(--ccc-meter-ring-size) + 2 * var(--ccc-space-4)) minmax(0, 1fr); }
+  .ccc-overview-charts { grid-template-columns: calc(var(--ccc-meter-ring-size) + var(--ccc-space-2)) minmax(0, 1fr); }
 }
 
 .ccc-meter { display: flex; flex-direction: column; gap: var(--ccc-space-2); min-width: 0; }
@@ -54,7 +102,6 @@
 .ccc-meter-ring { --ccc-ring-diameter: var(--ccc-meter-ring-size); position: relative; display: grid; place-items: center; width: var(--ccc-ring-diameter); aspect-ratio: 1; }
 .ccc-meter-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 5; }
 .ccc-meter-ring-track { stroke: var(--ccc-chart-track); }
-.ccc-meter-ring-fill { stroke: currentColor; }
 .ccc-meter-ring .ccc-meter-value { position: relative; display: grid; justify-items: center; gap: var(--ccc-space-1); font-size: calc(var(--ccc-ring-diameter) * .28); font-variant-numeric: lining-nums tabular-nums; line-height: 1; }
 .ccc-meter-ring .ccc-meter-unit { min-height: 1em; }
 .ccc-meter-ring-content { position: relative; display: grid; justify-items: center; gap: var(--ccc-space-1); }
@@ -62,103 +109,82 @@
 .ccc-meter-compact { gap: var(--ccc-space-1); }
 .ccc-meter-compact .ccc-meter-value { font-size: var(--ccc-text-title); font-weight: 600; flex-wrap: wrap; row-gap: 0; }
 .ccc-meter-compact .ccc-meter-label { white-space: normal; }
+.ccc-overview-metrics .ccc-meter-value { font-size: var(--ccc-text-reading); }
 
 .ccc-processor-metrics {
-  --processor-plot-size: 42px;
-  --processor-label-height: calc(var(--processor-plot-size) / 2);
-  --processor-reading-size: var(--ccc-text-lg);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ccc-space-3) var(--ccc-space-2);
 }
-@container ccc-metrics (min-width: 244px) {
-  .ccc-processor-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container ccc-metrics (min-width: 368px) {
+@container ccc-metrics (min-width: 296px) {
   .ccc-processor-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container ccc-metrics (min-width: 566px) {
-  .ccc-processor-metrics { --processor-plot-size: 52px; --processor-reading-size: var(--ccc-text-title); }
-}
-/* CPU 频率标签折行时，两张卡的读数仍从同一高度开始。 */
-@container ccc-metrics (244px <= width < 300px) or (368px <= width < 454px) {
-  .ccc-processor-metrics { --processor-label-height: calc(var(--ccc-text-xs) * 2.5); }
-}
-.ccc-processor-metrics > .ccc-meter-compact {
-  display: grid;
-  grid-template-columns: var(--processor-plot-size) minmax(0, 1fr);
-  grid-template-rows: var(--processor-label-height) minmax(calc(var(--processor-plot-size) / 2), auto);
-  gap: 0 var(--ccc-space-2);
-  align-items: center;
-  min-block-size: var(--processor-plot-size);
-}
-.ccc-processor-metrics .ccc-meter-label { grid-area: 1 / 2; align-self: end; line-height: 1.25; }
-.ccc-processor-metrics .ccc-meter-value {
-  grid-area: 2 / 2;
-  align-self: start;
-  font-size: var(--processor-reading-size);
-  flex-wrap: nowrap;
-}
-.ccc-processor-metrics > .ccc-meter-compact > svg {
-  display: block;
-  grid-area: 1 / 1 / 3 / 2;
-  inline-size: 100%;
-  block-size: var(--processor-plot-size);
-}
-.ccc-processor-metrics :is(.ccc-meter-ring-track, .ccc-meter-ring-fill) { stroke-width: 8; }
-.ccc-processor-temp-track, .ccc-processor-temp-zone {
-  fill: none;
-  stroke-width: 4.5;
-  stroke-linecap: round;
-}
-.ccc-processor-temp-track { stroke: var(--ccc-chart-track); }
-.ccc-processor-temp-zone { stroke: color-mix(in srgb, var(--ccc-chart-alert) 24%, var(--ccc-chart-track)); }
-.ccc-processor-temp-limit { fill: none; stroke: var(--ccc-chart-alert); }
-.ccc-processor-temp-point { fill: currentColor; stroke: var(--ccc-content-muted); stroke-width: 1.4; }
-.ccc-processor-temp-point[data-hot] { fill: var(--ccc-chart-alert); }
-.ccc-processor-frequency-area { fill: color-mix(in srgb, currentColor 12%, transparent); }
-.ccc-processor-frequency-line { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.ccc-processor-frequency-point { fill: currentColor; }
 
 .ccc-capacity-card { display: grid; gap: var(--ccc-space-4); min-width: 0; padding: var(--ccc-space-4); }
-.ccc-capacity-bar { height: var(--ccc-space-2); overflow: hidden; border-radius: var(--ccc-radius-full); background: var(--ccc-chart-track); }
-.ccc-capacity-fill { display: block; block-size: 100%; border-radius: inherit; background: var(--ccc-chart-blue); }
+.ccc-storage-card {
+  position: relative;
+  isolation: isolate;
+  row-gap: var(--ccc-space-3);
+}
+.ccc-storage-card > .ccc-telemetry-backdrop { height: 96px; }
 .ccc-capacity-empty, .ccc-capacity-available { font-size: var(--ccc-text-xs); color: var(--ccc-chart-label); }
 .ccc-capacity-empty { margin: 0; }
 .ccc-storage-volumes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--ccc-space-3) var(--ccc-space-5); list-style: none; margin: 0; padding: 0; }
-.ccc-storage-volume { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ccc-space-3); align-items: start; padding: var(--ccc-space-3); border-radius: var(--ccc-radius-utility); background: var(--ccc-content-muted); }
-.ccc-storage-icon { color: var(--ccc-chart-label); }
-.ccc-storage-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ccc-space-2); min-width: 0; }
-.ccc-storage-heading { display: flex; align-items: baseline; justify-content: space-between; min-width: 0; gap: var(--ccc-space-2); }
-.ccc-storage-heading > .ccc-capacity-available { flex: none; }
-:where(.ccc-storage-volume[data-usage="warning"]) .ccc-capacity-fill { background: var(--ccc-chart-warning); }
-:where(.ccc-storage-volume[data-usage="warning"]) .ccc-storage-heading > .ccc-capacity-available { color: var(--ccc-chart-warning); }
-:where(.ccc-storage-volume[data-usage="alert"]) .ccc-capacity-fill { background: var(--ccc-chart-alert); }
-:where(.ccc-storage-volume[data-usage="alert"]) .ccc-storage-heading > .ccc-capacity-available { color: var(--ccc-chart-alert); }
-.ccc-storage-info h4 { display: flex; gap: var(--ccc-space-1); min-width: 0; margin: 0; white-space: nowrap; font-size: var(--ccc-text-sm); font-weight: 600; }
+.ccc-storage-volume {
+  --storage-usage-color: var(--ccc-storage-ring);
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-block-size: 149px;
+  min-width: 0;
+  padding: var(--ccc-space-3);
+  border: var(--ccc-border-width) solid color-mix(in srgb, var(--ccc-storage-ring) 21%, var(--ccc-content-muted));
+  border-radius: var(--ccc-radius-utility);
+  overflow: hidden;
+  background: var(--ccc-content-muted);
+}
+.ccc-storage-volume:is([data-usage="warning"], [data-usage="alert"]) { --storage-usage-color: var(--ccc-chart-alert); }
+.ccc-storage-volume .ccc-meter { position: absolute; z-index: 0; inset: var(--ccc-space-3) var(--ccc-space-3) auto auto; }
+.ccc-storage-volume .ccc-meter-label { display: none; }
+.ccc-storage-volume .ccc-meter-ring { --ccc-ring-diameter: clamp(68px, 33cqw, 104px); }
+.ccc-storage-volume .ccc-meter-ring svg { stroke-width: 6.5; stroke-linecap: butt; }
+:where(.ccc-storage-volume) .ccc-meter-ring-track { stroke: color-mix(in srgb, var(--ccc-storage-ring) 26%, var(--ccc-content-muted)); }
+:where(.ccc-storage-volume) .ccc-meter-ring-fill { stroke: var(--storage-usage-color); }
+.ccc-storage-volume .ccc-meter-value {
+  display: flex;
+  gap: 0;
+  color: var(--ccc-storage-ink);
+  font-size: calc(var(--ccc-ring-diameter) * .30);
+  font-weight: 600;
+  letter-spacing: -.055em;
+}
+.ccc-storage-volume[data-usage] .ccc-meter-value { color: var(--storage-usage-color); }
+.ccc-storage-volume .ccc-meter-unit { color: inherit; font-family: inherit; font-size: 1em; }
+.ccc-storage-volume[data-usage="alert"] .ccc-meter-value { font-weight: 700; }
+.ccc-storage-artwork { position: absolute; z-index: 2; inset: auto clamp(72px, 36cqw, 132px) 8px auto; inline-size: min(57%, 185px); pointer-events: none; }
+.ccc-storage-info { position: relative; z-index: 1; display: grid; align-content: space-between; gap: var(--ccc-space-2); min-width: 0; }
+.ccc-storage-info h4 { display: flex; gap: var(--ccc-space-1); min-width: 0; max-inline-size: calc(100% - clamp(74px, 35cqw, 110px)); margin: 0; white-space: nowrap; color: var(--ccc-storage-ink); font-size: var(--ccc-text-md); font-weight: 600; }
 .ccc-storage-info h4 > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ccc-storage-info h4 > :last-child { flex: none; }
 
 .ccc-trend-chart {
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--ccc-space-2);
   min-width: 0;
   block-size: var(--ccc-chart-height);
-  padding-inline-end: calc(var(--ccc-space-6) + var(--ccc-space-2) + var(--ccc-space-3));
+  padding-block-end: var(--ccc-space-3);
 }
-.ccc-trend-grid { stroke: var(--ccc-chart-cursor); stroke-dasharray: 4 4; opacity: .5; }
-.ccc-temperature-zone { fill: var(--ccc-chart-zone); }
-.ccc-temperature-limit, .ccc-trend-cursor { stroke-dasharray: 4 4; }
-.ccc-temperature-limit { stroke: var(--ccc-chart-alert); opacity: .6; }
-.ccc-trend-cursor { stroke: var(--ccc-chart-cursor); }
+.ccc-trend-caption { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 2px var(--ccc-space-2); font-size: var(--ccc-text-xs); color: var(--ccc-chart-label); }
+.ccc-trend-caption strong { color: var(--ccc-text); font-weight: 600; }
+.ccc-trend-grid { stroke: var(--ccc-chart-cursor); opacity: .5; }
+.ccc-trend-cursor { stroke: var(--ccc-chart-cursor); stroke-dasharray: 4 4; }
 .ccc-trend-tick { position: absolute; left: calc(100% + var(--ccc-space-2)); transform: translateY(-50%); color: var(--ccc-chart-label); font-size: var(--ccc-text-xs); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
-.ccc-trend-tick[data-limit] { color: var(--ccc-chart-alert); }
-.ccc-trend-plot { position: relative; min-width: 0; }
+.ccc-trend-plot { position: relative; min-width: 0; margin-inline-end: calc(var(--ccc-space-6) + var(--ccc-space-2) + var(--ccc-space-3)); }
 .ccc-trend-lines { display: block; width: 100%; height: 100%; }
-.ccc-trend-line { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.ccc-trend-marker, .ccc-trend-hover-point { position: absolute; width: var(--ccc-space-2); height: var(--ccc-space-2); border: var(--ccc-border-width) solid var(--ccc-content); border-radius: var(--ccc-radius-full); background: currentColor; transform: translate(-50%, -50%); }
-.ccc-trend-marker[data-hot], .ccc-trend-hover-point[data-hot] { background: var(--ccc-chart-alert); }
-.ccc-trend-marker[data-hot]:not([data-latest]) { width: var(--ccc-space-1); height: var(--ccc-space-1); opacity: .35; border: 0; }
+.ccc-trend-line { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.ccc-trend-marker, .ccc-trend-hover-point { position: absolute; width: var(--ccc-space-2); height: var(--ccc-space-2); border: var(--ccc-border-width) solid var(--ccc-content); border-radius: var(--ccc-radius-full); background: var(--ccc-series-to); transform: translate(-50%, -50%); }
 .ccc-trend-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ccc-text-muted); font-size: var(--ccc-text-xs); }
 .ccc-trend-hover { position: absolute; inset: 0; pointer-events: none; }
 .ccc-trend-tooltip {
@@ -180,17 +206,14 @@
 .ccc-trend-tooltip[data-side="start"] { inset-inline: 0 auto; }
 .ccc-trend-tooltip time { color: var(--ccc-chart-label); }
 @container ccc-control (max-width: 835px) { .ccc-meter-ring { --ccc-ring-diameter: var(--ccc-meter-ring-compact); } }
-@container ccc-control (min-width: 500px) {
-  .ccc-capacity-card .ccc-trend-chart { block-size: var(--ccc-chart-height-wide); }
-}
 @media (max-width: 560px) {
   .ccc-sensor-group { gap: var(--ccc-space-3); }
   .ccc-meter-ring { --ccc-ring-diameter: var(--ccc-meter-ring-compact); }
 }
 @media (forced-colors: active) {
-  .ccc-trend-line, .ccc-meter-ring-track, .ccc-processor-temp-track, .ccc-processor-frequency-line { stroke: CanvasText; }
-  .ccc-temperature-limit, .ccc-meter-ring-fill, .ccc-processor-temp-zone, .ccc-processor-temp-limit { stroke: Highlight; }
-  .ccc-processor-temp-point, .ccc-processor-frequency-point { fill: Highlight; }
-  .ccc-capacity-bar { forced-color-adjust: none; background: Canvas; outline: 1px solid CanvasText; }
-  .ccc-capacity-fill { background: Highlight; }
+  .ccc-telemetry-backdrop { display: none; }
+  .ccc-trend-line, .ccc-meter-ring-track { stroke: CanvasText; }
+  .ccc-meter-ring-fill { stroke: Highlight; }
+  .ccc-trend-area { fill: none; }
+  .ccc-trend-marker, .ccc-trend-hover-point { forced-color-adjust: none; background: CanvasText; border-color: Canvas; }
 }

@@ -2,6 +2,7 @@ import { configurationView, previewConfiguration } from "./configuration-review.
 import { editHotkeys, finishHotkeyEdit, hotkeyRestoreButton, openHotkeyDetails, openWorkspace, previewHotkeyRestore } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
+import { expectSolidPowerPaint } from "./power-paint.mjs";
 
 const panel = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
 const facts = page => page.getByRole("region", { name: "原厂低电量亮度事实与预览", exact: true });
@@ -38,6 +39,7 @@ test("计划亮度与事件目标使用有分母的比例环，草稿不写入",
     await expect(current.getByRole("meter", { name: label, exact: true })).toHaveAttribute("aria-valuenow", value);
     await expect(target.getByRole("meter", { name: label, exact: true })).toHaveAttribute("aria-valuenow", "0");
   }
+  await expectSolidPowerPaint(current.locator(".ccc-meter-ring-fill").first(), "stroke", "low-battery-brightness");
   expect(await calls(page, "apply_hotkeys")).toEqual([]);
   expect(await calls(page, "restore_low_battery_brightness")).toEqual([]);
 });

@@ -85,7 +85,7 @@ fn rgb_type_change_rejects_old_event_permission_without_any_output() {
     f.device.0.lock().unwrap().pages[2][4] = 6;
     assert!(f.lighting.brightness_event(&f.hal, &identity).is_err());
     assert!(f.device.0.lock().unwrap().events.is_empty());
-    assert!(f.lighting.read_profile(&f.hal).baseline.is_none());
+    assert!(!f.lighting.has_initial_snapshot());
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn valid_integer_abi_reports_sync_white_cache_without_device_commands_or_initial
             assert_eq!(s.pages[2][80], u8::from(level != 0));
             assert!(!s.events.iter().any(|event| event.starts_with("LIGHT:")));
         }
-        assert!(controller.read_profile(&hal).baseline.is_none());
+        assert!(!controller.has_initial_snapshot());
         assert!(!controller.restore(&hal).ok);
     }
 }
@@ -136,7 +136,7 @@ fn integer_echo_failure_and_out_of_range_never_overwrite_white_report_cache() {
         assert!(controller.brightness_event(&hal, &identity).is_err());
         assert_eq!(f.device.0.lock().unwrap().pages[2], before);
         assert!(f.device.0.lock().unwrap().events.is_empty());
-        assert!(controller.read_profile(&hal).baseline.is_none());
+        assert!(!controller.has_initial_snapshot());
     }
 }
 

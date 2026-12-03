@@ -42,7 +42,7 @@ impl Controller {
 impl Scope<'_> {
     pub(crate) fn capture(&self, hal: &Hal) -> Result<Option<Target>> {
         hal.with_dchu(|io| {
-            let family = super::super::build_profile(io, None).detected_family;
+            let family = super::super::build_profile(io).detected_family;
             if family == KeyboardFamily::None {
                 return Ok(None);
             }

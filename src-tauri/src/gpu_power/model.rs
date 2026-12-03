@@ -38,6 +38,7 @@ pub struct Target {
     pub enabled: bool,
     pub automatic_power_off: bool,
 }
+#[cfg(test)]
 impl Target {
     pub fn requested(enabled: bool) -> Self {
         Self {

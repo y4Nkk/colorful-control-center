@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { FAN_LABELS, type FanId, type ProfileSettings } from "../../api/client";
+import { SeriesGradient } from "../SeriesGradient";
 import { rpmStepPath } from "../control/rpmCurve";
 import { sameProfileValue } from "./profile-differences";
 
@@ -22,6 +24,7 @@ function curves(settings: ProfileSettings | null) {
 export function ProfileCurves({ settings, before, emptyMessage }: {
   settings: ProfileSettings; before?: ProfileSettings | null; emptyMessage?: string;
 }) {
+  const prefix = useId();
   const current = curves(before ?? null);
   const plots = curves(settings).flatMap(target => {
     const sameKind = current.find(item => item.id === target.id && item.kind === target.kind);
@@ -31,17 +34,24 @@ export function ProfileCurves({ settings, before, emptyMessage }: {
   return <div className="ccc-profile-curves">{plots.map(({ target, current }) => {
     const label = FAN_LABELS[target.id as FanId];
     const description = before === undefined ? "档案曲线" : current ? "当前与档案曲线" : "档案曲线 · 当前无可比曲线";
-    return <figure key={`${target.kind}-${target.id}`} data-fan={target.id}>
+    const gradient = `${prefix}-${target.kind}-${target.id}`;
+    const paint = `url(#${gradient})`;
+    return <figure key={gradient} data-palette={`profile-fan-${target.id}`}>
       <figcaption><strong>{label}</strong><span>{target.unit}</span></figcaption>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${label} ${description}`}>
+        <defs><SeriesGradient id={gradient} gradientUnits="userSpaceOnUse" x2="100" /></defs>
         <path className="ccc-trend-grid" d="M0 0H100 M0 25H100 M0 50H100 M0 75H100 M0 100H100"
           vectorEffect="non-scaling-stroke" aria-hidden="true" />
         {current && <path className="ccc-profile-curve-current" d={current.path} vectorEffect="non-scaling-stroke" />}
-        <path className="ccc-profile-curve-target" d={target.path} vectorEffect="non-scaling-stroke" />
+        <path className="ccc-profile-curve-target" d={target.path} stroke={paint} vectorEffect="non-scaling-stroke" />
       </svg>
       <div className="ccc-profile-curve-axis" aria-hidden="true"><span>0°C</span><span>100°C / 100%</span></div>
       {before !== undefined && <div className="ccc-profile-curve-key">
-        {current ? <><span data-curve="current">当前</span><span data-curve="target">档案</span></> : description}
+        {current ? <><span data-curve="current">当前</span><span>
+          <svg viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true">
+            <defs><SeriesGradient id={`${gradient}-key`} gradientUnits="userSpaceOnUse" x2="100" /></defs>
+            <path className="ccc-profile-curve-target" d="M0 1H100" stroke={`url(#${gradient}-key)`} vectorEffect="non-scaling-stroke" />
+          </svg>档案</span></> : description}
       </div>}
     </figure>;
   })}</div>;

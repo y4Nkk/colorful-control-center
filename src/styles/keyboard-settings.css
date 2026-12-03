@@ -1,0 +1,65 @@
+.ccc-keyboard-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ccc-space-3);
+}
+.ccc-keyboard-entry {
+  display: flex;
+  flex-direction: column;
+  container: keyboard-entry / inline-size;
+  min-inline-size: 0;
+  gap: var(--ccc-space-2);
+  padding: var(--ccc-space-4);
+}
+.ccc-keyboard-entry-art {
+  display: block;
+  flex: none;
+  inline-size: 100%;
+  block-size: clamp(3.5rem, 25cqw, 5.75rem);
+  margin-block-start: auto;
+}
+.ccc-keyboard-entry > .ccc-group-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(54%);
+  align-items: start;
+  gap: var(--ccc-space-2);
+}
+.ccc-keyboard-entry > .ccc-group-heading .ccc-panel-title { min-block-size: 0; font-size: var(--ccc-text-md); }
+.ccc-keyboard-entry .ccc-group-description { min-inline-size: 0; overflow-wrap: anywhere; }
+.ccc-keyboard-entry > .ccc-group-heading > .ccc-module-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: end;
+  align-items: start;
+  min-inline-size: 0;
+  margin-inline-start: 0;
+}
+.ccc-keyboard-entry > .ccc-group-heading > .ccc-module-tools > button {
+  grid-column: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ccc-keyboard-entry > .ccc-group-heading > .ccc-module-tools > .ccc-keyboard-entry-info {
+  grid-column: 2;
+  grid-row: 1;
+}
+.ccc-keyboard-settings-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ccc-space-1) var(--ccc-space-2); }
+.ccc-keyboard-dialog-fields { display: grid; min-inline-size: 0; gap: var(--ccc-space-3); container: ccc-control / inline-size; }
+
+@container keyboard-entry (max-width: 17rem) {
+  .ccc-keyboard-entry > .ccc-group-heading { grid-template-columns: minmax(0, 1fr) fit-content(60%); }
+  .ccc-keyboard-entry > .ccc-group-heading > .ccc-module-tools { grid-template-columns: minmax(0, 1fr); }
+  .ccc-keyboard-entry > .ccc-group-heading > .ccc-module-tools > button:not(.ccc-keyboard-entry-info) {
+    padding-inline: var(--ccc-space-2);
+  }
+  .ccc-keyboard-entry > .ccc-group-heading > .ccc-module-tools > .ccc-keyboard-entry-info { grid-column: 1; }
+}
+
+@container ccc-control (max-width: 43rem) {
+  .ccc-keyboard-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .ccc-keyboard-entry { padding-inline: var(--ccc-space-3); }
+}
+
+@media (forced-colors: active) {
+  .ccc-keyboard-entry-art { display: none; }
+}

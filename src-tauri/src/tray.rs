@@ -93,7 +93,7 @@ pub(crate) fn bind_window(app: &AppHandle) {
                     shutdown::request();
                 } else {
                     match close.hide() {
-                        Ok(()) => monitoring::window_changed(app),
+                        Ok(()) => monitoring::wake(app),
                         Err(error) => log::error!("[tray] 隐藏失败：{error}"),
                     }
                 }
@@ -112,7 +112,7 @@ pub(crate) fn show_main(app: &AppHandle) {
     {
         let _ = window.show();
         let _ = window.unminimize();
-        monitoring::window_changed(app);
+        monitoring::wake(app);
         let _ = window.set_focus();
     }
 }

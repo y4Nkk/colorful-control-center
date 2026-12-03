@@ -1,7 +1,6 @@
 import type { KeyboardZone, LightingOptionsValues, TopCoverValues } from "../../api/client";
 import { hexOf } from "../../lib/color";
 export const booleanText = (value: boolean) => value ? "开启" : "关闭";
-export const timerText = (value: LightingOptionsValues["idleTimer"]) => value.enabled ? `${value.seconds} 秒后关灯` : `不自动关灯（预设 ${value.seconds} 秒）`;
 export const zoneText = (value: KeyboardZone) => `${value.enabled ? "开启" : "关闭"} · ${hexOf(value.color).toUpperCase()}`;
 export const topCoverText = (value: TopCoverValues) => `${value.brightness === 0 ? "关闭" : `亮度${value.brightness}级`} · ${hexOf(value.color).toUpperCase()}`;
 
@@ -16,6 +15,12 @@ export type LightingOptionsDraft = Omit<LightingOptionsValues, "idleTimer"> & { 
 
 export function idleTimerDraft({ enabled, seconds }: LightingOptionsValues["idleTimer"]): IdleTimerDraft {
   return { enabled, hours: Math.floor(seconds / 3600), minutes: Math.floor(seconds % 3600 / 60), seconds: seconds % 60 };
+}
+
+export function timerText(value: LightingOptionsValues["idleTimer"]) {
+  const { hours, minutes, seconds } = idleTimerDraft(value);
+  const duration = [hours && `${hours} 小时`, minutes && `${minutes} 分钟`, seconds && `${seconds} 秒`].filter(Boolean).join(" ") || "0 秒";
+  return value.enabled ? `${duration}后关灯` : `不自动关灯（预设 ${duration}）`;
 }
 
 export function idleTimeFieldValid(value: number | "", max: number) {
@@ -33,7 +38,6 @@ export function lightingOptionChanges(current: LightingOptionsValues, target: Li
     facts.push({ label: "开机灯效覆盖", before: booleanText(current.bootOverride), after: booleanText(target.bootOverride) });
   }
   if (current.logo && target.logo) facts.push({ label: "Logo 灯", before: zoneText(current.logo), after: zoneText(target.logo) });
-  if (current.lightBar && target.lightBar) facts.push({ label: "灯条", before: zoneText(current.lightBar), after: zoneText(target.lightBar) });
   if (current.topCover && target.topCover) facts.push({ label: "独立顶盖", before: topCoverText(current.topCover), after: topCoverText(target.topCover) });
   return facts.filter(({ before, after }) => before !== after).map(({ label, before, after }) => ({ label, value: `${before} → ${after}` }));
 }

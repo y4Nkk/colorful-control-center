@@ -5,7 +5,6 @@ pub(super) enum Part {
     Timer,
     Boot,
     Logo,
-    LightBar,
     TopCover,
 }
 pub(super) fn changes(before: &Snapshot, after: &Snapshot) -> Result<Vec<Part>> {
@@ -14,7 +13,6 @@ pub(super) fn changes(before: &Snapshot, after: &Snapshot) -> Result<Vec<Part>> 
         (a.idle_timer != b.idle_timer, Part::Timer),
         (a.boot_override != b.boot_override, Part::Boot),
         (a.logo != b.logo, Part::Logo),
-        (a.light_bar != b.light_bar, Part::LightBar),
         (a.top_cover != b.top_cover, Part::TopCover),
     ]
     .into_iter()
@@ -29,7 +27,6 @@ fn patches(target: &Snapshot, parts: &[Part]) -> Vec<Patch> {
                 Part::Timer => (36, 4),
                 Part::Boot => (7, 1),
                 Part::Logo => (100, 4),
-                Part::LightBar => (104, 4),
                 Part::TopCover => (100, 4),
             };
             Patch::new(offset, target.page[offset..offset + length].to_vec())
@@ -56,16 +53,12 @@ pub(super) fn commands(target: &Snapshot, parts: &[Part]) -> Result<Vec<(i32, u3
                 0x1E00_0000 | u32::from(values.boot_override.context("开机覆盖不支持")?),
             )),
             Part::TopCover => (),
-            Part::Logo | Part::LightBar => {
-                let (selector, zone) = match part {
-                    Part::Logo => (0xF6, values.logo),
-                    _ => (0xF3, values.light_bar),
-                };
+            Part::Logo => {
                 words.push((
                     103,
                     encode_zone_color(
-                        selector,
-                        zone.context("外围灯区不支持")?.color,
+                        0xF6,
+                        values.logo.context("Logo 灯不支持")?.color,
                         Some(target.caps.keyboard_type),
                     ),
                 ));
@@ -74,7 +67,7 @@ pub(super) fn commands(target: &Snapshot, parts: &[Part]) -> Result<Vec<(i32, u3
         }
     }
     if mask {
-        for at in [80, 84, 88, 92, 96, 104] {
+        for at in [80, 84, 88, 92, 96] {
             if target.page[at] > 1 {
                 bail!("全局灯光开关未知，未写入");
             }
@@ -82,15 +75,16 @@ pub(super) fn commands(target: &Snapshot, parts: &[Part]) -> Result<Vec<(i32, u3
         if !target.caps.top_cover && target.page[100] > 1 {
             bail!("Logo保存开关未知，未写入");
         }
-        let block = SavedBlock::from_bytes(target.page[32..108].to_vec())?;
+        let block =
+            SavedBlock::from_bytes(target.page[BLOCK_OFFSET..BLOCK_OFFSET + BLOCK_LEN].to_vec())?;
         words.push((
             103,
             encode_onoff_mask(
                 &block,
                 &block.snapshot().zones,
                 target.page[80] != 0,
-                target.caps.light_bar,
-            ),
+                target.caps.ordinary_light_bar,
+            )?,
         ));
     }
     if parts.iter().any(|part| matches!(part, Part::TopCover)) {
@@ -196,9 +190,6 @@ pub(super) fn restore(
     }
     if target.caps.logo {
         parts.push(Part::Logo);
-    }
-    if target.caps.light_bar {
-        parts.push(Part::LightBar);
     }
     if target.caps.top_cover {
         parts.push(Part::TopCover);

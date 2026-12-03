@@ -1,5 +1,5 @@
 import { availableAction, configurationView, previewConfiguration, submitConfiguration } from "./configuration-review.mjs";
-import { openPowerArea } from "./workspace.mjs";
+import { openPowerArea, openPowerProfileEditor, closePowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 
@@ -22,7 +22,7 @@ async function enable(page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: MOCK_IPC });
   await page.addInitScript(() => { window.__uiFixture.profile.settings.pl1W = 55; });
-  await page.goto("/"); await openPowerArea(page, "电源设置");
+  await page.goto("/"); await openPowerProfileEditor(page);
   await expect(panel(page)).toContainText("保存一条规则后可开启自动档案");
 });
 
@@ -69,6 +69,44 @@ test("暂停和停用保留已授权规则，继续直接核对保存绑定", as
   await expect(master).not.toBeChecked();
   expect((await calls(page, "set_power_profile_policy_enabled")).map(call => call.args.enabled)).toEqual([true, true, false]);
   expect(await calls(page, "apply_profile")).toHaveLength(0);
+});
+
+test("旧版正常档案保留自动授权，档案变更后必须重新确认", async ({ page }) => {
+  const legacyDigest = await page.evaluate(async () => {
+    const data = window.__uiFixture;
+    const [profile] = await window.__TAURI_INTERNALS__.invoke("list_profiles");
+    const digest = "a".repeat(64);
+    data.legacyBindingDigests = { [profile.revision]: digest };
+    data.powerPolicy.record.ac = { profile: profile.name, digest, mode: null };
+    return digest;
+  });
+  await closePowerProfileEditor(page);
+  await openPowerArea(page, "配置档案");
+  await openPowerProfileEditor(page);
+  const p = panel(page);
+  const master = p.getByRole("switch", { name: "启用自动档案", exact: true });
+  const pause = p.getByRole("button", { name: "暂停自动应用", exact: true });
+  const resume = p.getByRole("button", { name: "继续自动应用", exact: true });
+  const stale = p.getByText("档案有更新，请核对并保存规则", { exact: true });
+  await expect(p.getByRole("combobox", { name: "插电时", exact: true })).toHaveText("隔离档案");
+  await expect(master).toBeEnabled();
+  await master.check();
+  await pause.click();
+  await expect(resume).toBeEnabled();
+  await resume.click();
+  await expect(pause).toBeEnabled();
+  await expect(stale).toHaveCount(0);
+  await expect(alert(page, "内容已变化")).toHaveCount(0);
+  expect((await calls(page, "set_power_profile_policy_enabled")).map(({ args }) => args.expected.ac.digest)).toEqual([legacyDigest, legacyDigest]);
+  expect(await calls(page, "save_power_profile_policy")).toHaveLength(0);
+
+  await pause.click();
+  await page.evaluate(() => { window.__uiFixture.profile.settings.pl1W = 77; });
+  await closePowerProfileEditor(page);
+  await openPowerArea(page, "配置档案");
+  await openPowerProfileEditor(page);
+  await expect(stale).toBeVisible();
+  await expect(resume).toBeDisabled();
 });
 
 test("恢复初始规则单独预览确认并暂停，不恢复硬件现值", async ({ page }) => {
@@ -151,11 +189,19 @@ test("外部策略变化需要重读，重读不自动接受其启用意图", as
   expect(await calls(page, "apply_profile")).toHaveLength(0);
 });
 
-test("共用档案卡和触发条件在宽窄窗口与深浅主题下保持边界", async ({ page }) => {
+test("电源卡片按逻辑成对，档案触发摘要在宽窄窗口与深浅主题下重排", async ({ page }) => {
+  await closePowerProfileEditor(page);
   const group = page.getByRole("region", { name: "档案应用", exact: true });
+  const region = name => page.getByRole("region", { name, exact: true });
+  const pairs = [["Windows 电源计划", "供电自动切换"], ["Windows 定时节能", "电池节能计划"],
+    ["外设接口按需休眠", "网络驱动策略"]];
+  const positions = items => items.map(item => {
+    const { left, right, top, bottom } = item.getBoundingClientRect();
+    return { left, right, top, bottom };
+  });
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-    for (const width of [360, 640, 1000, 1440]) {
+    for (const width of [360, 1440]) {
       await page.setViewportSize({ width, height: 960 });
       await group.scrollIntoViewIfNeeded();
       const geometry = await group.evaluate(el => ({
@@ -163,18 +209,25 @@ test("共用档案卡和触发条件在宽窄窗口与深浅主题下保持边�
       }));
       expect(geometry.scroll).toBeLessThanOrEqual(geometry.width + 1);
       expect(parseFloat(geometry.border)).toBeGreaterThan(0);
-      const controls = group.getByRole("combobox");
-      await expect(controls).toHaveCount(4);
-      const positions = await controls.evaluateAll(items => items.map(item => {
-        const { left, right, top } = item.getBoundingClientRect();
-        return { left, right, top };
-      }));
-      for (const [index, position] of positions.slice(1).entries()) {
-        expect(position.top).toBeGreaterThan(positions[index].top);
-        expect(Math.abs(position.left - positions[0].left)).toBeLessThanOrEqual(1);
-        expect(Math.abs(position.right - positions[0].right)).toBeLessThanOrEqual(1);
+      const tiles = await group.getByLabel("当前档案规则").locator(".ccc-fact-row").evaluateAll(positions);
+      expect(tiles).toHaveLength(4);
+      expect(tiles[1].top).toBeCloseTo(tiles[0].top, 0);
+      if (width === 1440) expect(tiles[3].top).toBeCloseTo(tiles[0].top, 0);
+      else {
+        expect(tiles[2].top).toBeGreaterThan(tiles[0].bottom);
+        expect(tiles[2].left).toBeCloseTo(tiles[0].left, 0);
       }
-      if (width === 1000) await group.screenshot({ path: `target/ui-check/power-profile-policy-${theme}.png` });
+      for (const [first, second] of pairs) {
+        const [a, b] = await Promise.all([region(first).boundingBox(), region(second).boundingBox()]);
+        if (width === 1440) {
+          expect(a.y).toBeCloseTo(b.y, 0);
+          expect(a.height).toBeCloseTo(b.height, 0);
+          expect(b.x).toBeGreaterThan(a.x + a.width);
+        } else {
+          expect(a.x).toBeCloseTo(b.x, 0);
+          expect(b.y).toBeGreaterThan(a.y + a.height);
+        }
+      }
     }
   }
 });

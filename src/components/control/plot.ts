@@ -29,9 +29,7 @@ function hasReading(point: TimePoint | undefined): point is TimePoint & { value:
   return point?.value != null && Number.isFinite(point.value);
 }
 
-export function timeTrace(points: readonly TimePoint[], domain: ScaleDomain, start: number, span: number, maxGapMs: number,
-  highlight?: (value: number) => boolean,
-) {
+export function timeTrace(points: readonly TimePoint[], domain: ScaleDomain, start: number, span: number, maxGapMs: number) {
   const y = valuePct(domain);
   const segments: { path: string; firstX: number; lastX: number }[] = [];
   const positions: PlotPoint[] = [];
@@ -53,7 +51,7 @@ export function timeTrace(points: readonly TimePoint[], domain: ScaleDomain, sta
     }
     path.push(`${joinsPrevious ? "L" : "M"}${x.toFixed(3)} ${height.toFixed(3)}`);
     if (!joinsNext) segments.push({ path: path.join(" "), firstX, lastX: x });
-    if ((!joinsPrevious && !joinsNext) || index === points.length - 1 || highlight?.(point.value)) {
+    if ((!joinsPrevious && !joinsNext) || index === points.length - 1) {
       markers.push(position);
     }
   });

@@ -49,8 +49,7 @@ fn options(kind: u8) -> lighting::options::Target {
     let rgb = kind != 1;
     serde_json::from_value(serde_json::json!({"keyboardType":kind,"values":{
         "idleTimer":{"enabled":true,"seconds":65},"bootOverride":true,
-        "logo": if rgb { Some(serde_json::json!({"enabled":false,"color":{"r":0,"g":255,"b":0}})) } else { None },
-        "lightBar": if rgb { Some(serde_json::json!({"enabled":true,"color":{"r":0,"g":0,"b":255}})) } else { None }
+        "logo": if rgb { Some(serde_json::json!({"enabled":false,"color":{"r":0,"g":255,"b":0}})) } else { None }
     }})).unwrap()
 }
 fn targets(kind: u8) -> ProfileSettings {
@@ -68,7 +67,13 @@ fn capture_disk_and_json_keep_keyboard_flags_and_disabled_nonzero_light_level() 
         let f = Fixture::new();
         setup(&f, kind);
         f.device.0.lock().unwrap().pages[2][80] = 0;
-        let captured = crate::profiles::capture_current(&f.hal, &f.gpu, f.devices(), &crate::profiles::ProfileGroup::ALL).unwrap();
+        let captured = crate::profiles::capture_current(
+            &f.hal,
+            &f.gpu,
+            f.devices(),
+            &crate::profiles::ProfileGroup::ALL,
+        )
+        .unwrap();
         assert_eq!(captured.keyboard.as_ref().unwrap().fn_locked, Some(false));
         let target = captured.keyboard_lighting.as_ref().unwrap();
         assert!(!target.enabled);
@@ -145,11 +150,63 @@ fn combined_targets_allow_planned_shared_field_changes_and_use_current_periphera
             .filter(|s| s.starts_with("LIGHT:103:e0"))
             .last()
             .unwrap(),
-        "LIGHT:103:e0079001"
+        "LIGHT:103:e0071001"
+    );
+    assert_eq!(&state.pages[2][104..108], &original[104..108]);
+    assert!(
+        !state
+            .events
+            .iter()
+            .any(|event| event.starts_with("LIGHT:103:f3"))
     );
     for at in [33, 34, 41, 42, 43, 96, 97, 98, 99, 108, 126] {
         assert_eq!(state.pages[2][at], original[at]);
     }
+}
+
+#[test]
+fn migrated_ordinary_light_bar_file_only_executes_the_remaining_lighting_options() {
+    use crate::profiles::application::{Controller, Origin, Runtime};
+
+    let f = Fixture::new();
+    setup(&f, 6);
+    let original = f.device.0.lock().unwrap().pages[2];
+    let root = tempfile::tempdir().unwrap();
+    let source = r#"{"version":1,"name":"已保存灯光","savedAtMs":1,"settings":{
+        "lightingOptions":{"keyboardType":6,"values":{"idleTimer":{"enabled":true,"seconds":65},
+        "bootOverride":true,"logo":{"enabled":false,"color":{"r":0,"g":255,"b":0}},
+        "lightBar":{"enabled":true,"color":{"r":1,"g":2,"b":3}}}}}}"#;
+    let file = crate::profiles::import(source).unwrap();
+    std::fs::write(root.path().join("已保存灯光.json"), source).unwrap();
+    let report = Controller::default()
+        .begin(
+            Runtime {
+                origin: Origin::Manual,
+                permission: None,
+                hal: &f.hal,
+                gpu: &f.gpu,
+                devices: f.devices(),
+                dir: root.path(),
+            },
+            &file,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(report.targets_applied);
+
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(&state.pages[2][36..40], &[1, 0, 1, 5]);
+    assert_eq!(&state.pages[2][100..104], &[0, 0, 255, 0]);
+    assert_eq!(&state.pages[2][104..108], &original[104..108]);
+    assert!(
+        !state
+            .events
+            .iter()
+            .any(|event| event.starts_with("LIGHT:103:f3"))
+    );
 }
 
 #[test]

@@ -3,23 +3,22 @@ import { onHardwareControlsChanged } from "../api/client";
 import { useProfileApplicationState } from "./profile-application";
 
 const CONTROL_REFRESH = {
-  mode: ["cooling", "power", "gpu", "dust"],
-  options: ["mode", "power", "dust"],
+  mode: ["cooling", "power", "gpu"],
+  options: ["mode", "power"],
   gpu: ["mode"],
-  fan: ["mode", "dust"],
-  dust: ["mode", "cooling"],
+  fan: ["mode"],
 } as const;
 
 export function useControlModel() {
   const [deviceRevision, setDeviceRevision] = useState(0);
-  const [revisions, setRevisions] = useState({ cooling: 0, power: 0, gpu: 0, mode: 0, dust: 0 });
+  const [revisions, setRevisions] = useState({ cooling: 0, power: 0, gpu: 0, mode: 0 });
   const application = useProfileApplicationState().report;
   const applicationPhase = application ? `${application.id}:${application.revision}` : null;
   const observedApplication = useRef(applicationPhase);
   const refreshAll = useCallback(() => {
     setDeviceRevision(previous => previous + 1);
     setRevisions(previous => ({ cooling: previous.cooling + 1, power: previous.power + 1, gpu: previous.gpu + 1,
-      mode: previous.mode + 1, dust: previous.dust + 1 }));
+      mode: previous.mode + 1 }));
   }, []);
   useEffect(() => {
     if (observedApplication.current === applicationPhase) return;
@@ -40,7 +39,7 @@ export function useControlModel() {
     for (const domain of CONTROL_REFRESH[source]) next[domain] += 1;
     return next;
   }), []);
-  return { deviceRevision, revisions, refreshAll, refreshSystemPolicy, refreshAfterControl, setRevisions };
+  return { deviceRevision, revisions, refreshAll, refreshSystemPolicy, refreshAfterControl };
 }
 
 export type ControlModel = ReturnType<typeof useControlModel>;

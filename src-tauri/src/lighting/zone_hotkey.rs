@@ -14,7 +14,7 @@ impl LightingController {
         }
         let mut scope = self.scope()?;
         let _gate = hal.begin_write()?;
-        let profile = hal.with_dchu(|d| Ok(build_profile(d, None)))?;
+        let profile = hal.with_dchu(|d| Ok(build_profile(d)))?;
         if identity(&profile)? != expected {
             bail!("键盘类型已变化，请重新确认分区热键");
         }

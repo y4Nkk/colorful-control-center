@@ -9,9 +9,9 @@
 //! - `devices`：显示模式读取、内存试用状态、原厂独显电源、MUX模式及选择记录与恢复
 //! - `peripheral_battery`：已连接外设及外设电量的只读快照
 //! - `fans`：固件曲线/软件自由曲线/模式/偏移（薄委托 → fanctl）
-//! - `dust`：固件除尘启动、真实状态及定时计划与恢复
 //! - `power`：功耗墙/电压偏移、原厂模式、Turbo风扇/DTT选项及 Windows 电源计划（薄委托 → powerctl）
 //! - `supply_mode`：原厂六条件供电模式预览、启用、暂停、继续、初始恢复和无效记录归档
+//! - `power_budget`：插电 CPU／GPU 功耗分配的读取、预览、确认与恢复
 //! - `gpu`：NVAPI 偏移与原始基线恢复
 //! - `lighting`：键盘静态/动态/多区灯效、按键响应、闲置/开机、外围灯区与恢复
 //! - `lightbar`：X170独立灯条HID模式、亮度及恢复
@@ -37,7 +37,6 @@ pub(crate) mod app_update;
 pub(crate) mod battery;
 pub(crate) mod calibration;
 pub(crate) mod devices;
-pub(crate) mod dust;
 pub(crate) mod fans;
 pub(crate) mod gpu;
 pub(crate) mod hardware;
@@ -53,6 +52,7 @@ pub(crate) mod osd;
 pub(crate) mod peripheral_battery;
 pub(crate) mod platform;
 pub(crate) mod power;
+pub(crate) mod power_budget;
 pub(crate) mod preferences;
 pub(crate) mod profile_policy;
 pub(crate) mod profiles;

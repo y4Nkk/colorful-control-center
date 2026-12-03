@@ -14,6 +14,21 @@ export async function invokeDisplay(data, command, args) {
     return profile;
   }
   switch (command) {
+    case "read_display_brightness": {
+      if (args.device !== "DISPLAY1") return { kind: "external" };
+      const brightness = data.displayBrightness ??= { panel: "isolated-brightness-panel", current: 60, levels: [0, 20, 40, 60, 80, 100] };
+      return data.brightnessUnavailable ? { kind: "unavailable" } : { kind: "ready", brightness: structuredClone(brightness) };
+    }
+    case "apply_display_brightness": {
+      if (data.display.pending) throw new Error("亮度没有调整成功");
+      const { device, panel, expectedCurrent, target } = args.request;
+      const brightness = data.displayBrightness;
+      if (device !== "DISPLAY1" || brightness?.panel !== panel || brightness.current !== expectedCurrent
+        || !brightness.levels.includes(target)) throw new Error("亮度没有调整成功");
+      if (data.brightnessFault) throw new Error(data.brightnessFault);
+      brightness.current = target;
+      return null;
+    }
     case "read_display_modes":
     case "read_automatic_display_trial": {
       const automaticOnly = command === "read_automatic_display_trial";

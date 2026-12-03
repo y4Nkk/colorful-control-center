@@ -62,10 +62,6 @@ pub struct FanPointSet {
     pub d2_pct: f64,
     pub t3: f64,
     pub d3_pct: f64,
-    #[serde(skip)]
-    t4: u8,
-    #[serde(skip)]
-    d4: u8,
 }
 
 #[derive(Clone, Serialize)]
@@ -86,7 +82,6 @@ pub struct FanProfile {
     pub offset_pct: Option<u8>,
     pub offset_slot: Option<usize>,
     pub offset_blocked_reason: Option<String>,
-    pub can_restore: bool,
     pub fans: Vec<FanPointSet>,
     pub warnings: Vec<String>,
     pub safety_status: String,
@@ -152,7 +147,6 @@ pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
         offset_pct: None,
         offset_slot: None,
         offset_blocked_reason: None,
-        can_restore: false,
         fans,
         warnings: if supported {
             vec![]
@@ -184,8 +178,6 @@ fn decode_points(package: &[u8; 256], bitmap: u8) -> Vec<FanPointSet> {
             d2_pct: f64::from(oem_duty_percent(package[at + 3])),
             t3: f64::from(package[at + 4]),
             d3_pct: f64::from(oem_duty_percent(package[at + 5])),
-            t4: package[at + 6],
-            d4: package[at + 7],
         });
     }
     fans
@@ -257,37 +249,6 @@ pub(super) fn edit_package(
         live[slopes..slopes + 6].copy_from_slice(&edits[slopes..slopes + 6]);
     }
     live
-}
-
-pub(super) fn live_page_patches(profile: &FanProfile, package: &[u8; 256]) -> Vec<Patch> {
-    let mut patches = Vec::new();
-    for (index, fan) in profile
-        .fans
-        .iter()
-        .enumerate()
-        .filter(|(_, fan)| fan.present)
-    {
-        let (duty, temp, slope) = oem_page4_offsets(index);
-        let start = 14 + index * 6;
-        let mut slopes = package[start..start + 6].to_vec();
-        for word in slopes.chunks_exact_mut(2) {
-            word.swap(0, 1);
-        }
-        patches.extend([
-            Patch::new(
-                duty,
-                [
-                    fan.d1_pct as u8,
-                    fan.d2_pct as u8,
-                    fan.d3_pct as u8,
-                    oem_duty_percent(fan.d4),
-                ],
-            ),
-            Patch::new(temp, [fan.t1 as u8, fan.t2 as u8, fan.t3 as u8, fan.t4]),
-            Patch::new(slope, slopes),
-        ]);
-    }
-    patches
 }
 
 pub fn page_patches(inputs: &[Option<OemFanCurveInput>; 3]) -> Vec<Patch> {

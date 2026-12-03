@@ -59,16 +59,14 @@ export function ProfilesWorkspace({ active, requestedProfile, onOpenRules }: {
     }} />
     {!editor && !copy && actionError && <p className="ccc-control-error" role="alert">{actionError}</p>}
     {!editor && !copy && <OemConflictAction issues={[actionError]} disabled={model.busy} onClosed={model.retry} />}
-    <div className="ccc-profile-layout" data-preview-open={!!(target || imported) || undefined}>
-      <ProfileIndex model={model} previewId={previewId} selectedRow={selectedRow} onSelect={select} actions={<>
+    <ProfileIndex model={model} previewId={previewId} selectedRow={selectedRow} onSelect={select}
+      preview={<ProfilePreviewPane id={previewId} heading={heading} model={model} onUpdate={startEditor} onPersist={persist}
+        onOpenRules={onOpenRules} onDismiss={dismiss} onCopy={file => { model.clearError(); setCopy(file); }} />} actions={<>
         <Button ref={saveTrigger} icon="add" variant="secondary" size="compact" disabled={model.busy || model.status === "loading"}
           onClick={() => startEditor(null)}>保存当前配置</Button>
         <Button ref={importTrigger} icon="upload" variant="ghost" size="compact" disabled={model.busy}
           onClick={() => fileInput.current?.click()}>导入档案</Button>
       </>} />
-      <ProfilePreviewPane id={previewId} heading={heading} model={model} onUpdate={startEditor} onPersist={persist}
-        onOpenRules={onOpenRules} onDismiss={dismiss} onCopy={file => { model.clearError(); setCopy(file); }} />
-    </div>
     {editor && <ProfileSaveDialog updating={editor.updating} profiles={model.profiles}
       rules={model.rules} rulesLoading={model.rulesLoading} rulesError={model.rulesError} busy={model.busy} error={model.error}
       onClose={closeEditor}
@@ -93,7 +91,7 @@ function useProfilePreviewFocus(visible: boolean, loading: boolean, imported: Pr
       focusNextPreview.current = false;
       heading.current.focus({ preventScroll: true });
     } else if (loading || document.activeElement !== heading.current) return;
-    heading.current.scrollIntoView({ block: "start", inline: "nearest" });
+    heading.current.scrollIntoView({ block: fromTray ? "start" : "nearest", inline: "nearest" });
   }, [visible, loading, imported, requested, target]);
   return { heading, focusNextPreview };
 }

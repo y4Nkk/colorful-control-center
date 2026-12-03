@@ -1,5 +1,5 @@
 .ccc-group-heading { column-gap: var(--ccc-space-3); }
-.ccc-group-heading:has(> .ccc-group-copy > .ccc-group-description) { align-items: flex-start; }
+.ccc-group-heading:has(> .ccc-group-copy > .ccc-panel-title + .ccc-group-description) { align-items: flex-start; }
 .ccc-group-copy { display: grid; flex: 1 1 min(100%, 8rem); min-inline-size: 0; gap: var(--ccc-space-1); }
 .ccc-group-copy > .ccc-panel-title { min-block-size: var(--ccc-control-height-compact); }
 .ccc-group-copy[data-icon] > .ccc-group-description { margin-inline-start: calc(var(--ccc-icon-size) + var(--ccc-space-2)); }

@@ -178,7 +178,6 @@ fn exact_oem_status_codes_are_notifications_with_original_polarity() {
         (223, Notice::SilentMode(false)),
         (234, Notice::MobileNetwork(false)),
         (235, Notice::MobileNetwork(true)),
-        (64, Notice::DustRunning),
         (58, Notice::TurboFan),
         (240, Notice::Charger(true)),
         (241, Notice::Charger(false)),
@@ -301,7 +300,7 @@ fn keyboard_switch_events_keep_white_rule_and_have_no_mode_cooldown() {
     }
     for (code, expected) in [
         (62, None),
-        (64, Some(Action::Notify(Notice::DustRunning))),
+        (64, None),
         (138, Some(Action::KeyboardBrightnessEvent)),
         (142, None),
     ] {

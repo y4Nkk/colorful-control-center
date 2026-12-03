@@ -1,34 +1,22 @@
-import { useId } from "react";
+import { HardwareMaterialArtwork } from "./HardwareMaterialArtwork";
 
-export function AirplaneArtwork() {
-  const id = `ccc-airplane-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  return <svg className="ccc-airplane-artwork" viewBox="0 0 96 64" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id={`${id}-upper-wing`} x1=".08" y1=".58" x2=".94" y2=".15">
-        <stop stopColor="var(--ccc-display-art-metal-light)" />
-        <stop offset=".65" stopColor="var(--ccc-display-art-ice)" />
-        <stop offset="1" stopColor="var(--ccc-display-art-blue)" />
-      </linearGradient>
-      <linearGradient id={`${id}-lower-wing`} x1=".32" y1="1" x2=".8" y2="0">
-        <stop stopColor="var(--ccc-display-art-depth)" />
-        <stop offset=".48" stopColor="var(--ccc-display-art-blue)" />
-        <stop offset="1" stopColor="var(--ccc-display-art-ice)" />
-      </linearGradient>
-      <radialGradient id={`${id}-shadow`}>
-        <stop stopColor="var(--ccc-hardware-art-black)" stopOpacity=".18" />
-        <stop offset="1" stopColor="var(--ccc-hardware-art-black)" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    <ellipse cx="51" cy="58" rx="31" ry="4" fill={`url(#${id}-shadow)`} />
-    <g strokeLinejoin="round">
-      <path d="M41 35.5 87 10 51 44 44 51.5Z" fill="var(--ccc-display-art-depth)" />
-      <path d="M44 51.5 49 41 55 47Z" fill="var(--ccc-hardware-art-metal-shade)" />
-      <path d="M9 25 87 10 41 35.5Z" fill={`url(#${id}-upper-wing)`}
-        stroke="var(--ccc-display-art-blue)" strokeOpacity=".5" strokeWidth=".8" />
-      <path d="M49 41 87 10 60 55Z" fill={`url(#${id}-lower-wing)`}
-        stroke="var(--ccc-display-art-blue)" strokeOpacity=".7" strokeWidth=".8" />
-      <path d="M10 25 87 10 49 41" fill="none" stroke="var(--ccc-hardware-art-highlight)"
-        strokeOpacity=".7" strokeWidth="1.2" strokeLinecap="round" />
+const airframe = "M60 7c5 0 7 6 7 12v13l28 17v8l-28-8v13l11 7v5l-18-4-18 4v-5l11-7V49l-28 8v-8l28-17V19c0-6 2-12 7-12Z";
+
+export function AirplaneArtwork({ enabled }: { enabled: boolean | null }) {
+  const state = enabled === null ? "unknown" : enabled ? "on" : "off";
+  return <HardwareMaterialArtwork className="ccc-airplane-artwork" viewBox="0 0 120 84"
+    device="airplane" state={state}>{paint => <>
+    <ellipse data-material-shadow="" cx="65" cy="71" rx="39" ry="7" fill={paint.shadow} />
+    {enabled && <path data-airplane-trail="" data-material-signal="" d="m15 56 12-9m-6 18 15-11"
+      fill="none" strokeWidth="2.5" strokeLinecap="round" />}
+    <g transform="rotate(40 60 42)">
+      <path d={airframe} transform="translate(2 4)" fill="var(--material-deep)" />
+      <path d={airframe} fill={enabled ? paint.face : paint.metal}
+        stroke="var(--material-deep)" strokeWidth="1" strokeLinejoin="round"
+        strokeDasharray={enabled === null ? "3 3" : undefined} />
+      <path d="M58 19c1-4 3-4 4 0v7h-4Z" fill={paint.glass} />
+      <path d="M58 30v25m-29-3 23-11m15 0 22 11" fill="none"
+        stroke="var(--ccc-hardware-art-highlight)" strokeWidth="1.4" opacity=".85" />
     </g>
-  </svg>;
+  </>}</HardwareMaterialArtwork>;
 }

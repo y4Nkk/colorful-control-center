@@ -64,6 +64,28 @@
 .ccc-segmented-option:has(.ccc-radio:disabled) { cursor: not-allowed; opacity: 0.5; }
 .ccc-segmented[aria-busy="true"] .ccc-segmented-option[data-pending] .ccc-radio:enabled { cursor: progress; }
 
+.ccc-segmented[data-layout="tiles"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+  align-content: start;
+  gap: var(--ccc-space-2);
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+.ccc-segmented[data-layout="tiles"] > .ccc-segmented-option {
+  justify-content: start;
+  padding: var(--ccc-space-2);
+  border: var(--ccc-border);
+  background: var(--ccc-content-muted);
+  text-align: start;
+}
+.ccc-segmented[data-layout="tiles"] > .ccc-segmented-option:has(.ccc-radio:checked) {
+  border-color: var(--ccc-action-ink);
+  background: color-mix(in srgb, var(--ccc-action-fill) 9%, var(--ccc-content));
+  color: var(--ccc-fact-link);
+}
+
 @container (max-width: 16.5rem) {
   .ccc-segmented[data-balanced-wrap] {
     display: grid;
@@ -84,4 +106,5 @@
   .ccc-checkbox:has(input:checked) > .ccc-checkbox-box { border-color: Highlight; background: Highlight; color: HighlightText; }
   .ccc-radio:checked { border: calc(var(--ccc-border-width) + var(--ccc-space-1)) solid Highlight; background: Canvas; }
   .ccc-segmented-option:has(.ccc-radio:checked) { background: Highlight; color: HighlightText; }
+  .ccc-segmented[data-layout="tiles"] > .ccc-segmented-option:has(.ccc-radio:checked) { border-color: Highlight; background: Highlight; color: HighlightText; }
 }

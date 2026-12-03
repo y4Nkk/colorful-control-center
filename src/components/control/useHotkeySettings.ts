@@ -38,7 +38,7 @@ export function useHotkeySettings(active: boolean, revision: number) {
       .then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(error => { if (!disposed) setError(String(error)); });
     return () => { disposed = true; unlisten?.(); };
   }, []);
-  const reread = () => { setError(null); if (!writing.current) void reload().catch(() => {}); };
+  const onConflictClosed = () => { setError(null); if (!writing.current) void reload().catch(() => {}); };
   const run = async (action: () => Promise<void>, message: string, reset: boolean) => {
     if (!active || writing.current) return;
     writing.current = true; ++generation.current; setBusy(true); setError(null);
@@ -48,9 +48,9 @@ export function useHotkeySettings(active: boolean, revision: number) {
     } catch (error) {
       setError(String(error));
       await reload(false, true).catch(() => {});
-      conflict.review([String(error)], reread);
+      conflict.review([String(error)], onConflictClosed);
     }
     finally { writing.current = false; setBusy(false); }
   };
-  return { profile: profile ?? null, loaded: profile !== undefined, draft, setDraft, busy, error, run, reread };
+  return { profile: profile ?? null, loaded: profile !== undefined, draft, setDraft, busy, error, run, onConflictClosed };
 }

@@ -63,7 +63,7 @@
   color: var(--ccc-text);
 }
 .ccc-button[data-variant="ghost"] { padding: 0; border: 0; background: transparent; }
-.ccc-button:is([data-variant="secondary"], [data-variant="neutral"], [data-variant="ghost"], [data-variant="selection"], [data-variant="keycap"]) {
+.ccc-button:is([data-variant="secondary"], [data-variant="neutral"], [data-variant="ghost"], [data-variant="selection"]) {
   &:hover:enabled:not([aria-disabled="true"], [data-tone="danger"], [aria-pressed="true"]) { background: var(--ccc-control-hover); }
   &:active:enabled:not([aria-disabled="true"], [data-tone="danger"], [aria-pressed="true"]) { background: var(--ccc-control-press); }
   &[aria-pressed="true"]:active:enabled:not([aria-disabled="true"], [data-tone="danger"]) { background: var(--ccc-control-selected-press); }
@@ -85,6 +85,25 @@
 .ccc-button[data-tone="danger"][data-variant="ghost"]:active:enabled:not([aria-disabled="true"]) {
   background: var(--ccc-control-press);
   color: var(--ccc-danger);
+}
+.ccc-button.ccc-window-button-pin[aria-pressed="true"],
+.ccc-button.ccc-window-button-pin[aria-pressed="true"]:active:enabled:not([aria-disabled="true"]) {
+  background: transparent;
+}
+.ccc-window-button-pin[aria-pressed="true"] > .ccc-icon { rotate: 45deg; }
+.ccc-button.ccc-window-button-caption {
+  align-self: stretch;
+  width: var(--ccc-topbar-height);
+  border-radius: 0;
+}
+.ccc-button.ccc-window-button-caption:focus-visible { outline-offset: -2px; }
+.ccc-button.ccc-window-button-caption:active:enabled:not([aria-disabled="true"]) { scale: none; }
+.ccc-button.ccc-window-button-caption:hover:enabled:not([aria-disabled="true"]) {
+  background: var(--ccc-window-caption-hover);
+}
+.ccc-button.ccc-window-button-caption.ccc-window-button-close:hover:enabled:not([aria-disabled="true"]) {
+  background: var(--ccc-window-close-hover);
+  color: var(--ccc-text-on-action);
 }
 .ccc-button[aria-busy="true"] { opacity: 0.7; cursor: progress; }
 .ccc-button:is([data-variant="field"], [data-variant="handle"])[aria-busy="true"] { opacity: 1; cursor: not-allowed; }
@@ -161,16 +180,23 @@
   border-color: var(--ccc-text);
   border-width: calc(2 * var(--ccc-border-width));
 }
+.ccc-lighting-palette .ccc-button[data-variant="swatch"] { border-radius: var(--ccc-radius-full); }
+.ccc-lighting-palette .ccc-button[data-variant="swatch"][aria-pressed="true"] { outline: var(--ccc-border-width) solid var(--ccc-text); outline-offset: 1px; }
 
 .ccc-button[data-variant="keycap"] {
   min-height: 0;
-  padding: var(--ccc-space-1) 0 var(--ccc-space-2);
-  background: var(--ccc-content);
+  padding: 0;
+  border: var(--ccc-border-width) solid var(--ccc-lighting-cap);
+  border-radius: var(--ccc-radius-inline);
+  background: var(--ccc-lighting-cap);
+  color: var(--ccc-lighting-legend);
   font-size: var(--ccc-text-xs);
   line-height: 1.25;
   text-align: center;
 }
-.ccc-button[data-variant="keycap"][aria-pressed="true"] { border-color: var(--ccc-action-ink); background: var(--ccc-control-selected); }
+.ccc-button[data-variant="keycap"]:hover:enabled { border-color: var(--ccc-hardware-art-metal); }
+.ccc-button[data-variant="keycap"][aria-pressed="true"] { border-color: var(--ccc-lighting-legend); outline: 2px solid var(--ccc-action-ink); outline-offset: -2px; }
+.ccc-button[data-variant="keycap"]:focus-visible { outline: var(--ccc-focus-outline); outline-offset: 1px; }
 
 .ccc-button[data-variant="handle"] {
   position: absolute;
@@ -190,7 +216,7 @@
   width: var(--ccc-handle-dot);
   height: var(--ccc-handle-dot);
   border-radius: var(--ccc-radius-full);
-  background: var(--ccc-action-ink);
+  background: var(--ccc-series-from);
   outline: 2px solid var(--ccc-content-muted);
 }
 .ccc-button[data-variant="handle"]:hover:enabled { background: transparent; }
@@ -207,6 +233,7 @@
 }
 
 @media (forced-colors: active) {
+  .ccc-button[data-variant="handle"]::before { forced-color-adjust: none; background: Highlight; outline-color: Canvas; }
   .ccc-button:is([data-variant="secondary"], [data-variant="neutral"]) { border-color: ButtonText; }
   .ccc-button:is([data-variant="secondary"], [data-variant="neutral"], [data-variant="selection"], [data-variant="swatch"], [data-variant="keycap"])[aria-pressed="true"] {
     border-color: Highlight;

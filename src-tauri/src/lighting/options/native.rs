@@ -37,7 +37,7 @@ pub(super) fn decode(keyboard: &[u8; 256], flags: &[u8]) -> Result<Capabilities>
         peripheral_support_known: known,
         boot_override: keyboard[43] & 1 != 0,
         logo: known && !top_cover && family == KeyboardFamily::ZoneRgb && wmi122 & (1 << 18) != 0,
-        light_bar: known && family == KeyboardFamily::ZoneRgb && wmi122 & (1 << 12) != 0,
+        ordinary_light_bar: known && family == KeyboardFamily::ZoneRgb && wmi122 & (1 << 12) != 0,
     })
 }
 impl Io for Dchu {

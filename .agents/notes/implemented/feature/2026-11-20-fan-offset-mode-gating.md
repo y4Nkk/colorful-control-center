@@ -19,7 +19,7 @@ Status: implemented
 
 - 界面：`fan-visuals.spec.mjs` 覆盖自动与寂静可调、寂静提交只发一次偏移且回读
   仍为寂静、其余档位与不支持机型保持禁用且不发送偏移写入。
-- 原生：`fanctl::dust::tests::native_tests` 覆盖布局与 WMI96 两种能力禁用来源，
+- 原生回归 `fanctl::tests::offset` 覆盖布局与 WMI96 两种能力禁用来源，
   以及寂静档正常设置只更新偏移和所属偏移槽、不发送风扇档命令。
 - 未验证：寂静档的物理转速效果与重启恢复仍需真机同负载对照，结论回填
   `docs/oem-dchu-contract.md` §11-9。

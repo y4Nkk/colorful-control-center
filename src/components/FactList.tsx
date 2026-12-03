@@ -13,15 +13,19 @@ export interface Fact {
 
 type ComparisonFact = Omit<Fact, "format"> & { current: ReactNode };
 type FactListProps = { label?: string; compact?: boolean } & (
-  { facts: readonly Fact[]; layout?: "rows" | "settings" | "tiles" | "inline" }
+  { facts: readonly Fact[]; layout?: "rows" | "settings" | "tiles" | "cards" | "inline" }
   | { facts: readonly ComparisonFact[]; layout: "comparison" }
 );
 
-export function FactStatus({ children, tone = "neutral" }: {
-  children: string;
-  tone?: "neutral" | "success" | "warning";
-}) {
-  return <span className="ccc-fact-status" data-tone={tone}>{children}</span>;
+type FactStatusProps =
+  | { enabled: boolean | null; children?: string; tone?: never }
+  | { enabled?: never; children: string; tone?: "neutral" | "success" | "warning" };
+
+export function FactStatus({ children, enabled, tone = "neutral" }: FactStatusProps) {
+  const switchStatus = enabled === undefined ? undefined
+    : enabled === null ? { tone: "warning", label: "未知" }
+    : enabled ? { tone: "success", label: "开启" } : { tone: "neutral", label: "关闭" };
+  return <span className="ccc-fact-status" data-tone={switchStatus?.tone ?? tone}>{children ?? switchStatus?.label}</span>;
 }
 
 export function FactList(props: FactListProps) {

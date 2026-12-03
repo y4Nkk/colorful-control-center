@@ -22,6 +22,7 @@ export function GraphicsModeSettings({ active, revision }: { active: boolean; re
   const retry = last?.verification === "uncertain" || last?.verification === "notApplied";
   const choices = current ? MODES.filter(item => supports(current.availableMask, item.value)) : [];
   const selected = pending ? last.target : current?.mode;
+  const actual = MODES.find(item => item.value === current?.mode);
   const showReport = current && (selected !== current.mode || !choices.some(choice => choice.value === current.mode));
   const choose = (target: number) => {
     if (profile && (target !== selected || retry)) {
@@ -29,17 +30,18 @@ export function GraphicsModeSettings({ active, revision }: { active: boolean; re
     }
   };
 
-  return <GroupCard title="显卡模式" icon="gpu" aria-busy={busy || undefined}
+  return <GroupCard title="显卡模式" className="ccc-device-graphics-scene" aria-busy={busy || undefined}
     description={showReport ? `固件报告 · ${modeName(current.mode)}` : undefined}
-    actions={<Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取显卡模式" disabled={busy} onClick={reread} />}>
+    actions={<>
+      {actual && !showReport && <strong className="ccc-graphics-live-mode" aria-label="当前显卡模式">{actual.label}</strong>}
+      <Button icon="refresh" variant="ghost" size="icon-compact" aria-label="重新读取显卡模式" disabled={busy} onClick={reread} />
+    </>}>
     {error && <p className="ccc-control-error" role="alert">{error}</p>}
     {profile && current ? <>
+      {actual && <div className="ccc-graphics-route"><GraphicsModeArtwork route={actual.route} /></div>}
       {choices.length > 0 && <div className="ccc-graphics-choices" role="group" aria-label="切换显卡模式">
-        {choices.map(({ value, label, route }) => <Button key={value} size="compact" variant="selection" disabled={busy}
-          aria-pressed={selected === value} onClick={() => choose(value)}>
-          <GraphicsModeArtwork route={route} selected={selected === value} />
-          <span>{label}</span>
-        </Button>)}
+        {choices.map(({ value, label }) => <Button key={value} size="compact" variant="selection" disabled={busy}
+          aria-pressed={selected === value} onClick={() => choose(value)}>{label}</Button>)}
       </div>}
       {pending && <div className="ccc-restart-notice">
         <span className="ccc-control-caption" role="status"><strong>{modeName(last.target)}</strong> · 重启 Windows 后生效</span>

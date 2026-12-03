@@ -3,7 +3,7 @@
 //! 协议事实：反编译静态审查（未真机验证，布局见 docs/keyboard-contract.md）——kbled 6.26
 //! 为主，CC40 7.19 的特殊编码差异单独记录。apply = cmd 直写 + page2 字段事务：
 //! 预读 → 写入 → 回读校验 → 失败自动恢复）。首次写入前 LightingController 先捕获 page2
-//! 基线块；失败回放本次快照，用户恢复回放首次模式及其颜色编码。立即通道无可靠回读
+//! 基线块以约束设备身份，失败回放本次快照。立即通道无可靠回读
 //! （Integer 回声缺陷，oem-dchu-contract.md §11-0）：结果只声称"已写入"不声称"已生效"。
 
 use std::sync::Mutex;
@@ -15,6 +15,7 @@ use crate::hal::{Hal, oem_dchu::Dchu};
 
 #[path = "lighting/protocol.rs"]
 mod protocol;
+pub(crate) use protocol::Rgb;
 use protocol::*;
 pub use protocol::{ApplyOutcome, KeyboardFamily, LightingProfile, LightingRequest};
 #[path = "lighting/brightness_event.rs"]
@@ -81,7 +82,7 @@ impl LightingIo for DchuLighting<'_> {
             if !caps.peripheral_support_known {
                 anyhow::bail!("外围灯区能力未知，不能确定共享开关");
             }
-            Ok(caps.light_bar)
+            Ok(caps.ordinary_light_bar)
         })
     }
     fn write_word(&self, command: i32, value: u32) -> Result<()> {
@@ -142,17 +143,12 @@ fn to_outcome(result: Result<(), ApplyError>) -> ApplyOutcome {
 }
 
 impl LightingController {
-    /// 读侧事实：判型检测 + page2 当前保存值 + 基线。永不 Err（可用性折叠）。
+    /// 读侧事实：判型检测 + page2 当前保存值。可用性折叠进 profile。
     pub fn read_profile(&self, hal: &Hal) -> LightingProfile {
         let read = || -> Result<LightingProfile> {
-            let scope = self.scope()?;
+            let _scope = self.scope()?;
             let _gate = hal.begin_write()?;
-            let baseline = scope.baseline.as_ref().and_then(|b| {
-                SavedBlock::from_bytes(b.block.clone())
-                    .ok()
-                    .map(|block| block.snapshot())
-            });
-            hal.with_dchu(|d| Ok(build_profile(d, baseline)))
+            hal.with_dchu(|d| Ok(build_profile(d)))
         };
         match read() {
             Ok(profile) => profile,
@@ -189,7 +185,13 @@ impl LightingController {
         run().unwrap_or_else(|e| failure(format!("{e:#}")))
     }
 
-    pub fn restore(&self, hal: &Hal) -> ApplyOutcome {
+    #[cfg(test)]
+    pub(crate) fn has_initial_snapshot(&self) -> bool {
+        self.baseline.lock().unwrap().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn restore(&self, hal: &Hal) -> ApplyOutcome {
         let run = || -> Result<ApplyOutcome> {
             let scope = self.scope()?;
             let _gate = hal.begin_write()?;
@@ -217,7 +219,7 @@ impl LightingController {
     }
 }
 
-fn build_profile(dchu: &Dchu, baseline: Option<KeyboardSnapshot>) -> LightingProfile {
+fn build_profile(dchu: &Dchu) -> LightingProfile {
     let mut warnings = Vec::new();
     // 判型（kbled BaseKB.GetKBType 同款）：cmd70 Init_WMI 触发（Integer 回读值不可信，仅取
     // 触发作用）后读 GetDCHU_Data_Buffer(13)[15]；cmd16 与 CPU 频率双占位，不作判型依据。
@@ -268,7 +270,6 @@ fn build_profile(dchu: &Dchu, baseline: Option<KeyboardSnapshot>) -> LightingPro
         detected_family,
         detection_source,
         current,
-        baseline,
         warnings,
     }
 }

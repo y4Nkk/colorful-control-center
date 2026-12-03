@@ -6,7 +6,7 @@ import { OemConflictAction } from "../OemConflictAction";
 import { OEM_POWER_MODES } from "../../api/client";
 import { Icon } from "../Icon";
 import { Loading } from "../Loading";
-import { PresetArtwork, PresetBackdrop } from "./PresetArtwork";
+import { PresetBackdrop, PresetScene } from "./PresetArtwork";
 import { useOemPowerMode } from "./useOemPowerMode";
 import { ParameterDescriptions } from "./ParameterHelp";
 import { MODE_HELP } from "./parameterDescriptions";
@@ -36,7 +36,7 @@ export function OemPowerMode({ active, revision, onSettled }: { active: boolean;
     const mode = Number(value);
     void model.switchMode(mode, modeLabel(mode));
   };
-  return <GroupCard title="预设模式" icon="performance" className="ccc-preset-panel"
+  return <GroupCard aria-label="预设模式" className="ccc-preset-panel"
     description={status && <span role="status"><Loading embedded label={status} /></span>}
     actions={<>
       {error && <Button icon="refresh" variant="ghost" size="compact" disabled={disabled} onClick={model.retry}>重新读取</Button>}
@@ -47,18 +47,19 @@ export function OemPowerMode({ active, revision, onSettled }: { active: boolean;
       </DetailsDialog>
     </>}>
     <PresetBackdrop mode={currentMode} />
-    <PresetArtwork mode={currentMode} active={active} />
-    <p className="ccc-preset-current" aria-live="polite">
-      {reading && !profile && !error ? <Loading embedded label="正在读取当前模式…" />
-        : currentName ? `${currentName}模式` : "当前模式未知"}
-    </p>
-    <SegmentedControl className="ccc-preset-switcher" label="预设模式选择" value={currentMode === undefined ? "" : String(currentMode)}
-      options={options} disabled={blocked} busy={disabled} pendingValue={targetMode === undefined ? undefined : String(targetMode)}
-      onChange={selectMode} onReselect={selectMode} />
+    <PresetScene mode={currentMode} active={active}>
+      <p className="ccc-preset-current" aria-live="polite">
+        {reading && !profile && !error ? <Loading embedded label="正在读取当前模式…" />
+          : currentName ? `${currentName}模式` : "当前模式未知"}
+      </p>
+    </PresetScene>
     {unsupported.length > 0 && <p className="ccc-control-caption">固件不支持 · {unsupported.map(modeLabel).join("、")}</p>}
     {profile && !hasModes && <p className="ccc-control-caption">固件未声明可用模式</p>}
     {error && <p role="alert" className="ccc-control-error">{error}</p>}
     {profile?.blockedReason && profile.blockedReason !== error && <p className="ccc-control-caption">{profile.blockedReason}</p>}
     <OemConflictAction issues={[error, profile?.blockedReason]} disabled={disabled} onClosed={model.retry} />
+    <SegmentedControl className="ccc-preset-switcher" label="预设模式选择" value={currentMode === undefined ? "" : String(currentMode)}
+      options={options} disabled={blocked} busy={disabled} pendingValue={targetMode === undefined ? undefined : String(targetMode)}
+      onChange={selectMode} onReselect={selectMode} />
   </GroupCard>;
 }

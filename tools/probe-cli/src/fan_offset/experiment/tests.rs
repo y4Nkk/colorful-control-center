@@ -5,7 +5,8 @@ use std::cell::{Cell, RefCell};
 enum Fault {
     Transport(usize),
     Temperature(usize),
-    Dust,
+    FirmwareCycleRunning,
+    FirmwareCycleUnknown,
 }
 
 struct Fixture {
@@ -111,11 +112,12 @@ impl FanIo for Fixture {
         Ok(packet)
     }
 
-    fn dust_running(&self) -> Result<Option<bool>> {
-        if matches!(self.fault, Fault::Dust) {
-            bail!("injected dust unknown");
+    fn firmware_fan_cycle_running(&self) -> Result<Option<bool>> {
+        match self.fault {
+            Fault::FirmwareCycleRunning => Ok(Some(true)),
+            Fault::FirmwareCycleUnknown => bail!("injected unknown firmware fan cycle"),
+            _ => Ok(None),
         }
-        Ok(None)
     }
 
     fn read_offset(&self) -> Result<u8> {
@@ -174,8 +176,12 @@ fn invalid_temperature_aborts_even_when_the_packet_is_not_empty() {
 }
 
 #[test]
-fn initial_missing_temperature_and_unknown_dust_never_write_or_start_load() {
-    for issue in [Fault::Temperature(1), Fault::Dust] {
+fn unsafe_initial_thermal_or_firmware_state_never_writes_or_starts_load() {
+    for issue in [
+        Fault::Temperature(1),
+        Fault::FirmwareCycleRunning,
+        Fault::FirmwareCycleUnknown,
+    ] {
         let io = Fixture::new(issue);
         let result = io.execute(&Cell::new(0));
         assert!(format!("{:#}", result.err().unwrap()).contains("启动前复核失败"));

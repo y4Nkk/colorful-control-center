@@ -19,14 +19,14 @@ pub enum Field {
 impl Field {
     pub fn name(self) -> &'static str {
         match self {
-            Self::ArpOffload => "地址解析卸载",
-            Self::D0PacketCoalescing => "合并网络数据包",
+            Self::ArpOffload => "IPv4 地址应答（ARP Offload）",
+            Self::D0PacketCoalescing => "数据包合并（Packet Coalescing）",
             Self::SelectiveSuspend => "网卡按需休眠",
-            Self::DeviceSleepOnDisconnect => "断开连接时休眠",
-            Self::NsOffload => "邻居发现卸载",
-            Self::RsnRekeyOffload => "无线密钥更新卸载",
-            Self::WakeOnMagicPacket => "魔术包唤醒",
-            Self::WakeOnPattern => "匹配网络数据时唤醒",
+            Self::DeviceSleepOnDisconnect => "网卡断线休眠",
+            Self::NsOffload => "IPv6 地址应答（NS Offload）",
+            Self::RsnRekeyOffload => "睡眠时更新 Wi-Fi 密钥（GTK）",
+            Self::WakeOnMagicPacket => "网络唤醒（Wake-on-LAN）",
+            Self::WakeOnPattern => "按数据包规则唤醒（Pattern Match）",
         }
     }
 }

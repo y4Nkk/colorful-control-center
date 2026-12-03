@@ -70,7 +70,6 @@ export function usePerkeyLighting(active: boolean, revision = 0) {
   };
   return { profile: profile ?? null, loaded: profile !== undefined, draft, setDraft, busy, request, dirty,
     error: actionError && readError ? `${actionError}；回读失败：${readError}` : actionError ?? readError,
-    reload: () => reload(false).catch(() => {}),
     change,
     apply: () => request ? run(async () => {
       await applyPerkeyLighting(request);

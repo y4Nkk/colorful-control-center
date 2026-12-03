@@ -71,10 +71,6 @@ unsafe extern "system" fn write(page: i32, offset: i32, length: i32, bytes: *con
         state.fail_saved = false;
         return 0;
     }
-    if page == 4 && offset == 81 && state.fail_dust_save {
-        state.fail_dust_save = false;
-        return 0;
-    }
     if page == 1 && offset == 36 && state.fail_keyboard_save {
         state.fail_keyboard_save = false;
         return 0;
@@ -100,14 +96,6 @@ unsafe extern "system" fn set(command: i32, bytes: *const u8, length: i32) -> i3
             state.fail_lighting_words -= 1;
             return 0;
         }
-    } else if command == 121 && matches!(bytes[3], 40 | 41) {
-        let sub = bytes[3];
-        let value = u32::from_le_bytes(bytes[..4].try_into().unwrap()) & 0xffffff;
-        state.events.push(format!("DUST:{sub}:{value}"));
-        if state.fail_dust_commands != 0 {
-            state.fail_dust_commands -= 1;
-            return 0;
-        }
     } else if command == 121 && bytes[3] == 25 {
         let mode = bytes[0];
         state.events.push(format!("MODE:{mode}"));
@@ -119,7 +107,7 @@ unsafe extern "system" fn set(command: i32, bytes: *const u8, length: i32) -> i3
         }
     } else if command == 14 {
         return set_curve(&mut state, bytes);
-    } else if command == 121 && matches!(bytes[3], 1 | 14 | 34) {
+    } else if command == 121 && matches!(bytes[3], 1 | 14) {
         return set_fan(&mut state, bytes[3], bytes[0]);
     } else {
         if command == 4 && bytes.get(6) == Some(&0xc1) {
@@ -156,14 +144,6 @@ fn set_fan(state: &mut State, sub: u8, value: u8) -> i32 {
             }
         }
         14 => state.offset_raw = value,
-        34 => {
-            state.events.push("FAN_RESET".into());
-            if std::mem::take(&mut state.fail_default) {
-                state.fan_mode = 0;
-                return 0;
-            }
-            state.fan_curves = FACTORY_CURVES;
-        }
         _ => unreachable!(),
     }
     state.events.push("DCHU:121".into());

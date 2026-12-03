@@ -5,7 +5,7 @@ import { MOCK_IPC } from "./mock-ipc.mjs";
 import { colorButton, setPickerColor } from "./color-picker.mjs";
 import { installTopCoverFixture } from "./top-cover-fixture.mjs";
 
-const panel = page => page.getByRole("region", { name: "灯光策略与外围灯区", exact: true });
+const panel = page => page.getByRole("dialog", { name: "配置灯光参数", exact: true });
 const cover = page => panel(page).getByRole("region", { name: "独立顶盖灯", exact: true });
 const slider = page => cover(page).getByRole("slider", { name: "顶盖亮度", exact: true });
 const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(c => /^(apply|restore)_lighting_options$/.test(c.command)));
@@ -20,6 +20,7 @@ async function restore(page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: `${MOCK_IPC}\n(${installTopCoverFixture})();` });
   await page.goto("/"); await openWorkspace(page, "键盘与灯光");
+  await page.getByRole("button", { name: "配置灯光参数", exact: true }).click();
 });
 
 test("顶盖亮度与颜色先预览，确认写入后回读并恢复", async ({ page }) => {
@@ -68,7 +69,7 @@ test("外部修订刷新预览，干净状态更新而草稿保留", async ({ pa
   expect(await writes(page)).toHaveLength(0);
   await slider(page).fill("4");
   await page.evaluate(() => { const options = window.__uiFixture.lightingOptions; options.current.topCover.brightness = 1; options.revision = "clean-cover"; });
-  await panel(page).getByRole("button", { name: "重新读取灯光选项", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(slider(page)).toHaveValue("1");
 });
 
@@ -76,7 +77,7 @@ test("能力移除撤销顶盖草稿，其他灯光选项继续可编辑", async
   await slider(page).fill("2");
   await panel(page).getByRole("spinbutton", { name: "闲置等待秒数" }).fill("45");
   await page.evaluate(() => { const options = window.__uiFixture.lightingOptions; options.current.topCover = null; options.capabilities.topCover = false; options.revision = "no-cover"; });
-  await panel(page).getByRole("button", { name: "重新读取灯光选项", exact: true }).click();
+  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
   await expect(cover(page)).toHaveCount(0);
   await expect(colorButton(panel(page), "Logo 灯颜色")).toHaveCount(0);
   await apply(page);

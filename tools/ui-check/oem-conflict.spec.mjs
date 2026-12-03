@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { supplyModeFixture } from "./supply-mode-fixture.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 
 const owner = { pid: 4301, creationTime: [20, 4] };
 const diagnostic = executable => `原厂 ${executable} 正在运行，可能同时修改硬件设置。请退出后重试。`;
@@ -53,15 +53,12 @@ async function setup(page, scenario) {
       if (scenario === "keyboard" && command === "read_hotkeys") {
         return { ...result, facts: { ...result.facts, blockedReason: issue } };
       }
-      if (scenario === "devices" && command === "read_airplane") {
-        return { ...result, current: null, revision: null, error: "Windows 未发现原厂飞行模式设备接口" };
-      }
       if (!data.fnKey) return result;
       if (scenario === "devices" && ["read_touchpad", "read_microphones"].includes(command)) {
         return { ...result, blockedReason: issue };
       }
       if (["status", "screen"].includes(scenario) && command === "read_automatic_refresh") return { ...result, blockedReason: issue, canStart: false };
-      if (scenario === "screen" && ["read_display_modes", "read_airplane"].includes(command)) return { ...result, blockedReason: issue };
+      if (scenario === "screen" && command === "read_display_modes") return { ...result, blockedReason: issue };
       if (scenario === "power" && command === "read_oem_supply_mode") {
         return { ...result, blockedReason: issue, canEnable: false, canResume: false, canRestore: false };
       }
@@ -111,7 +108,7 @@ test("自动刷新率写入冲突打开确认，可取消并重新核验，退�
   await expect(page.getByRole("dialog", { name: "自动刷新率试用" })).toBeVisible();
 });
 
-test("触摸板与麦克风直接显示占用原因，退出后恢复编辑资格，缺失飞行模式接口独立受限", async ({ page }) => {
+test("原厂占用锁定触摸板和麦克风，Windows 飞行模式仍可切换", async ({ page }) => {
   await setup(page, "devices");
   await openWorkspace(page, "设备配置");
   const touchpad = region(page, "触摸板"), mic = region(page, "麦克风静音"), airplane = region(page, "飞行模式");
@@ -125,13 +122,17 @@ test("触摸板与麦克风直接显示占用原因，退出后恢复编辑资�
   await expect(micSwitch).toBeDisabled();
   await expect(prompt(page)).toHaveCount(0);
   const flight = airplane.getByRole("switch", { name: "飞行模式", exact: true });
-  await expect(airplane.getByRole("alert")).toHaveText("Windows 未发现原厂飞行模式设备接口");
+  await expect(airplane.getByRole("alert")).toHaveCount(0);
   await expect(openConflict(airplane)).toHaveCount(0);
+  await flight.click();
+  await expect(flight).toBeChecked();
+  expect(await calls(page, "apply_airplane")).toHaveLength(1);
+  expect(await calls(page, "close_fn_key")).toHaveLength(0);
   await openConflict(mic).click();
   await prompt(page).getByRole("button", { name: "关闭 FnKey", exact: true }).click();
   await expect(touchpadSwitch).toBeEnabled();
   await expect(micSwitch).toBeEnabled();
-  await expect(flight).toBeDisabled();
+  await expect(flight).toBeEnabled();
   expect(await calls(page, "apply_touchpad")).toHaveLength(0);
   expect(await calls(page, "apply_microphones")).toHaveLength(0);
 });
@@ -232,7 +233,7 @@ test("档案历史里的原厂占用只显示结果", async ({ page }) => {
     data.profileApplication = { id: 42, revision: 1, origin: "manual", targetsApplied: false,
       name: data.profile.name, steps: [{ step: "档案预检", ok: false, message: issue }], pending: null };
   }, issue);
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   for (const card of [region(page, "启动档案"), region(page, "供电与唤醒档案")]) {
     await expect(card).toContainText(issue);
     await expect(openConflict(card)).toHaveCount(0);
@@ -247,20 +248,19 @@ test("档案历史里的原厂占用只显示结果", async ({ page }) => {
 test("设备页读到占用后可直接关闭原厂软件，设置开关保持锁定直至回读", async ({ page }) => {
   await setup(page, "screen");
   await openWorkspace(page, "设备配置");
-  const display = region(page, "屏幕显示"), automatic = region(page, "自动刷新率"), airplane = region(page, "飞行模式");
-  const controls = [display.getByRole("combobox", { name: "目标刷新率" }),
-    automatic.getByRole("switch", { name: "启用自动刷新率" }), airplane.getByRole("switch", { name: "飞行模式", exact: true })];
-  for (const [index, card] of [display, automatic, airplane].entries()) {
+  const display = region(page, "屏幕显示"), automatic = region(page, "自动刷新率");
+  const controls = [display.getByRole("radiogroup", { name: "目标刷新率" }).getByRole("radio", { name: "144 Hz", exact: true }),
+    automatic.getByRole("switch", { name: "启用自动刷新率" })];
+  for (const [index, card] of [display, automatic].entries()) {
     await expect(controls[index]).toBeDisabled();
     await expect(openConflict(card)).toBeEnabled();
   }
   await expect(prompt(page)).toHaveCount(0);
-  await openConflict(airplane).click();
+  await openConflict(display).click();
   await prompt(page).getByRole("button", { name: "关闭 FnKey", exact: true }).click();
   for (const control of controls) await expect(control).toBeEnabled();
   expect(await calls(page, "apply_display_refresh")).toEqual([]);
   expect(await calls(page, "enable_automatic_refresh")).toEqual([]);
-  expect(await calls(page, "apply_airplane")).toEqual([]);
 });
 
 test("供电占用时仍能暂停，PD 与性能选项复用关闭弹窗", async ({ page }) => {

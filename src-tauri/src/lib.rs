@@ -26,6 +26,7 @@ mod osd;
 mod owned_process;
 mod peripheral_battery;
 mod platform;
+mod power_budget;
 mod powerctl;
 mod preferences;
 mod profiles;

@@ -3,6 +3,8 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 #[cfg(not(test))]
+pub(crate) mod manual;
+#[cfg(not(test))]
 mod native;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

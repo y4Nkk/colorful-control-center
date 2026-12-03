@@ -7,7 +7,7 @@ import type { IconName } from "../Icon";
 import { Loading } from "../Loading";
 import { ParameterDescriptions } from "./ParameterHelp";
 import { DetailsDialog } from "../DetailsDialog";
-import { CPU_SPEC_HELP, GPU_SPEC_HELP } from "./parameterDescriptions";
+import { CPU_SPEC_HELP, CPU_WINDOWS_CLOCK_HELP, GPU_SPEC_HELP } from "./parameterDescriptions";
 
 function reading(label: string, icon: IconName, value: number | null | undefined, unit: string, digits = 0): Fact {
   return { label, icon, value: formatParameter(value, unit, digits), format: Number.isFinite(value) ? "number" : undefined };
@@ -15,34 +15,38 @@ function reading(label: string, icon: IconName, value: number | null | undefined
 
 export function CpuParameters({ cpu, live }: { cpu: SystemInventory["cpu"] | undefined; live: HardwareSnapshot | null }) {
   const ghz = (mhz: number | null | undefined) => formatParameter(mhz == null ? null : mhz / 1000, "GHz", 2);
-  return <DetailsDialog title="CPU 硬件参数" label="CPU 规格" icon={null}>
+  const windowsClock = cpu?.windowsMaxClockMhz;
+  return <DetailsDialog title="CPU 硬件参数" label="CPU 规格">
     <FactList label="CPU 参数" compact facts={[
       { label: "物理核心数", icon: "cpu", value: formatParameter(cpu?.physicalCores, "核") },
       { label: "逻辑处理器数", icon: "cpu", value: formatParameter(cpu?.logicalProcessors, "个") },
-      { label: "标称基础频率", icon: "activity", value: ghz(cpu?.baseClockMhz) },
-      { label: "标称最高频率", icon: "activity", value: ghz(cpu?.maxClockMhz) },
+      ...(windowsClock == null || cpu?.baseClockMhz != null ? [{ label: "标称基础频率", icon: "activity" as const, value: ghz(cpu?.baseClockMhz) }] : []),
+      ...(windowsClock == null || cpu?.maxClockMhz != null ? [{ label: "标称最高频率", icon: "activity" as const, value: ghz(cpu?.maxClockMhz) }] : []),
+      ...(windowsClock == null ? [] : [{ label: "Windows 报告频率", icon: "activity" as const, value: ghz(windowsClock) }]),
       reading("最高活跃频率（估算）", "performance", freshCpuReading(live)?.maxActiveClockMhz, "MHz"),
       reading("当前温度", "temperature", live?.fan.cpu.tempC, "°C", 1),
     ]} />
-    <ParameterDescriptions items={CPU_SPEC_HELP} />
+    <ParameterDescriptions items={windowsClock == null ? CPU_SPEC_HELP : [...CPU_SPEC_HELP, CPU_WINDOWS_CLOCK_HELP]} />
   </DetailsDialog>;
 }
 
-export function GpuParameters({ live }: { live: HardwareSnapshot | null }) {
+export function GpuParameters({ live, readingsCurrent }: { live: HardwareSnapshot | null; readingsCurrent: boolean }) {
   const gpu = live?.nvidia;
-  return <DetailsDialog title="GPU 硬件参数" label="GPU 规格" icon={null}>
+  const current = readingsCurrent && !live?.nvidiaSuspended ? gpu : null;
+  return <DetailsDialog title="GPU 硬件参数" label="GPU 规格">
     <FactList label="GPU 参数" compact facts={[
       { label: "计算核心数", icon: "gpu", value: formatParameter(gpu?.cudaCores, "个") },
       { label: "显存位宽", icon: "memory", value: formatParameter(gpu?.memoryBusWidthBits, "位") },
       { label: "显存总量", icon: "memory", value: formatCapacity(gpu?.memTotalMb == null ? null : gpu.memTotalMb * BYTES_PER_MB) },
-      reading("显存容量占用率", "memory", gpu?.memoryUsedPct, "%", 1),
-      reading("当前核心频率", "activity", gpu?.graphicsClockMhz, "MHz"),
-      reading("当前显存频率", "memory", gpu?.memoryClockMhz, "MHz"),
-      reading("当前温度", "temperature", gpu?.tempC, "°C", 1),
-      reading("当前功耗", "power", gpu?.powerDrawW, "W", 1),
-      { label: "当前功耗上限", icon: "power", value: formatParameter(gpu?.powerLimitW, "W", 1) },
+      reading("显存容量占用率", "memory", current?.memoryUsedPct, "%", 1),
+      reading("当前核心频率", "activity", current?.graphicsClockMhz, "MHz"),
+      reading("当前显存频率", "memory", current?.memoryClockMhz, "MHz"),
+      reading("当前温度", "temperature", current?.tempC, "°C", 1),
+      reading("当前功耗", "power", current?.powerDrawW, "W", 1),
+      { label: "当前功耗上限", icon: "power", value: formatParameter(current?.powerLimitW, "W", 1) },
     ]} />
-    {gpu && !live?.nvidiaSuspended && <VisibleGpuReadings key={gpu.connectionId} connectionId={gpu.connectionId} />}
+    {gpu && !readingsCurrent && <p role="status">GPU 实时读数暂不可用</p>}
+    {current && <VisibleGpuReadings key={current.connectionId} connectionId={current.connectionId} />}
     <ParameterDescriptions items={GPU_SPEC_HELP} />
   </DetailsDialog>;
 }

@@ -1,5 +1,6 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
-import { presetModeArtwork } from "./ModeArtwork";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { presetModeArtwork, presetSvgMarkup } from "./ModeArtwork";
+import { PresetPowerReadings } from "./PresetPowerReadings";
 import source from "./preset-illustrations.svg?raw";
 
 const [, viewBox, definitions] = source.match(/<svg[^>]*viewBox="([^"]+)"[^>]*>\s*(<defs>[\s\S]*?<\/defs>)/)!;
@@ -11,11 +12,7 @@ type Scene = { palette: string; active: boolean; outgoing: string | null };
 function ArtworkLayer({ id, palette, drawing, outgoing }: {
   id: string; palette: string; drawing?: Ref<SVGGElement>; outgoing: boolean;
 }) {
-  const html = useMemo(() => ({
-    // 同页的概览、配置页和退场图层分别持有自己的渐变、裁切和局部引用。
-    __html: (definitions + illustrations[palette])
-      .replace(/(\bid="|\bhref="#|\burl\(#)([\w-]+)/g, "$1" + id + "-$2"),
-  }), [id, palette]);
+  const html = useMemo(() => presetSvgMarkup(definitions + illustrations[palette], id), [id, palette]);
   return <g className="ccc-preset-layer" data-preset-palette={palette}
     data-outgoing={outgoing || undefined}>
     <g className="ccc-preset-drawing" ref={drawing} dangerouslySetInnerHTML={html} />
@@ -32,11 +29,11 @@ export function PresetBackdrop({ mode }: { mode?: number }) {
     viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id={colorId} x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop stopColor="var(--ccc-preset-mid)" stopOpacity=".22" />
-        <stop offset="100%" stopColor="var(--ccc-preset-low)" stopOpacity=".29" />
+        <stop stopColor="var(--ccc-preset-mid)" stopOpacity=".11" />
+        <stop offset="100%" stopColor="var(--ccc-preset-low)" stopOpacity=".26" />
       </linearGradient>
       <linearGradient id={fadeId} x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="18%" stopColor="var(--ccc-content)" />
+        <stop stopColor="var(--ccc-content)" stopOpacity=".34" />
         <stop offset="100%" stopColor="var(--ccc-content)" stopOpacity="0" />
       </linearGradient>
     </defs>
@@ -75,4 +72,12 @@ export function PresetArtwork({ mode, active }: { mode?: number; active: boolean
     {scene.outgoing && <ArtworkLayer key={scene.outgoing} id={id + "-" + scene.outgoing} palette={scene.outgoing} outgoing />}
     <ArtworkLayer key={palette} id={id + "-" + palette} palette={palette} drawing={drawing} outgoing={false} />
   </svg>;
+}
+
+export function PresetScene({ mode, active, children }: { mode?: number; active: boolean; children: ReactNode }) {
+  return <div className="ccc-preset-scene" data-preset-palette={presetModeArtwork(mode)?.palette}>
+    <PresetPowerReadings active={active} />
+    {children}
+    <PresetArtwork mode={mode} active={active} />
+  </div>;
 }

@@ -1,4 +1,4 @@
-//! PL 与电压调节：字段事务、MSR 回读、首次写入前基线恢复。
+//! PL 与电压调节：字段事务、MSR 回读及失败回滚。
 pub mod mode;
 pub mod runtime;
 pub(crate) mod windows_plan;
@@ -78,7 +78,6 @@ pub struct PowerProfile {
     pub default_core_offset_mv: Option<f64>,
     pub msr_runtime_available: bool,
     pub msr_runtime_error: Option<String>,
-    pub can_restore: bool,
     pub runtime: PowerValues,
     pub runtime_warnings: Vec<String>,
     pub warnings: Vec<String>,
@@ -127,7 +126,6 @@ pub fn read_profile(hal: &Hal) -> Result<PowerProfile> {
     } else {
         -(raw as f64)
     };
-    let recovery = hal.recovery()?;
     let saved = saved_values(&page);
     Ok(PowerProfile {
         pl1_w: saved.pl1_w,
@@ -142,9 +140,6 @@ pub fn read_profile(hal: &Hal) -> Result<PowerProfile> {
         msr_runtime_error: runtime_error,
         runtime,
         runtime_warnings,
-        can_restore: !recovery.power.is_empty()
-            || recovery.runtime_pl.is_some()
-            || !recovery.voltage.is_empty(),
         warnings: vec!["保存值不等于实时生效值".into()],
     })
 }
@@ -198,8 +193,6 @@ pub fn voltage_patches(core: Option<i32>, gt: Option<i32>) -> Result<Vec<Patch>>
 }
 
 pub fn apply_patches(hal: &Hal, patches: &[Patch]) -> Result<()> {
-    let before = checkpoint_patches(hal, patches)?;
-    settings::remember(&mut hal.recovery()?.power, before);
     hal.with_dchu(|d| {
         settings::apply(d, 6, patches, Some(&Patch::new(32, [1])))
             .map(|_| ())
@@ -292,45 +285,6 @@ pub fn apply_runtime(hal: &Hal, controls: CpuControls) -> Result<()> {
             gt_offset_units: units(controls.gt_offset_mv)?,
         },
     )
-}
-
-pub fn restore(hal: &Hal) -> Result<()> {
-    let (patches, pl, voltages) = {
-        let state = hal.recovery()?;
-        (state.power.clone(), state.runtime_pl, state.voltage.clone())
-    };
-    let mut errors = Vec::new();
-    if !patches.is_empty() {
-        match restore_patches(hal, &patches) {
-            Ok(_) => hal.recovery()?.power.clear(),
-            Err(e) => errors.push(format!("保存值恢复：{e:#}")),
-        }
-    }
-    if pl.is_some() || !voltages.is_empty() {
-        match hal.open_msr() {
-            Ok(io) => {
-                if let Some(value) = pl {
-                    match msr::restore_power(&io, value) {
-                        Ok(()) => hal.recovery()?.runtime_pl = None,
-                        Err(e) => errors.push(e),
-                    }
-                }
-                for (plane, units) in voltages {
-                    match runtime::voltage_if_changed(&io, plane, units) {
-                        Ok(()) => {
-                            hal.recovery()?.voltage.remove(&plane);
-                        }
-                        Err(e) => errors.push(e),
-                    }
-                }
-            }
-            Err(e) => errors.push(format!("运行值恢复：{e:#}")),
-        }
-    }
-    if !errors.is_empty() {
-        bail!("{}", errors.join("；"));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

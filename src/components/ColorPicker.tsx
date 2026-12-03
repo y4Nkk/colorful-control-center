@@ -7,8 +7,9 @@ import { ColorSwatch } from "./ColorSwatch";
 import { WorkspaceActivity } from "./Dialog";
 import { Tooltip } from "./Tooltip";
 
-export function ColorPicker({ label, value, onChange, swatchOnly, disabled }: {
+export function ColorPicker({ label, value, onChange, swatchOnly, size = "default", disabled }: {
   label: string; value: RgbColor; onChange: (color: RgbColor) => void; swatchOnly?: boolean; disabled?: boolean;
+  size?: "default" | "compact";
 }) {
   const id = useId();
   const active = useContext(WorkspaceActivity);
@@ -18,6 +19,7 @@ export function ColorPicker({ label, value, onChange, swatchOnly, disabled }: {
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const hex = hexOf(value).toUpperCase();
+  const triggerSize = swatchOnly ? (size === "compact" ? "icon-compact" : "icon") : size;
 
   useLayoutEffect(() => { if (blocked) panel.current?.hidePopover(); }, [blocked]);
   useLayoutEffect(() => { if (open) heading.current?.focus({ preventScroll: true }); }, [open]);
@@ -32,7 +34,7 @@ export function ColorPicker({ label, value, onChange, swatchOnly, disabled }: {
 
   return <>
     <Tooltip content={open ? undefined : hex}>
-      <Button ref={trigger} className="ccc-color-picker-trigger" variant="field" size={swatchOnly ? "icon" : "default"}
+      <Button ref={trigger} className="ccc-color-picker-trigger" variant="field" size={triggerSize}
         disabled={blocked} aria-label={label} aria-description={hex}
         aria-haspopup="dialog" aria-expanded={open} popoverTarget={id}>
         <ColorSwatch color={value} />{!swatchOnly && <span>{label}</span>}

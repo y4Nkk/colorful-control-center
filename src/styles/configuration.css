@@ -26,7 +26,7 @@
   min-width: 0;
   padding-block: var(--ccc-space-2);
 }
-.ccc-display-board > .ccc-display-mode-visual { max-width: 300px; width: 100%; justify-self: center; }
+.ccc-display-board > .ccc-display-mode-visual { width: 100%; }
 .ccc-display-settings { flex: 1; align-items: start; padding-block: 0; }
 .ccc-display-trial, .ccc-restart-notice {
   padding: var(--ccc-space-3);
@@ -36,24 +36,11 @@
 .ccc-display-trial { display: grid; gap: var(--ccc-space-2); }
 .ccc-restart-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ccc-space-2); }
 .ccc-display-trial [role="status"], .ccc-restart-notice [role="status"] { color: var(--ccc-text); font-variant-numeric: tabular-nums; }
-.ccc-display-rotation { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ccc-space-3); }
-.ccc-display-rotation > .ccc-display-rotation-label { display: flex; align-items: center; gap: var(--ccc-space-1); }
-.ccc-display-rotation > :last-child, .ccc-refresh-control > .ccc-setting-control { align-self: end; }
-.ccc-graphics-choices { display: flex; flex-wrap: wrap; gap: var(--ccc-space-2); margin-block: auto; }
-.ccc-graphics-choices > [aria-pressed] { flex: 1 1 calc(50% - var(--ccc-space-2)); align-items: center; text-align: center; }
-.ccc-graphics-choice-art { display: block; width: min(100%, 156px); height: auto; color: var(--ccc-text-muted); }
-.ccc-graphics-choices > [aria-pressed="true"] .ccc-graphics-choice-art { color: inherit; }
-@container ccc-control (min-width: 62rem) {
-  .ccc-graphics-choices > [aria-pressed] { flex-basis: calc(25% - var(--ccc-space-2)); }
-}
-.ccc-device-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ccc-space-3); min-width: 0; min-height: 64px; }
-.ccc-device-status > svg { flex: none; inline-size: min(25%, 72px); color: var(--ccc-action-ink); }
-.ccc-device-status > .ccc-setting-control { margin-inline-start: auto; }
+.ccc-refresh-control > .ccc-setting-control { align-self: end; }
 .ccc-profile-art { width: min(42%, 200px); color: var(--ccc-action-ink); }
 .ccc-perkey-color-preview > svg { display: block; width: min(100%, 360px); }
 @container ccc-control (max-width: 600px) {
   .ccc-display-board { grid-template-columns: minmax(0, 1fr); }
-  .ccc-display-board > .ccc-display-mode-visual { max-width: 190px; }
 }
 @container ccc-control (max-width: 380px) {
   .ccc-config-field { grid-template-columns: minmax(0, 1fr); }

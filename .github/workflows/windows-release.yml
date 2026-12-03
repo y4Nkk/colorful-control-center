@@ -96,7 +96,7 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Publish GitHub Release
+      - name: Prepare GitHub Release draft
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,7 +104,9 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           installer="ColorfulControlCenter_${version}_x64-setup.exe"
+          title="Colorful Control Center $version"
+          if [[ "$version" == "3.0.0" ]]; then title="$title · 首个正式版"; fi
           sha256sum --check SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" "$installer" "$installer.sig" SHA256SUMS.txt latest.json \
             --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file release-notes.md \
-            --title "Colorful Control Center $version"
+            --title "$title" --draft

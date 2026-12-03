@@ -6,7 +6,7 @@ use super::{
 use std::sync::{Arc, Mutex};
 use tauri::{LogicalSize, Manager, PhysicalSize};
 
-const DEFAULT: LogicalSize<f64> = LogicalSize::new(1100.0, 720.0);
+const DEFAULT: LogicalSize<f64> = LogicalSize::new(1440.0, 1040.0);
 const MINIMUM: LogicalSize<f64> = LogicalSize::new(900.0, 560.0);
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
@@ -31,7 +31,7 @@ fn saved() -> SavedPlacement {
 fn first_open_centers_the_scaled_client_and_frame_in_the_work_area() {
     assert_eq!(
         fit(
-            rect(0, 60, 1920, 1020),
+            rect(0, 60, 2560, 1380),
             1.25,
             PhysicalSize::new(20, 10),
             DEFAULT,
@@ -39,7 +39,7 @@ fn first_open_centers_the_scaled_client_and_frame_in_the_work_area() {
             None,
             false,
         ),
-        rect(262, 115, 1395, 910),
+        rect(370, 95, 1820, 1310),
     );
 }
 

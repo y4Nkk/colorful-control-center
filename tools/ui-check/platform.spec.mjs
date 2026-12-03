@@ -107,6 +107,47 @@ test("PD模块左右布局与窄屏回流不溢出", async ({ page }) => {
   await panel.screenshot({ path: "target/ui-check/platform-power.png" });
 });
 
+test("仅有 Windows 读数时，电量只出现在电池主卡", async ({ page }) => {
+  await page.evaluate(() => {
+    Object.assign(window.__uiFixture.platform, { powerDelivery: null, deepS5: null });
+    Object.assign(window.__uiFixture.battery.power, { percent: 68, charging: true });
+  });
+  const panel = panelOf(page);
+  await panel.getByRole("button", { name: "重新读取平台电源" }).click();
+  await expect(panel).toHaveCount(0);
+  const battery = page.getByRole("region", { name: "电池与充电", exact: true });
+  await battery.getByRole("button", { name: "重新读取电池", exact: true }).click();
+  const meter = battery.getByRole("meter", { name: "当前电量" });
+  await expect(meter).toHaveAttribute("aria-valuetext", "68%");
+  await expect(battery).toContainText("外接电源 · 正在充电");
+  expect(await writes(page)).toHaveLength(0);
+});
+
+test("电池主卡区分零电量、满电、缺测和未检测到电池", async ({ page }) => {
+  const panel = page.getByRole("region", { name: "电池与充电", exact: true });
+  const readings = panel.getByRole("region", { name: "当前电池读数" });
+  const meter = readings.getByRole("meter", { name: "当前电量" });
+  const update = async values => {
+    await page.evaluate(values => Object.assign(window.__uiFixture.battery.power, values), values);
+    await panel.getByRole("button", { name: "重新读取电池" }).click();
+  };
+  await update({ acOnline: false, percent: 0, charging: false });
+  await expect(meter).toHaveAttribute("aria-valuetext", "0%");
+  await expect(readings).toContainText("电池供电");
+  await update({ acOnline: true, percent: 100 });
+  await expect(meter).toHaveAttribute("aria-valuetext", "100%");
+  await expect(readings).toContainText("已充满");
+  await update({ percent: null, charging: null });
+  await expect(meter).toHaveCount(0);
+  await expect(readings).toContainText("暂无电量读数");
+  await expect(readings).toContainText("充电状态未知");
+  await update({ present: false });
+  await expect(readings.getByText("未检测到电池", { exact: true })).toBeVisible();
+  await expect(readings.getByText("充电状态", { exact: true })).toHaveCount(0);
+  await expect(meter).toHaveCount(0);
+  expect(await writes(page)).toHaveLength(0);
+});
+
 test("未知当前等级仍可恢复已有初始快照，读取失败撤销执行入口", async ({ page }) => {
   const panel = panelOf(page);
   await page.evaluate(() => Object.assign(window.__uiFixture.platform.powerDelivery,
@@ -120,7 +161,7 @@ test("未知当前等级仍可恢复已有初始快照，读取失败撤销执�
   await expect(availableAction(page, "适配器供电档位", true)).toHaveCount(0);
 });
 
-test("关机深度节能 只读，未声明能力时保留平台卡片和重读入口", async ({ page }) => {
+test("关机深度节能只读，移除最后一项能力后收起平台卡片", async ({ page }) => {
   const panel = panelOf(page);
   await page.evaluate(() => { window.__uiFixture.platform.powerDelivery = null; });
   await panel.getByRole("button", { name: "重新读取平台电源" }).click();
@@ -129,7 +170,8 @@ test("关机深度节能 只读，未声明能力时保留平台卡片和重读�
   expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.evaluate(() => { window.__uiFixture.platform.deepS5 = null; });
   await panel.getByRole("button", { name: "重新读取平台电源" }).click();
-  await expect(panel).toContainText("外接电源");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "电池与充电", exact: true })).toContainText("外接电源");
   await expect(panel.getByText("关机深度节能", { exact: true })).toHaveCount(0);
   await expect(panel.getByRole("combobox")).toHaveCount(0);
 });

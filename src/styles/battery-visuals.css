@@ -1,20 +1,75 @@
+.ccc-control .ccc-panel.ccc-battery-stage { padding: 0; gap: 0; }
+.ccc-battery-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  gap: var(--ccc-space-2);
+  min-block-size: clamp(155px, 19cqw, 200px);
+  padding: var(--ccc-space-6) var(--ccc-space-5) var(--ccc-space-4);
+  overflow: hidden;
+  border-start-start-radius: var(--ccc-radius-card);
+  border-start-end-radius: var(--ccc-radius-card);
+}
+.ccc-battery-tools { position: absolute; inset-block-start: var(--ccc-space-2); inset-inline-end: var(--ccc-space-4); }
+.ccc-battery-scene .ccc-panel-title {
+  color: var(--ccc-battery-stage-ink);
+  font-size: var(--ccc-text-workspace-title);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
 .ccc-battery-overview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) min(36%, 8rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) auto;
   align-items: center;
-  gap: var(--ccc-space-4);
+  gap: var(--ccc-space-2) var(--ccc-space-4);
   min-width: 0;
-  padding: var(--ccc-space-4);
-  border-radius: var(--ccc-radius-utility);
-  background: var(--ccc-content-muted);
 }
-.ccc-battery-artwork { display: block; width: 100%; height: auto; color: var(--ccc-chart-blue); }
-.ccc-battery-overview:is([data-charge-state="charging"], [data-charge-state="full"]) > .ccc-battery-artwork { color: var(--ccc-chart-teal); }
-.ccc-battery-readout { display: grid; gap: var(--ccc-space-1); min-width: 0; }
-.ccc-battery-level-value { color: var(--ccc-text); font-size: var(--ccc-text-temperature); font-weight: 600; line-height: 1.1; }
+.ccc-battery-artwork { display: block; width: 100%; height: auto; }
+.ccc-battery-artwork [data-battery-fill] { transition: width var(--ccc-motion) ease-out; }
+.ccc-battery-overview > .ccc-battery-artwork {
+  inline-size: min(100%, 18rem);
+  align-self: center;
+  justify-self: end;
+  rotate: -10deg;
+}
+.ccc-battery-readout { display: grid; gap: var(--ccc-space-2); min-width: 0; }
+.ccc-battery-level-value {
+  align-self: center;
+  color: var(--ccc-battery-stage-ink);
+  font-size: var(--ccc-text-battery-stage);
+  font-weight: 700;
+  letter-spacing: -.07em;
+  line-height: 1;
+  white-space: nowrap;
+}
 .ccc-battery-level-value small {
-  margin-inline-start: var(--ccc-space-1);
-  color: var(--ccc-text-muted);
-  font: 500 var(--ccc-text-sm) var(--ccc-font-sans);
+  margin-inline-start: .14em;
+  font-size: .3em;
+  letter-spacing: normal;
 }
 .ccc-battery-unavailable { font-size: var(--ccc-text-xl); font-weight: 600; overflow-wrap: anywhere; }
+
+@container ccc-control (max-width: 590px) {
+  .ccc-battery-scene { padding-inline: var(--ccc-space-4); }
+  .ccc-battery-overview { grid-template-columns: minmax(0, 1fr) auto; }
+  .ccc-battery-readout { grid-column: 1 / -1; }
+  .ccc-battery-overview > .ccc-battery-artwork { inline-size: min(85%, 13rem); justify-self: start; }
+  .ccc-battery-level-value { font-size: clamp(42px, 13cqw, 74px); }
+}
+
+@media (forced-colors: active) {
+  .ccc-battery-artwork { forced-color-adjust: none; }
+  .ccc-battery-artwork :is([data-battery-part="shell"], [data-battery-part="badge"]) {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .ccc-battery-artwork [data-battery-part="track"] { fill: Canvas; }
+  .ccc-battery-artwork :is([data-battery-part="bolt"], [data-battery-part="unknown"], [data-battery-part="terminal"], [data-battery-part="casing"]) { fill: CanvasText; }
+  .ccc-battery-artwork [data-battery-fill] { fill: Highlight; }
+  .ccc-energy-timeline { forced-color-adjust: none; }
+  .ccc-energy-timeline > rect:first-of-type { fill: Canvas; stroke: CanvasText; }
+  .ccc-energy-timeline [data-energy-slot] { fill: Highlight; }
+  .ccc-energy-timeline path { stroke: CanvasText; }
+}

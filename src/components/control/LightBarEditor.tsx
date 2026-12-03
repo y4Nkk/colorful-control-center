@@ -1,23 +1,19 @@
 import type { LightBarValues, X170LightBarSettings, X58LightBarSettings } from "../../api/client";
-import { useState } from "react";
-import { hexOf } from "../../lib/color";
 import { Checkbox } from "../Checkbox";
 import { ColorPicker } from "../ColorPicker";
 import { SettingRow } from "../GroupCard";
 import { Select } from "../Select";
 import { Switch } from "../Switch";
 import { ScaleSlider } from "./ScaleSlider";
+import { LightStripArtwork } from "./LightStripArtwork";
 import { X170_EFFECTS, X58_EFFECTS, X58_COLORS } from "./lightbar-values";
 
 export function LightBarPreview({ draft }: { draft: LightBarValues }) {
   const enabled = draft.kind === "x58" || draft.settings.enabled && draft.settings.brightness > 0;
   const color = draft.kind === "x170" ? draft.settings.color : X58_COLORS.find(color => color.value === String(draft.settings.colorId))?.rgb;
   return <div className="ccc-light-bar-preview" aria-label="灯条草稿示意">
-    <svg viewBox="0 0 400 48" aria-hidden="true">{Array.from({ length: 12 }, (_, index) =>
-      <rect key={index} x={index * 33 + 3} y="14" width="28" height="20" rx="4"
-        fill={enabled ? color ? hexOf(color) : "var(--ccc-action-ink)" : "var(--ccc-hairline)"}
-        opacity={enabled ? 0.35 + draft.settings.brightness * 0.16 : 0.4} />)}</svg>
-    <span className="ccc-control-caption">草稿示意 · 实际效果以设备为准</span>
+    <LightStripArtwork color={color ?? null} intensity={enabled ? .35 + draft.settings.brightness * .16 : 0} />
+    <span className="ccc-control-caption">{enabled && !color ? "固件配色 · 草稿示意" : "草稿示意 · 实际效果以设备为准"}</span>
   </div>;
 }
 export function X170LightBarEditor({ current, draft, presets, busy, blocked, onChange, onApply }: {
@@ -43,12 +39,11 @@ export function X170LightBarEditor({ current, draft, presets, busy, blocked, onC
     {colorSupported && draft.color && <ColorPicker label="独立灯条颜色" value={draft.color} disabled={busy} onChange={color => update({ color })} />}
   </>;
 }
-export function X58LightBarEditor({ current, draft, presets, busy, blocked, revision, onChange, onApply }: {
+export function X58LightBarEditor({ current, draft, presets, busy, blocked, pendingEffect, onPendingChange, onChange, onApply }: {
   current: X58LightBarSettings; draft: X58LightBarSettings; presets: X58LightBarSettings[]; busy: boolean; onChange: (value: X58LightBarSettings) => void;
-  blocked: boolean; revision: string; onApply: (value: X58LightBarSettings) => void;
+  blocked: boolean; pendingEffect: X58LightBarSettings["effect"] | null;
+  onPendingChange: (effect: X58LightBarSettings["effect"] | null) => void; onApply: (value: X58LightBarSettings) => void;
 }) {
-  const [pending, setPending] = useState<{ revision: string; effect: X58LightBarSettings["effect"] } | null>(null);
-  const pendingEffect = pending?.revision === revision ? pending.effect : null;
   const update = (patch: Partial<X58LightBarSettings>) => onChange({ ...draft, ...patch });
   const effect = pendingEffect ?? current.effect;
   const colorSupported = effect === "static" || effect === "scan";
@@ -59,10 +54,10 @@ export function X58LightBarEditor({ current, draft, presets, busy, blocked, revi
       if (!mode) return;
       const preset = presets.find(option => option.effect === mode);
       if (!preset && mode !== current.effect && (mode === "static" || mode === "scan")) {
-        setPending({ revision, effect: mode });
+        onPendingChange(mode);
         return;
       }
-      setPending(null);
+      onPendingChange(null);
       if (mode !== current.effect) onApply({ ...current, effect: mode, colorId: preset?.colorId ?? null });
     }} /></SettingRow>
     <ScaleSlider label="独立灯条亮度" unit="级" min={0} max={4} current={current.brightness} draft={draft.brightness} disabled={busy || !!pendingEffect} onChange={brightness => update({ brightness })} />
@@ -72,7 +67,7 @@ export function X58LightBarEditor({ current, draft, presets, busy, blocked, revi
     {colorSupported && <SettingRow label="灯条颜色" detail={pendingEffect && "选择颜色后切换至该模式。"}>
       <Select label="独立灯条七色" value={pendingEffect || current.colorId === null ? "" : String(current.colorId)}
       options={X58_COLORS} disabled={blocked} onChange={colorId => {
-        setPending(null);
+        onPendingChange(null);
         onApply({ ...current, effect, colorId: Number(colorId) });
       }} /></SettingRow>}
   </>;

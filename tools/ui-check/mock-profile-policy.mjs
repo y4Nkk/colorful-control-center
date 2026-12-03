@@ -46,7 +46,10 @@ export async function invokePowerPolicy(data, command, args) {
         const file = profileFiles(data).find(file => file.name === rule.profile);
         if (!file) throw new Error("档案内容已变化");
         const binding = await backgroundProfileBinding(file, rule.mode ? await previewProfileAuthorization(data, file.settings) : null);
-        if (rule.digest !== binding.digest || rule.mode?.identity !== binding.mode?.identity) throw new Error("档案内容或模式授权已变化");
+        const legacyBindingDigest = data.legacyBindingDigests?.[binding.digest];
+        if ((rule.digest !== binding.digest && rule.digest !== legacyBindingDigest) || rule.mode?.identity !== binding.mode?.identity) {
+          throw new Error("档案内容或模式授权已变化");
+        }
       }
     }
     view.record.enabled = args.enabled;

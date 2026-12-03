@@ -327,7 +327,7 @@ impl Plan {
             permit,
         )?;
         permit()?;
-        fanctl::apply_preset_policy(hal, self.target.fan, &self.before.fan)?;
+        fanctl::apply_preset_policy(hal, self.target.fan)?;
         if let Some(offset) = self.target.fan.offset_pct() {
             permit()?;
             fanctl::apply_preset_offset(hal, offset).context("应用预设风扇加速偏移")?;

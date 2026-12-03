@@ -8,11 +8,15 @@ export const CPU_SPEC_HELP: readonly ParameterDescription[] = [
   { name: "温度与风扇读数", description: "温度按 °C 显示，实际转速按每分钟转数（RPM）显示。风扇强度表示当前的控制比例，数值越高，风扇通常转得越快。读不到的数据显示「未知」。" },
   { name: "CPU 利用率", description: "CPU 当前的忙碌程度，单位 %。数据来自 Windows 的「处理器效用」计数器，和电脑自带控制中心用的是同一个来源；最高显示 100%，启动或读取失败时显示未知。" },
 ];
+
+export const CPU_WINDOWS_CLOCK_HELP: ParameterDescription = {
+  name: "Windows 报告频率", description: "部分标称规格缺失时，显示 Windows 处理器接口提供的频率参考值。该值可能低于厂商公布的最高睿频。",
+};
 export const GPU_SPEC_HELP: readonly ParameterDescription[] = [
   { name: "计算核心数与显存位宽", description: "计算核心数是显卡里并行计算核心的数量；显存位宽是显存传输数据的通道宽度，单位为位。位宽不能单独用来判断游戏性能。" },
-  { name: "当前核心频率与当前显存频率", description: "刚读取到的 GPU 核心和显存运行频率，单位 MHz，会随任务负载变化。在「性能与散热 → GPU 频率」里调的偏移，是在默认频率基础上加减的量。" },
+  { name: "当前核心频率与当前显存频率", description: "刚读取到的 GPU 核心和显存运行频率，单位 MHz，会随任务负载变化。「性能与散热 → GPU 调校」中的频率偏移会在默认频率上加减所设数值。" },
   { name: "显存总量与容量占用率", description: "显存总量是显卡自带的内存容量。容量占用率是已经使用的显存占总量的比例。" },
-  { name: "当前功耗与当前功耗上限", description: "当前功耗是显卡此刻的耗电量，功耗上限是当前设置允许的最大功耗，单位 W（瓦）。功耗上限不等于出厂最大功耗，也不保证能一直达到。" },
+  { name: "当前功耗与当前功耗上限", description: "当前功耗是显卡此刻的耗电量，功耗上限取显卡驱动当前实际执行的限制，单位 W（瓦）。上限可能随设备状态和限功耗策略变化。" },
 ];
 export const MEMORY_HELP: readonly ParameterDescription[] = [
   { name: "总容量、已用与可用", description: "总容量是装机的内存总量，已用和可用是系统报告的当前用量和剩余量。后台程序和系统缓存都会占用内存，所以读数会一直变化。" },
@@ -22,14 +26,24 @@ export const MEMORY_HELP: readonly ParameterDescription[] = [
 ];
 export const STORAGE_HELP: readonly ParameterDescription[] = [
   { name: "盘符、卷标与文件系统", description: "盘符是 C:、D: 这样的字母标识；卷标是给这个分区起的名字；文件系统是这块分区存放数据的方式。一块硬盘可以分成多个分区，各有自己的盘符。" },
-  { name: "总容量、已用与可用", description: "只统计当前账户能看到的本地磁盘分区。如果账户设置了磁盘配额，「可用」可能比磁盘实际的剩余空间小。容量条和百分比会随占用变色：用到 80% 起提醒留意，90% 起建议清理空间。" },
+  { name: "总容量、已用与可用", description: "只统计当前账户能看到的本地磁盘分区。如果账户设置了磁盘配额，「可用」可能比磁盘实际的剩余空间小。容量环显示已用比例。用到 80% 起提醒留意，90% 起建议清理空间。" },
 ];
-export const CPU_TUNING_HELP: readonly ParameterDescription[] = [
+const CPU_APPLICATION_HELP: ParameterDescription = {
+  name: "立即应用与保存设置",
+  description: "「立即应用」只调整 CPU 当前的运行参数。「保存设置」写入供固件使用的保存值。实际生效的数值以回读为准。",
+};
+export const POWER_BUDGET_HELP: readonly ParameterDescription[] = [
+  { name: "整机平均功耗目标 · W", description: "选填。启用 CPU 功耗分配后，应用根据实测平台功耗调节 CPU 上限。短时功耗可能超过目标。" },
   { name: "持续功耗上限 · W", description: "限制 CPU 长时间运行时的平均功耗，单位 W（瓦）。调高上限后，高负载时 CPU 可以用更多电，也可能产生更多热量。" },
   { name: "短时功耗上限 · W", description: "限制 CPU 短时间爆发（比如刚打开大型程序时）的功耗，单位 W。不能设得比持续功耗上限低。它只是上限，实际功耗还取决于温度和任务负载。" },
+  { name: "GPU 执行上限与请求上限 · W", description: "执行上限由驱动报告。驱动提供可调整的请求范围时，可以单独设置 GPU 请求上限。" },
+  { name: "锁定 CPU + GPU 合计", description: "固定 CPU 持续上限与 GPU 请求上限的合计。拖高一端会等量调低另一端。" },
+  CPU_APPLICATION_HELP,
+];
+export const CPU_TUNING_HELP: readonly ParameterDescription[] = [
   { name: "核心电压偏移 · mV", description: "在 CPU 核心默认电压的基础上加减的量，单位 mV（毫伏）。负值表示降低电压，能减少发热，但降得过多可能导致程序出错、死机或自动重启。" },
   { name: "核显电压偏移 · mV", description: "和核心电压偏移一样，只是作用在 CPU 内置的核显上。0 表示不调整。能调的范围以滑杆显示的为准。" },
-  { name: "立即应用与保存设置", description: "「立即应用」只调整 CPU 当前的运行参数；「保存设置」把数值写入电脑的保存项，但不代表当前运行参数已经改变。两种方式应用后，都以重新读取到的结果为准。" },
+  CPU_APPLICATION_HELP,
 ];
 export const GPU_TUNING_HELP: readonly ParameterDescription[] = [
   { name: "核心频率偏移 · MHz", description: "在显卡默认核心频率的基础上加减的量，单位 MHz。0 表示使用默认设置。调高后可能提升性能，也可能增加发热。实际频率仍会随负载和温度变化。" },

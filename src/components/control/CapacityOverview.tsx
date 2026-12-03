@@ -1,15 +1,14 @@
 import { memo } from "react";
 import { Surface } from "../Surface";
-import { Icon } from "../Icon";
-import type { HardwareCapacity, MemoryModule, MemorySample, SystemInventory } from "../../api/client";
+import type { HardwareCapacity, MemoryModule, SystemInventory } from "../../api/client";
 import { HardwareCardHeader } from "./HardwareCardHeader";
+import { HardwareArtwork } from "./HardwareArtwork";
+import { TelemetryBackdrop } from "./TelemetryBackdrop";
 import { FactList } from "../FactList";
 import { formatCapacity, formatParameter } from "../../lib/format-parameters";
 import { DetailsDialog } from "../DetailsDialog";
-import { Tooltip } from "../Tooltip";
 import { ParameterDescriptions } from "./ParameterHelp";
 import { MEMORY_HELP, STORAGE_HELP } from "./parameterDescriptions";
-import { MemoryTrend } from "./MemoryTrend";
 import { MetricReadout } from "./MetricReadout";
 
 interface CapacityValues {
@@ -27,34 +26,15 @@ function capacityValues(capacity: HardwareCapacity | null | undefined): Capacity
   return { total, available, used, usedPercent: used / total * 100 };
 }
 
-function CapacityBar({ values, label }: { values: CapacityValues; label: string }) {
-  return <div className="ccc-capacity-bar" role="meter"
-    aria-label={label} aria-valuemin={0} aria-valuemax={values.total} aria-valuenow={values.used}
-    aria-valuetext={`已用 ${formatCapacity(values.used)}，可用 ${formatCapacity(values.available)}，共 ${formatCapacity(values.total)}`}>
-    <span className="ccc-capacity-fill" style={{ inlineSize: `${values.usedPercent}%` }} />
+function MemoryUsage({ values, speedMts }: { values: CapacityValues | null; speedMts: number | null }) {
+  return <div className="ccc-overview-metrics">
+    <div className="ccc-overview-metric-grid">
+      <MetricReadout compact label="已用内存" ariaLabel="内存已用容量" value={values?.used ?? null} unit="bytes" emptyText="未知" />
+      <MetricReadout compact label="可用" value={values?.available ?? null} unit="bytes" emptyText="未知" />
+      <MetricReadout compact label="总容量" value={values?.total ?? null} unit="bytes" emptyText="未知" />
+      <MetricReadout compact label="频率" ariaLabel="内存频率" value={speedMts} unit="MT/s" emptyText="未知" />
+    </div>
   </div>;
-}
-
-function MemoryUsage({ values, speedMts, history }: { values: CapacityValues | null; speedMts: number | null; history: readonly MemorySample[] }) {
-  const points = history.map(({ sampledAtMs, capacity }) => ({ atMs: sampledAtMs, value: capacityValues(capacity)?.usedPercent ?? null }));
-  const color = "var(--ccc-chart-purple)";
-  return <>
-    <div className="ccc-overview-metrics">
-      <div className="ccc-overview-metric-grid">
-        <MetricReadout compact label="已用内存" ariaLabel="内存已用容量" value={values?.used ?? null} unit="bytes" emptyText="未知" />
-        <MetricReadout compact label="可用" value={values?.available ?? null} unit="bytes" emptyText="未知" />
-        <MetricReadout compact label="总容量" value={values?.total ?? null} unit="bytes" emptyText="未知" />
-        <MetricReadout compact label="频率" ariaLabel="内存频率" value={speedMts} unit="MT/s" emptyText="未知" />
-      </div>
-    </div>
-    <div className="ccc-overview-charts">
-      <div className="ccc-overview-utilization">
-        <MetricReadout ratioShape="arc" label="使用率" ariaLabel="当前内存使用率"
-          value={values?.usedPercent ?? null} unit="%" maximum={100} colorVar={color} />
-      </div>
-      <MemoryTrend points={points} color={color} />
-    </div>
-  </>;
 }
 
 function usageLevel(shownPercent: number): "warning" | "alert" | undefined {
@@ -66,20 +46,17 @@ function usageLevel(shownPercent: number): "warning" | "alert" | undefined {
 function StorageVolume({ volume }: { volume: NonNullable<SystemInventory["volumes"]>[number] }) {
   const values = capacityValues(volume.capacity);
   const shownPercent = values ? Math.round(values.usedPercent) : null;
+  const level = shownPercent == null ? undefined : usageLevel(shownPercent);
   const name = volume.label || "本地磁盘";
-  return <li className="ccc-storage-volume" data-usage={shownPercent != null && usageLevel(shownPercent) || undefined}>
-    <span className="ccc-storage-icon"><Icon name="storage" size={24} /></span>
+  return <li className="ccc-storage-volume" data-usage={level}>
+    <TelemetryBackdrop color="var(--ccc-storage-ring)" />
+    {values && <MetricReadout solid label="已用" ariaLabel={`${volume.mount} 使用量`}
+      value={values.usedPercent} unit="%" maximum={100} />}
+    <div className="ccc-storage-artwork"><HardwareArtwork kind="storage" /></div>
     <div className="ccc-storage-info">
-      <div className="ccc-storage-heading">
-        <Tooltip content={`${name} (${volume.mount})`}>
-          <h4><span>{name}</span> <span>({volume.mount})</span></h4>
-        </Tooltip>
-        {values && <span className="ccc-capacity-available ccc-mono" aria-hidden="true">{shownPercent}%</span>}
-      </div>
-      {values ? <>
-        <CapacityBar values={values} label={`${volume.mount} 使用量`} />
-        <span className="ccc-capacity-available">{formatCapacity(values.available)} 可用 · 共 {formatCapacity(values.total)}</span>
-      </> : <span className="ccc-capacity-available">容量未知</span>}
+      <h4><span>{name}</span> <span>({volume.mount})</span></h4>
+      <span className="ccc-capacity-available">{values
+        ? `${formatCapacity(values.available)} 可用 · 共 ${formatCapacity(values.total)}` : "容量未知"}</span>
     </div>
   </li>;
 }
@@ -95,26 +72,27 @@ function memoryModuleValue(module: MemoryModule) {
   ].filter(Boolean).join(" · ") || "未知";
 }
 
-export const CapacityOverview = memo(function CapacityOverview({ inventory, memoryHistory, reportedClockMhz, referenceClockMhz }: {
-  inventory: SystemInventory | null; memoryHistory: readonly MemorySample[];
+export const CapacityOverview = memo(function CapacityOverview({ inventory, memoryCapacity, reportedClockMhz, referenceClockMhz }: {
+  inventory: SystemInventory | null; memoryCapacity: HardwareCapacity | null;
   reportedClockMhz: number | null; referenceClockMhz: number | null;
 }) {
-  const memory = capacityValues(memoryHistory[memoryHistory.length - 1]?.capacity);
+  const memory = capacityValues(memoryCapacity);
   const storage = inventory?.volumes;
   const volumes = storage ?? [];
   const speedMts = inventory?.memorySpeedMts ?? null;
   const slots = inventory?.memorySlots;
   return <div className="ccc-module-grid">
-    <Surface as="section" variant="card" className="ccc-capacity-card" aria-label="系统内存概览">
-      <HardwareCardHeader kind="memory" title="系统内存">
+    <Surface as="section" variant="card" className="ccc-capacity-card" data-palette="memory" aria-label="系统内存概览">
+      <HardwareCardHeader kind="memory" title="系统内存"
+        reading={{ label: "当前内存使用率", value: memory?.usedPercent ?? null, unit: "%" }}>
         <DetailsDialog title="内存详细信息" label="内存详情">
           <FactList compact facts={[
             { label: "总容量", icon: "memory", value: formatCapacity(memory?.total) },
             { label: "已用容量", icon: "memory", format: memory ? "number" : undefined, value: formatCapacity(memory?.used) },
             { label: "可用容量", icon: "memory", value: formatCapacity(memory?.available) },
             { label: "内存频率", icon: "activity", format: speedMts == null ? undefined : "number", value: formatParameter(speedMts, "MT/s") },
-            { label: "原厂报告频率", value: formatParameter(reportedClockMhz, "MHz") },
-            { label: "原厂参考频率", value: formatParameter(referenceClockMhz, "MHz") },
+            ...(reportedClockMhz == null ? [] : [{ label: "原厂报告频率", value: formatParameter(reportedClockMhz, "MHz") }]),
+            ...(referenceClockMhz == null ? [] : [{ label: "原厂参考频率", value: formatParameter(referenceClockMhz, "MHz") }]),
             ...(slots ? [{ label: "已用内存插槽", value: `${slots.used}/${slots.total}` }] : []),
             ...(inventory?.memoryModules ?? []).map((module, index) => ({
               label: module.locator ?? `内存设备 ${index + 1}`,
@@ -124,9 +102,10 @@ export const CapacityOverview = memo(function CapacityOverview({ inventory, memo
           <ParameterDescriptions items={MEMORY_HELP} />
         </DetailsDialog>
       </HardwareCardHeader>
-      <MemoryUsage values={memory} speedMts={speedMts} history={memoryHistory} />
+      <MemoryUsage values={memory} speedMts={speedMts} />
     </Surface>
-    <Surface as="section" variant="card" className="ccc-capacity-card" aria-label="本地存储概览">
+    <Surface as="section" variant="card" className="ccc-capacity-card ccc-storage-card" aria-label="本地存储概览">
+      <TelemetryBackdrop color="var(--ccc-storage-ink)" fadeFromTop />
       <HardwareCardHeader kind="storage" title="本地存储">
         <DetailsDialog title="存储详细信息" label="存储详情">
           {volumes.map(volume => {

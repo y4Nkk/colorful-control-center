@@ -120,22 +120,3 @@ fn partial_failure_leaves_flags_and_replay_can_retry() {
         .unwrap();
     assert!(io.list().unwrap()[0].enabled);
 }
-#[test]
-fn runtime_blocks_uac_while_refresh_trial_needs_automatic_recovery() {
-    let fixture = crate::display::test_fixture::Fixture::new();
-    fixture.enable();
-    let display = fixture.controller;
-    let original = display.read().unwrap().displays[0].current.clone();
-    display.apply(&original, 144, 0).unwrap();
-    let hal = super::test_fixture::hal();
-    let clocks = crate::gpuctl::GpuController::new();
-    let (controller, io) = setup();
-    assert!(
-        controller
-            .apply_runtime(&hal, &clocks, &display, &device(), false)
-            .unwrap_err()
-            .to_string()
-            .contains("刷新率试用")
-    );
-    assert_eq!(io.0.lock().unwrap().calls, 0);
-}

@@ -8,11 +8,12 @@ v1.0.1 的 GitHub Release 正文只有 CHANGELOG 节选和一行 SHA-256（已�
 
 ## 决定
 
-- 新增 `.github/release_template.md`：下载量徽章 + 「按你的系统下载」表格（Windows x64 安装包徽章 + SHA256SUMS 校验和徽章）+ 完整变更列表链接 + 分隔线。占位符 `REPOSITORY` / `VERSION` / `PRODUCTNAME`。
-- `scripts/stage-windows-release.ps1` 在 CI 环境替换占位符并把表格前置到发布正文。新增应用内更新后，同一脚本仍以不含下载表的 CHANGELOG 节选生成 `latest.json`，见 [应用内检查更新](../feature/2026-11-23-application-update.md)。
-- 表格放正文顶部而非 agent-switchboard 的底部：本项目单平台，下载优先于平台导航。所有徽章统一 `flat-square` 风格（agent-switchboard 的表格徽章是默认圆角，与其自身下载量徽章不一致）。
+- 正式版从同一个候选提交生成版本一致的安装包、校验文件、更新清单和发布正文。标签工作流上传完整 Release 草稿，发布端检查附件后置为 Latest。既有 GitHub 更新入口和签名身份继续使用。
+
+- `.github/release_template.md` 在正文顶部提供 Windows x64 下载、SHA-256 校验、安装指南和界面预览。占位符为 `REPOSITORY`、`VERSION` 和 `PRODUCTNAME`。
+- `scripts/stage-windows-release.ps1` 在 CI 环境替换占位符并把下载入口放在发布正文前。同一脚本将 CHANGELOG 节选写入 `latest.json`，见 [应用内检查更新](../feature/2026-11-23-application-update.md)。
 - `PRODUCTNAME` 占位符从 `tauri.conf.json` 注入：安装包文件名契约仍由 tauri.conf.json 唯一拥有，模板不复写该事实；`VERSION` 同理由脚本注入。表格链接的资产名与 workflow 上传清单（installer + SHA256SUMS.txt）一致。
-- 完整变更列表锚定 tag（`blob/vVERSION/CHANGELOG.md`），而非 agent-switchboard 的分支链接，发布页指向不可变快照。
+- 安装指南和界面预览锚定版本标签，发布页指向同一次构建的文档快照。
 - 无 CI 环境变量时（本地 staging）不拼表格，与既有相对链接重写的行为一致：本地无法构造正确的绝对下载地址。
 
 ## 备选方案

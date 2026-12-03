@@ -41,12 +41,13 @@ export function ProfileKeyboardPreview({ settings }: { settings: ProfileSettings
     {options && <Surface as="section" variant="group" className="ccc-profile-device" aria-label="档案灯光策略与外围灯区">
       <div className="ccc-profile-values"><h3 className="ccc-icon-title"><Icon name="effects" />灯光策略与外围灯区</h3><p className="ccc-control-caption">{timerText(options.idleTimer)}</p>
         {options.bootOverride !== null && <span className="ccc-control-caption">开机灯效覆盖 · {booleanText(options.bootOverride)}</span>}</div>
-      <div className="ccc-profile-values">{[{ title: "Logo", zone: options.logo }, { title: "普通灯条", zone: options.lightBar }].map(({ title, zone }) => zone &&
-        <div className="ccc-profile-peripheral" key={title}><span className="ccc-control-caption">{title} · {booleanText(zone.enabled)}</span>
-          <ColorSwatch color={zone.color} label={`${title}档案颜色`} dimmed={!zone.enabled} /></div>)}
+      <div className="ccc-profile-values">{options.logo && <div className="ccc-profile-peripheral">
+        <span className="ccc-control-caption">Logo · {booleanText(options.logo.enabled)}</span>
+        <ColorSwatch color={options.logo.color} label="Logo档案颜色" dimmed={!options.logo.enabled} />
+      </div>}
         {options.topCover && <div className="ccc-profile-peripheral"><span className="ccc-control-caption">独立顶盖 · {topCoverText(options.topCover)}</span>
           <ColorSwatch color={options.topCover.color} label="独立顶盖档案颜色" dimmed={options.topCover.brightness === 0} /></div>}
-        {!options.logo && !options.lightBar && !options.topCover && <span className="ccc-control-caption">此档案不配置外围灯区</span>}
+        {!options.logo && !options.topCover && <span className="ccc-control-caption">此档案不配置外围灯区</span>}
       </div>
     </Surface>}
   </>;

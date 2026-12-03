@@ -24,8 +24,7 @@ export function CoolingOptions({ options, busy, disabled, custom, software, onCh
   });
   const quiet = currentMode === 3 ? options.quietFan : null;
   const quietChoice = quiet && optionChoice(options, "quietPreference", !quiet.enabled, custom);
-  return <div className="ccc-cooling-options">
-    <h4>预设选项</h4>
+  return <div className="ccc-cooling-options" role="group" aria-label="预设选项">
     <div className="ccc-cooling-option-list">
       {choices.map(({ key, saved, choice, status }) => <CoolingOption key={key} label={PERFORMANCE_OPTION_LABELS[key]}
         status={status} checked={saved === true} disabled={disabled || disallowed(choice)}

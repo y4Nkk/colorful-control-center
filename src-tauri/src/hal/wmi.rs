@@ -85,4 +85,8 @@ impl Session {
             )?
         })
     }
+
+    pub(super) fn service(&self) -> &IWbemServices {
+        &self.service
+    }
 }

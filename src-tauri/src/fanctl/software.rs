@@ -91,23 +91,16 @@ fn prepare(profile: &FanProfile, curves: &Curves) -> Result<()> {
 }
 
 pub fn validate(hal: &Hal, curves: &Curves) -> Result<()> {
-    super::dust::ensure_software_allowed(hal)?;
-    validate_configuration(hal, curves)
-}
-pub(crate) fn validate_configuration(hal: &Hal, curves: &Curves) -> Result<()> {
-    ensure!(
-        hal.software_fan_supported(),
-        firmware::FAN_CONTROL_UNVERIFIED
-    );
-    prepare(&super::read_profile(hal)?, curves)?;
+    validate_points(hal, curves)?;
     Session::new(curves.clone(), &hal.snapshot()).map(|_| ())
 }
 pub(crate) fn validate_points(hal: &Hal, curves: &Curves) -> Result<()> {
+    super::ensure_software_control_allowed(hal)?;
     ensure!(
         hal.software_fan_supported(),
         firmware::FAN_CONTROL_UNVERIFIED
     );
-    prepare(&super::read_profile(hal)?, curves).map(|_| ())
+    prepare(&super::read_profile(hal)?, curves)
 }
 
 pub(crate) fn active(hal: &Hal) -> Result<bool> {
@@ -244,7 +237,7 @@ fn write_step(hal: &Hal, session: &mut Session, elapsed: f64) -> Result<()> {
     let reader = hal
         .direct_fan_reader()
         .ok_or_else(|| anyhow!(firmware::FAN_CONTROL_UNVERIFIED))?;
-    super::dust::ensure_software_allowed(hal)?;
+    super::ensure_software_control_allowed(hal)?;
     crate::powerctl::mode::boost::ensure_fan_allowed(
         hal,
         crate::powerctl::mode::boost::FanTarget::Software,
@@ -287,7 +280,7 @@ pub(crate) fn apply_manual(hal: &Hal, curves: &Curves) -> Result<()> {
 
 fn apply_inner(hal: &Hal, curves: &Curves, manual: bool) -> Result<()> {
     hal.ensure_software_fan_start_allowed(manual)?;
-    super::dust::ensure_software_allowed(hal)?;
+    super::ensure_software_control_allowed(hal)?;
     ensure!(
         hal.software_fan_supported(),
         firmware::FAN_CONTROL_UNVERIFIED
@@ -299,8 +292,6 @@ fn apply_inner(hal: &Hal, curves: &Curves, manual: bool) -> Result<()> {
     let current = super::read_profile(hal)?;
     prepare(&current, curves)?;
     let mut session = Session::new(curves.clone(), &hal.snapshot())?;
-    let before = super::checkpoint(hal, false)?;
-    super::checkpoint::remember_baseline(hal, &before)?;
     hal.pulse_fan_guard()?;
     stop(hal)?;
     hal.with_dchu(|d| firmware::verify_direct_release(d, hal.direct_fan_reader()))?;

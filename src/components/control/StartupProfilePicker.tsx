@@ -7,10 +7,10 @@ import { DetailsDialog } from "../DetailsDialog";
 import { Tooltip } from "../Tooltip";
 import { OemConflictAction } from "../OemConflictAction";
 import { ProfilePreview } from "../profiles/ProfilePreview";
-import { useStartupProfile } from "./useStartupProfile";
+import type { useStartupProfile } from "./useStartupProfile";
 
-export function StartupProfilePicker({ active }: { active: boolean }) {
-  const { profiles, selected, saved, selection, unchanged, error, lastRun, busy, ready, choose, apply, reread } = useStartupProfile(active);
+export function StartupProfilePicker({ model }: { model: ReturnType<typeof useStartupProfile> }) {
+  const { profiles, selected, saved, selection, unchanged, error, busy, ready, choose, apply, reread } = model;
   const preview = selection?.file ?? null;
   const { modeTarget = null, modeError = null, displayReview = null, displayError = null,
     gpuPowerReview = null, gpuPowerError = null, graphicsModeReview = null, graphicsModeError = null } = selection ?? {};
@@ -18,10 +18,7 @@ export function StartupProfilePicker({ active }: { active: boolean }) {
   return (
     <section aria-label="启动档案">
       <SettingRow className="ccc-power-setting" label={<label htmlFor="startup-profile">启动档案</label>}
-        detail={(saved !== null && selected !== saved || lastRun) && <>
-          {saved !== null && selected !== saved && <p className="ccc-control-caption">已保存 · {saved || "不应用档案"}</p>}
-          {lastRun && <p className="ccc-control-caption" role="status">{lastRun}</p>}
-        </>}>
+        detail={saved !== null && selected !== saved && <p className="ccc-control-caption">已保存 · {saved || "不应用档案"}</p>}>
         <FieldActions className="ccc-power-setting-picker" field={<Select id="startup-profile" label="启动档案"
           size="compact" value={!selected && saved === null ? "\u0000" : selected} placeholder="选择启动档案" disabled={!ready || busy}
           onChange={choose} options={[{ value: "", label: "不应用档案" }, ...profiles.map(p => ({ value: p.name, label: p.name }))]} />}>

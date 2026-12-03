@@ -1,7 +1,7 @@
 {
   "name": "colorful-control-center",
   "private": true,
-  "version": "2.0.1",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "generate:icons": "node scripts/generate-icons.mjs",
     "check:icons": "node scripts/generate-icons.mjs --check",
     "check:boundaries": "node scripts/check-boundaries.mjs",
-    "check:controls": "node --test scripts/ui-boundaries.test.mjs scripts/select-layout.test.mjs",
+    "check:controls": "node --test scripts/ui-boundaries.test.mjs scripts/select-layout.test.mjs scripts/power-budget-allocation.test.mjs",
     "check:ui": "playwright test -c tools/ui-check/playwright.config.ts",
     "check:ui:native": "node tools/ui-check/native.mjs",
     "verify-notes": "node scripts/verify-notes.mjs",

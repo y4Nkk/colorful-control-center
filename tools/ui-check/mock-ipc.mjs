@@ -4,6 +4,7 @@ import { invokeAirplane } from "./mock-airplane.mjs";
 import { invokeAutoRefresh } from "./mock-auto-refresh.mjs";
 import { invokeSupplyMode } from "./mock-supply-mode.mjs";
 import { applyFanTargets, applyPerformanceOptions, fanProfile, fanView, invokePerformance } from "./mock-performance.mjs";
+import { invokePowerBudget, powerBudgetFixture } from "./mock-power-budget.mjs";
 import { modeGpuReview, appliesPerformanceOptions, optionCommand, entertainmentCommand, modePreviewTarget, rememberMode, applyModeFan, applyModeGpu } from "./mock-mode-state.mjs";
 import { initPowerPolicy, savePowerPolicy, invokePowerPolicy } from "./mock-profile-policy.mjs";
 import { invokeLightingOptions, applyProfileLightingOptions } from "./mock-lighting-options.mjs";
@@ -34,14 +35,14 @@ function fixtureData() {
       alwaysOnTop: false, startMinimized: false, closeOemOnStartup: true, startupPage: "dashboard", globalShortcut: "", runtimeLogLevel: "info", hardwareAcceleration: true },
     profile: { version: 1, name: "隔离档案", savedAtMs: 1, settings }, otherProfiles: [],
     fan: { software: null, curveKind: "twoPoint", rpmFans: [], availableModes: [0, 1, 6], fanCount: 1,
-      customSupported: true, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, canRestore: true, warnings: ["隔离风扇诊断"], safetyStatus: "已读取", blockedReason: null,
+      customSupported: true, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, warnings: ["隔离风扇诊断"], safetyStatus: "已读取", blockedReason: null,
       fans: [{ id: "cpu", present: true, t1: 30, d1Pct: 20, t2: 60, d2Pct: 50, t3: 90, d3Pct: 99 }] },
     power: { pl1W: 65, pl2W: 100, plTimeS: 28, coreOffsetMv: 0, gtOffsetMv: 0, defaultPl1W: 65, defaultPl2W: 100,
-      defaultCoreOffsetMv: 0, msrRuntimeAvailable: true, msrRuntimeError: null, canRestore: true, runtimeWarnings: [], warnings: ["隔离功耗诊断"],
+      defaultCoreOffsetMv: 0, msrRuntimeAvailable: true, msrRuntimeError: null, runtimeWarnings: [], warnings: ["隔离功耗诊断"],
       runtime: { pl1W: 65, pl2W: 100, coreOffsetMv: 0, gtOffsetMv: 0 } },
     gpu: { available: true, unavailableReason: null, writeBlockedReason: null, gpuName: "Isolated GPU", coreOffsetMhz: 0, memOffsetMhz: 0, coreEditable: true,
       memEditable: true, coreMinMhz: -100, coreMaxMhz: 200, memMinMhz: -200, memMaxMhz: 1000, baseline: null, warnings: [] },
-    keyboard: { available: true, unavailableReason: null, detectedType: 6, detectedFamily: "zoneRgb", detectionSource: "隔离夹具", baseline: null, warnings: [],
+    keyboard: { available: true, unavailableReason: null, detectedType: 6, detectedFamily: "zoneRgb", detectionSource: "隔离夹具", warnings: [],
       current: { brightnessLevel: 3, enabled: true, rawMode: 0, effect: "zones", allColor: color, zones: [0, 1, 2].map(() => ({ enabled: true, color })) } },
     display: { displays: [{ current: { device: "DISPLAY1", identity: "isolated-panel", name: "隔离屏幕", width: 1920, height: 1080,
       bits: 32, orientation: 0, x: 0, y: 0, flags: 0, frequency: 60 }, frequencies: [60, 144], primary: true }], pending: null, error: null },
@@ -52,11 +53,10 @@ function fixtureData() {
       error: null, listenerOnline: true, sleeping: false, issue: null },
     keyboardSettings: { revision: "keyboard-0", current: { fnLocked: false, winLocked: false, fnWinSwap: null } },
     keyboardRevision: 0, keyboardFault: null,
-    lightingOptions: { revision: "lighting-options-0", current: { idleTimer: { enabled: true, seconds: 30 }, bootOverride: false, logo: null, lightBar: null , topCover: null},
-      capabilities: { keyboardType: 6, peripheralSupportKnown: true, bootOverride: true, logo: false, lightBar: false , topCover: false}, canRestore: false, initial: null },
+    lightingOptions: { revision: "lighting-options-0", current: { idleTimer: { enabled: true, seconds: 30 }, bootOverride: false, logo: null, topCover: null },
+      capabilities: { keyboardType: 6, peripheralSupportKnown: true, bootOverride: true, logo: false, topCover: false }, canRestore: false, initial: null },
     multiZone: null, multiZoneRevision: 0, multiZoneReadFault: null, multiZoneWriteFault: null,
     lightingOptionsRevision: 0, lightingOptionsFault: null, lightingOptionsReadFault: null,
-    dust: null, dustRevision: 0, dustFault: null, dustReadFault: null,
     usb: { revision: "usb-0", plans: [], initial: [], acBlockedReason: null, dcBlockedReason: null, restoreBlockedReason: null },
     lan: { revision: "lan-0", frame: { devices: [] }, initial: [], lastError: null, blockedReason: null },
     keymap: null, keymapRevision: 0, keymapReadFault: null, keymapFault: null,
@@ -87,6 +87,7 @@ function fixtureData() {
       presets: [], canRestore: false, reactiveError: null, reactiveRunning: false }, perkeyRevision: 0, perkeyFault: null,
   };
   const data = window.__uiFixture;
+  data.budget = powerBudgetFixture();
   const initialPerkey = data.initialPerkey = structuredClone(data.perkey.current);
   data.initialEnergy = undefined;
   data.initialEnergyCharge = null;
@@ -129,7 +130,8 @@ function installIpc() {
           monitor(args.active);
           return null;
         case "read_system_inventory": return { cpu: { vendor: "intel", name: "Isolated CPU",
-          physicalCores: null, logicalProcessors: null, baseClockMhz: null, maxClockMhz: null },
+          physicalCores: null, logicalProcessors: null, baseClockMhz: null, maxClockMhz: null,
+          windowsMaxClockMhz: null },
           memorySpeedMts: data.memorySpeedMts === undefined ? 5200 : data.memorySpeedMts,
           memoryModules: data.memoryModules === undefined ? [{
             locator: "DIMM 0", capacityBytes: 17179869184, memoryType: "DDR5", manufacturer: "Isolated Memory",
@@ -156,8 +158,9 @@ function installIpc() {
         }
         case "set_fan_mode": {
           if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
-          if (data.dust?.running || !data.fan.availableModes.includes(args.mode)) return { ok: false, message: "风扇模式不可用" };
+          if (!data.fan.availableModes.includes(args.mode)) return { ok: false, message: "风扇模式不可用" };
           const fan = fanProfile(data);
+          if (fan.blockedReason) return { ok: false, message: fan.blockedReason };
           if (args.mode === 6 && fan.customBlockedReason) return { ok: false, message: fan.customBlockedReason };
           if (args.mode === 8 && fan.customBlockedReason) return { ok: false, message: "风扇加速与寂静模式不能同时开启" };
           if (args.mode === 6 && data.customFanCurves) applyFanTargets(data, data.customFanCurves);
@@ -175,32 +178,26 @@ function installIpc() {
           data.fan.offsetPct = args.pct;
           return { ok: true, message: "风扇偏移已写入" };
         }
-        case "read_power_profile": return data.power;
+        case "read_power_profile": return structuredClone(data.power);
         case "apply_saved_cpu": case "apply_runtime_cpu": {
           const controls = args.controls;
           if (data.cpuWriteFault) { const message = data.cpuWriteFault; data.cpuWriteFault = null; return { ok: false, message }; }
+          if (command === "apply_runtime_cpu" && ((data.budget.status.ownsPl1 && controls.pl1W !== null)
+            || (data.budget.status.ownsPl2 && controls.pl2W !== null))) return { ok: false, message: "目标字段仍由功耗分配持有" };
           const values = command === "apply_saved_cpu" ? data.power : data.power.runtime;
           if (controls.pl1W != null) values.pl1W = controls.pl1W;
           if (controls.pl2W != null) values.pl2W = controls.pl2W;
           if (controls.coreOffsetMv != null) values.coreOffsetMv = controls.coreOffsetMv;
           if (controls.gtOffsetMv != null) values.gtOffsetMv = controls.gtOffsetMv;
-          data.power.canRestore = true;
           return { ok: true, message: command === "apply_saved_cpu" ? "CPU 设置已保存；即时效果未验证" : "即时 CPU 目标已回读确认" };
         }
-        case "restore_power_profile": return { ok: true, message: "已恢复初始设置" };
         case "read_gpu_profile": return data.gpu;
         case "restart_as_administrator": return null;
         case "read_touchpad": case "apply_touchpad": return invokeTouchpad(data, command, args);
         case "read_microphones": case "apply_microphones": return invokeMicrophones(data, command, args);
         case "read_airplane": case "apply_airplane": return invokeAirplane(data, command, args);
-        case "restore_fan_settings": {
-          const { target, expectedRevision } = args.request ?? {};
-          if (!["initial", "firmwareDefault", "initialAndFirmwareDefault"].includes(target)) throw new Error("未知风扇恢复目标");
-          if (expectedRevision !== fanView(data).restoreRevision) return { ok: false, message: "风扇恢复目标已变化，请重新查看后确认" };
-          return { ok: true, message: "隔离恢复完成" };
-        }
         case "read_multi_zone_lighting": case "apply_multi_zone_lighting": case "restore_multi_zone_lighting": case "read_lighting_options":
-        case "read_keyboard_lighting": case "apply_keyboard_lighting": case "restore_keyboard_lighting":
+        case "read_keyboard_lighting": case "apply_keyboard_lighting":
         case "apply_lighting_options": case "restore_lighting_options":
         case "read_keyboard_settings": case "apply_keyboard_settings":
         case "read_perkey_lighting": case "apply_perkey_lighting": case "restore_perkey_lighting":
@@ -213,18 +210,19 @@ function installIpc() {
           return invokeEnergy(data, command, args);
         case "read_battery_profile": case "apply_battery_charge":
           return invokeBattery(data, command, args);
+        case "read_power_budget": case "preview_power_budget": case "start_power_budget": case "stop_power_budget":
+          return invokePowerBudget(data, command, args);
         case "read_oem_power_mode": case "read_oem_performance_options":
         case "apply_oem_performance_options": case "apply_oem_power_mode":
           return invokePerformance(data, command, args);
         case "read_display_modes": case "read_automatic_display_trial": case "apply_display_refresh": case "apply_display_rotation":
+        case "read_display_brightness": case "apply_display_brightness":
         case "keep_display_mode": case "cancel_display_trial":
           return invokeDisplay(data, command, args);
         case "read_automatic_refresh": case "enable_automatic_refresh": case "restore_automatic_refresh":
           return invokeAutoRefresh(data, command, args, emit);
         case "read_graphics_mode": case "apply_graphics_mode": case "reboot_for_graphics_mode":
           return invokeGraphics(data, command, args);
-        case "read_gpu_power": case "apply_gpu_power":
-          return invokeGpuPower(data, command, args, () => window.__uiEmitHardware(snapshot()));
         case "get_startup_profile": case "set_startup_profile": case "get_autostart": case "set_autostart": case "get_oem_startup_notice":
         case "get_backend_info": case "list_profiles": case "load_profile": case "preview_profile_import": case "preview_profile_application": case "preview_profile_authorization":
         case "read_builtin_profiles": case "preview_builtin_profile": case "apply_builtin_profile":
@@ -242,8 +240,6 @@ function installIpc() {
         case "read_platform_power": case "apply_pd_level": case "restore_pd_level":
         case "read_windows_power_rules": case "save_windows_power_rules": case "read_windows_power_plans": case "apply_windows_power_plan":
           return invokePlatform(data, command, args);
-        case "read_fan_dust": case "start_fan_dust": case "apply_fan_dust_schedule": case "restore_fan_dust_schedule":
-          return invokeDust(data, command, args);
         case "read_keymap": case "apply_keymap": case "restore_keymap": case "preview_keymap_import": case "retry_keymap_programs":
         case "start_keymap_recording": case "read_keymap_recording": case "stop_keymap_recording":
           return invokeKeymap(data, command, args);
@@ -260,7 +256,6 @@ async function invokeLighting(data, command, args) {
     case "apply_keyboard_lighting": {
       const { request } = args, keyboard = data.keyboard;
       if (!keyboard.current || request.family !== data.family) return { ok: false, message: "键盘灯配置不可用", rollbackError: null };
-      keyboard.baseline ??= structuredClone(keyboard.current);
       if (request.brightness > 0) keyboard.current.brightnessLevel = request.brightness;
       keyboard.current.enabled = request.brightness > 0;
       if (request.family === "zoneRgb") {
@@ -270,11 +265,6 @@ async function invokeLighting(data, command, args) {
       }
       return { ok: true, message: "键盘灯设置已写入", rollbackError: null };
     }
-    case "restore_keyboard_lighting":
-      if (!data.keyboard.baseline) return { ok: false, message: "没有初始键盘灯设置", rollbackError: null };
-      data.keyboard.current = structuredClone(data.keyboard.baseline);
-      data.keyboard.baseline = null;
-      return { ok: true, message: "键盘灯设置已恢复", rollbackError: null };
     case "read_lighting_options": case "apply_lighting_options": case "restore_lighting_options": return invokeLightingOptions(data, command, args);
     case "read_keyboard_settings": return structuredClone(data.keyboardSettings);
     case "apply_keyboard_settings":
@@ -396,20 +386,6 @@ async function invokeGraphics(data, command, args) {
   }
 }
 
-async function invokeGpuPower(data, command, args, emitSnapshot) {
-  switch (command) {
-    case "read_gpu_power": return structuredClone(data.gpuPower);
-    case "apply_gpu_power": {
-      const device = data.gpuPower.devices[0];
-      if (JSON.stringify(device) !== JSON.stringify(args.expected)) throw new Error("原厂独显预览已变化");
-      if (data.gpuPowerFault) { const message = data.gpuPowerFault; data.gpuPowerFault = null; throw new Error(message); }
-      device.enabled = args.enabled; device.automaticPowerOff = !args.enabled; device.problem = args.enabled ? 0 : 22;
-      emitSnapshot();
-      return null;
-    }
-  }
-}
-
 async function invokeSoftware(data, command, args) {
   switch (command) {
     case "get_startup_profile": case "set_startup_profile": return invokeStartup(data, command, args);
@@ -450,49 +426,15 @@ function hardwareSnapshot(data) {
   return { dchuAvailable: true, oemPowerMode: data.performanceOptions.currentMode,
     sampledAtMs, warnings: ["隔离监控诊断"],
     cpuUtility: data.cpuUtility === undefined ? { valuePct: 42, clockMhz: 2900, maxActiveClockMhz: 4700, sampledAtMs } : structuredClone(data.cpuUtility),
+    cpuPackagePower: data.cpuPackagePower ?? { kind: "unavailable" },
+    platformPower: data.platformPower ?? { kind: "unavailable" },
+    batteryPowerW: data.batteryPowerW ?? null,
     oemMemory: data.oemMemory === undefined ? { reportedClockMhz: 2400, referenceClockMhz: 3200 } : structuredClone(data.oemMemory),
     fan: { cpu: { tempC: 50, rpm: 1800, dutyPct: 30 }, gpu1: { tempC: 45, rpm: 1500, dutyPct: 25 },
       gpu2: { ...missing }, sys: { ...missing } },
     nvidiaSuspended: !data.gpuPower.devices[0].enabled,
-    nvidia: data.gpuPower.devices[0].enabled ? { connectionId: data.gpuConnectionId ?? 1, name: "Isolated GPU",
+    nvidia: data.gpuPower.devices[0].enabled ? { connectionId: data.gpuConnectionId ?? 1, deviceUuid: data.gpuDeviceUuid ?? "fixture-gpu-a", name: data.gpuDeviceName ?? "Isolated GPU",
       tempC: 45, utilizationPct: 30, memoryUsedPct: 12.5, memTotalMb: 8000, graphicsClockMhz: 1800,
       memoryClockMhz: null, powerDrawW: null, powerLimitW: null, cudaCores: null, memoryBusWidthBits: null } : null };
 }
-function dustProfile(data) {
-  const dust = data.dust;
-  if (!dust) return null;
-  const blocked = data.calibration.workerRunning || data.calibration.recoveryRequired ? "电池校准正在接管或尚需恢复" :
-    dust.running ? "固件正在除尘，请等待结束" : dust.scheduleBlockedReason;
-  const software = !!data.fan.software;
-  return { ...structuredClone(dust), softwareActive: software, scheduleBlockedReason: blocked,
-    startBlockedReason: blocked || (software ? "请先退出软件风扇曲线，再开始除尘" : dust.startBlockedReason),
-    revision: JSON.stringify([data.dustRevision, dust.revision, blocked, software, dust.running, dust.startBlockedReason]) };
-}
-async function invokeDust(data, command, args) {
-  if (command === "read_fan_dust") {
-    if (data.dustReadFault) throw new Error(data.dustReadFault);
-    return dustProfile(data);
-  }
-  const profile = dustProfile(data), dust = data.dust;
-  const expected = args.request?.expectedRevision ?? args.expectedRevision;
-  if (!profile || expected !== profile.revision) throw new Error("除尘预览已变化");
-  if (command === "start_fan_dust") {
-    if (profile.startBlockedReason) throw new Error(profile.startBlockedReason);
-    dust.lastStart = "sent";
-  } else {
-    if (profile.scheduleBlockedReason) throw new Error(profile.scheduleBlockedReason);
-    if (command === "apply_fan_dust_schedule") {
-      const target = args.request.schedule;
-      if (profile.softwareActive && (target.onResume || target.weekdays)) throw new Error("软件风扇曲线运行时不能启用除尘计划");
-      dust.initial ??= { schedule: structuredClone(dust.current) };
-      dust.current = structuredClone(target);
-    } else {
-      if (!dust.initial) throw new Error("没有初始除尘计划");
-      dust.current = structuredClone(dust.initial.schedule);
-    }
-  }
-  ++data.dustRevision;
-  if (data.dustFault) { const error = data.dustFault; data.dustFault = null; if (command === "start_fan_dust") dust.lastStart = "uncertain"; throw new Error(error); }
-  return null;
-}
-export const MOCK_IPC = `(() => {${[invokeAirplane, modeGpuReview, appliesPerformanceOptions, optionCommand, entertainmentCommand, modePreviewTarget, rememberMode, applyModeFan, applyModeGpu, invokeSupplyMode, profileDigest, backgroundProfileBinding, previewProfileAuthorization, invokeStartup, initPowerPolicy, savePowerPolicy, invokePowerPolicy, fixtureData, installHardwareMonitoring, installIpc, invokeTouchpad, applyTouchpadTarget, applyProfileTouchpad, invokeMicrophones, applyMicrophoneTarget, applyProfileMicrophones, invokeLightingOptions, applyProfileLightingOptions, invokeLighting, invokeCalibration, invokeEnergy, invokeBattery, applyFanTargets, applyPerformanceOptions, invokePerformance, invokeDisplay, invokeAutoRefresh, invokeGraphics, invokeGpuPower, invokeSoftware, invokePlatform, hardwareSnapshot, fanProfile, fanView, dustProfile, invokeDust, invokeKeymap, batteryThresholdFixture, restoreBatteryThresholdFixture, lowBatteryBrightnessFixture, restoreLowBatteryBrightnessFixture, restorePdEventFixture, dismissColdWarningFixture, acknowledgeNavigationFixture, gpuTurboFixture, initializeHotkeys, invokeHotkeys, invokeLightBar, invokeUsb, invokeLan, invokeMultiZone, captureMultiZone, applyProfileMultiZone, profileFields, profileGroups, emptyProfileSettings, captureProfileDevices, captureProfilePower, captureProfileLighting, captureProfileInputs, profileFiles, invokeProfileStorage, captureProfileGraphicsMode, previewProfileGraphicsMode, applyProfileGraphicsMode, restoreProfileGraphicsMode, captureProfileGpuPower, previewProfileGpuPower, applyProfileGpuPower, commitProfileTargets, profileNodeStages, previewProfileMode, applyProfileMode, captureProfileLan, reviewProfileLan, previewProfileDisplay, previewManualProfile, profileApplicationSteps, recoverProfileDisplay, syncProfileApplication, beginProfileApplication, invokeProfileApplication, builtinCatalog, requireBuiltinPower, builtinFile, previewBuiltinFixture, restoreBatteryAlertFixture, stopHotkeysFixture].map(fn => fn.toString()).join("\n")}; fixtureData(); installIpc();})();`;
+export const MOCK_IPC = `(() => {${[invokePowerBudget, powerBudgetFixture, invokeAirplane, modeGpuReview, appliesPerformanceOptions, optionCommand, entertainmentCommand, modePreviewTarget, rememberMode, applyModeFan, applyModeGpu, invokeSupplyMode, profileDigest, backgroundProfileBinding, previewProfileAuthorization, invokeStartup, initPowerPolicy, savePowerPolicy, invokePowerPolicy, fixtureData, installHardwareMonitoring, installIpc, invokeTouchpad, applyTouchpadTarget, applyProfileTouchpad, invokeMicrophones, applyMicrophoneTarget, applyProfileMicrophones, invokeLightingOptions, applyProfileLightingOptions, invokeLighting, invokeCalibration, invokeEnergy, invokeBattery, applyFanTargets, applyPerformanceOptions, invokePerformance, invokeDisplay, invokeAutoRefresh, invokeGraphics, invokeSoftware, invokePlatform, hardwareSnapshot, fanProfile, fanView, invokeKeymap, batteryThresholdFixture, restoreBatteryThresholdFixture, lowBatteryBrightnessFixture, restoreLowBatteryBrightnessFixture, restorePdEventFixture, dismissColdWarningFixture, acknowledgeNavigationFixture, gpuTurboFixture, initializeHotkeys, invokeHotkeys, invokeLightBar, invokeUsb, invokeLan, invokeMultiZone, captureMultiZone, applyProfileMultiZone, profileFields, profileGroups, emptyProfileSettings, captureProfileDevices, captureProfilePower, captureProfileLighting, captureProfileInputs, profileFiles, invokeProfileStorage, captureProfileGraphicsMode, previewProfileGraphicsMode, applyProfileGraphicsMode, restoreProfileGraphicsMode, captureProfileGpuPower, previewProfileGpuPower, applyProfileGpuPower, commitProfileTargets, profileNodeStages, previewProfileMode, applyProfileMode, captureProfileLan, reviewProfileLan, previewProfileDisplay, previewManualProfile, profileApplicationSteps, recoverProfileDisplay, syncProfileApplication, beginProfileApplication, invokeProfileApplication, builtinCatalog, requireBuiltinPower, builtinFile, previewBuiltinFixture, restoreBatteryAlertFixture, stopHotkeysFixture].map(fn => fn.toString()).join("\n")}; fixtureData(); installIpc();})();`;

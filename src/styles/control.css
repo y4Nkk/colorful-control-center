@@ -7,19 +7,8 @@
 /* ---- 布局骨架 ---- */
 
 .ccc-setting-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--ccc-space-3); }
-.ccc-setting-tiles > .ccc-keyboard-setting {
-  grid-template-columns: min(22%, calc(var(--ccc-space-6) * 2)) minmax(0, 1fr) auto;
-  gap: var(--ccc-space-2);
-  padding: var(--ccc-space-3);
-}
 
 .ccc-control-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ccc-space-2); }
-.ccc-dust-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ccc-space-4); }
-.ccc-dust-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--ccc-space-3); padding: var(--ccc-space-4); min-width: 0; }
-.ccc-dust-editor { display: flex; flex-direction: column; gap: var(--ccc-space-3); min-width: 0; }
-.ccc-dust-days { display: flex; flex-wrap: wrap; gap: var(--ccc-space-2); }
-.ccc-dust-hour { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ccc-space-3); white-space: nowrap; }
-@container ccc-control (max-width: 600px) { .ccc-dust-columns { grid-template-columns: minmax(0, 1fr); } }
 .ccc-platform-pd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ccc-space-4); }
 .ccc-platform-current { display: flex; flex-direction: column; gap: var(--ccc-space-3); min-width: 0; }
 @container ccc-control (max-width: 600px) { .ccc-platform-pd { grid-template-columns: minmax(0, 1fr); } }
@@ -31,7 +20,6 @@
 .ccc-perkey-colors { position: absolute; left: var(--ccc-space-1); right: var(--ccc-space-1); bottom: var(--ccc-space-1); height: var(--ccc-space-1); display: flex; border-radius: var(--ccc-radius-full); overflow: hidden; }
 .ccc-perkey-colors > span { flex: 1; }
 .ccc-perkey-options { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ccc-space-3); }
-.ccc-perkey-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--ccc-space-4); }
 .ccc-device-preview { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ccc-space-4); }
 .ccc-device-preview label { display: flex; align-items: center; gap: var(--ccc-space-2); white-space: nowrap; }
 .ccc-battery-thresholds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ccc-space-3); }
@@ -60,16 +48,6 @@
 }
 
 .ccc-panel-title { min-width: 0; margin: 0; font-size: var(--ccc-text-xl); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-
-.ccc-tuning-scope { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ccc-space-2) var(--ccc-space-3); }
-.ccc-cpu-tab-content { display: grid; gap: var(--ccc-space-3); }
-.ccc-tuning-columns, .ccc-tuning-group { display: grid; grid-template-columns: minmax(0, 1fr); }
-.ccc-tuning-columns { gap: var(--ccc-space-4); }
-.ccc-tuning-group { gap: var(--ccc-space-3); padding: var(--ccc-space-4); border-radius: var(--ccc-radius-card); background: var(--ccc-content-muted); }
-.ccc-tuning-group h3 { margin: 0; font-size: var(--ccc-text-md); font-weight: 600; line-height: 1.4; }
-@container ccc-control (min-width: 40rem) {
-  .ccc-tuning-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* ---- 状态与说明 ---- */
 
@@ -121,7 +99,7 @@
 
 .ccc-plot-current { fill: none; stroke: var(--ccc-chart-cursor); stroke-width: 1.6; stroke-dasharray: 3 3; }
 
-.ccc-plot-draft { fill: none; stroke: var(--ccc-fan-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ccc-plot-draft { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .ccc-plot-dot {
   position: absolute;
@@ -130,7 +108,7 @@
   margin: -5px 0 0 -5px;
   border-radius: var(--ccc-radius-full);
   background: var(--ccc-content);
-  border: var(--ccc-focus-width) solid var(--ccc-focus-color);
+  border: var(--ccc-focus-width) solid var(--ccc-series-to);
   pointer-events: none;
 }
 

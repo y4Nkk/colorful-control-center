@@ -2,21 +2,20 @@ export function installHardwareMonitoring(data, emit, snapshot) {
   const windowMs = 300_000;
   const memoryIntervalMs = 5_000;
   let active = false, inTray = false, memoryTimer;
-  let hardware = [], memory = [];
+  let hardware = [], memory = null, memoryAt;
 
-  function append(samples, sample, limit) {
+  function append(samples, sample) {
     const timestamp = sample.sampledAtMs;
     const previous = samples.at(-1)?.sampledAtMs;
     const kept = previous !== undefined && previous > timestamp ? [] : samples.filter(value =>
       value.sampledAtMs < timestamp && value.sampledAtMs >= timestamp - windowMs);
-    return [...kept, sample].slice(-limit);
+    return [...kept, sample].slice(-301);
   }
 
   function recordMemory(capacity, sampledAtMs) {
     data.memorySamples = (data.memorySamples ?? 0) + 1;
-    const sample = { sampledAtMs, capacity };
-    memory = append(memory, sample, 61);
-    return { kind: "memory", sample, oldestSampledAtMs: memory[0].sampledAtMs };
+    memory = capacity;
+    memoryAt = sampledAtMs;
   }
 
   function readCapacity() {
@@ -28,20 +27,20 @@ export function installHardwareMonitoring(data, emit, snapshot) {
   function sync() {
     clearInterval(memoryTimer);
     if (!active || inTray) return;
-    if (!data.pauseHardwareSnapshots) hardware = append(hardware, snapshot(), 301);
+    if (!data.pauseHardwareSnapshots) hardware = append(hardware, snapshot());
     const now = Date.now();
-    if (!memory.length || now - memory.at(-1).sampledAtMs >= memoryIntervalMs) recordMemory(readCapacity(), now);
+    if (memoryAt === undefined || now - memoryAt >= memoryIntervalMs) recordMemory(readCapacity(), now);
     emit("hardware-monitoring", { kind: "history", hardware, memory });
     memoryTimer = setInterval(() => window.__uiRecordMemory(readCapacity()), memoryIntervalMs);
   }
 
   window.__uiEmitHardware = sample => {
-    hardware = append(hardware, sample, 301);
+    hardware = append(hardware, sample);
     if (active && !inTray) emit("hardware-monitoring", { kind: "hardware", sample, oldestSampledAtMs: hardware[0].sampledAtMs });
   };
-  window.__uiRecordMemory = (capacity, sampledAtMs = Date.now()) => {
-    const update = recordMemory(capacity, sampledAtMs);
-    if (active && !inTray) emit("hardware-monitoring", update);
+  window.__uiRecordMemory = capacity => {
+    recordMemory(capacity, Date.now());
+    if (active && !inTray) emit("hardware-monitoring", { kind: "memory", capacity });
   };
   window.__uiSetTrayHidden = hidden => { inTray = hidden; sync(); };
   return value => { active = value; sync(); };

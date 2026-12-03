@@ -50,16 +50,17 @@ export function FanCurveSeries({ id, minTemp, fill, fieldsHost, selection, onAct
   Omit<CurveLayout, "plotRef"> & { id: FanId; startTemp: number; draftPath: string; currentPath?: string; fields: ReactNode; children: ReactNode }) {
   const name = FAN_LABELS[id];
   const selected = selection.frontFan === id;
+  const palette = `curve-${id}`;
   const activate = () => onActivate(id);
   return <>
-    <div className="ccc-curve-series" data-fan={id} data-front={selected || undefined}
+    <div className="ccc-curve-series" data-palette={palette} data-front={selected || undefined}
       role="group" aria-label={`${name} 风扇曲线`} onFocus={activate} onPointerDown={activate}>
       <FanCurveLine minTemp={minTemp} startTemp={startTemp} fill={fill} draftPath={draftPath} currentPath={currentPath}
         onChoose={() => selection.chooseFan(id)} />
       {children}
     </div>
     {fieldsHost && createPortal(
-      <div id={selection.fieldId(id)} className="ccc-fan-field-group" data-fan={id} data-selected={selected || undefined}
+      <div id={selection.fieldId(id)} className="ccc-fan-field-group" data-palette={palette} data-selected={selected || undefined}
         role="group" aria-label={`${name} 曲线点`} tabIndex={-1} onFocus={activate}>
         <h5 className="ccc-fan-name">{name} 曲线点</h5>
         {fields}

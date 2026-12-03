@@ -184,9 +184,3 @@ pub(crate) fn apply_runtime_cpu(
         "即时 CPU 目标已回读确认",
     ))
 }
-
-#[tauri::command]
-pub(crate) fn restore_power_profile(hal: State<'_, Hal>) -> Result<OpResult, String> {
-    let _write = hal.begin_write().map_err(|e| e.to_string())?;
-    Ok(to_result(powerctl::restore(&hal), "已恢复初始设置"))
-}

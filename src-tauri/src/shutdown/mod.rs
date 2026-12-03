@@ -158,6 +158,9 @@ fn clean_up(app: &AppHandle) -> i32 {
         controller.stop();
     }
     if let Some(hal) = app.try_state::<Hal>() {
+        if let Some(budget) = app.try_state::<crate::power_budget::Controller>() {
+            record("插电功耗分配", budget.release_on_exit(&hal));
+        }
         record("软件风扇", fanctl::release_on_exit(&hal));
         if let Some(controller) = app.try_state::<display::Controller>() {
             record("显示试用", controller.release_on_exit(&hal));

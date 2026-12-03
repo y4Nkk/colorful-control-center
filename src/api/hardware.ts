@@ -18,6 +18,7 @@ export interface FanReading {
 
 export interface NvidiaSnapshot {
   connectionId: number;
+  deviceUuid: string;
   name: string;
   tempC: number | null;
   utilizationPct: number | null;
@@ -59,11 +60,23 @@ export interface OemMemoryReading {
   referenceClockMhz: number | null;
 }
 
+export type CpuPackagePower =
+  | { kind: "measured"; watts: number }
+  | { kind: "sampling" | "notReported" | "readFailed" | "unavailable" };
+
+export type PlatformPower =
+  | { kind: "measured"; watts: number }
+  | { kind: "sampling" | "accessDenied" | "unavailable" };
+
 export interface HardwareSnapshot {
   dchuAvailable: boolean;
   oemPowerMode: number | null;
   /** Windows 处理器效用与同一窗口内的活跃逻辑处理器频率估算。 */
   cpuUtility: CpuUtilityReading | null;
+  cpuPackagePower: CpuPackagePower;
+  platformPower: PlatformPower;
+  /** Windows 报告的电池端功率，正值为充电，负值为放电。 */
+  batteryPowerW: number | null;
   fan: Record<FanId, FanReading>;
   nvidia: NvidiaSnapshot | null;
   /** 原厂共享报告，未报告或本次 OEM 传输失败时为 null。 */
@@ -84,15 +97,10 @@ export interface HardwareCapacity {
   availableBytes: number;
 }
 
-export interface MemorySample {
-  sampledAtMs: number;
-  capacity: HardwareCapacity | null;
-}
-
 export type HardwareMonitoringUpdate =
-  | { kind: "history"; hardware: HardwareSnapshot[]; memory: MemorySample[] }
+  | { kind: "history"; hardware: HardwareSnapshot[]; memory: HardwareCapacity | null }
   | { kind: "hardware"; sample: HardwareSnapshot; oldestSampledAtMs: number }
-  | { kind: "memory"; sample: MemorySample; oldestSampledAtMs: number };
+  | { kind: "memory"; capacity: HardwareCapacity | null };
 
 export interface MemoryModule {
   locator: string | null;
@@ -107,7 +115,8 @@ export interface MemoryModule {
 export interface SystemInventory {
   cpu: { vendor: "intel" | "amd" | "unknown"; name: string | null;
     physicalCores: number | null; logicalProcessors: number | null;
-    baseClockMhz: number | null; maxClockMhz: number | null };
+    baseClockMhz: number | null; maxClockMhz: number | null;
+    windowsMaxClockMhz: number | null };
   /** SMBIOS Type 17 已安装内存条共同报告的配置速率（MT/s）。 */
   memorySpeedMts: number | null;
   memoryModules: MemoryModule[] | null;

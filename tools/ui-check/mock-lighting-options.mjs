@@ -11,7 +11,8 @@ export function invokeLightingOptions(data, command, args) {
   } else if (command === "apply_lighting_options") {
     const request = args.request;
     if (request.expectedRevision !== options.revision) throw new Error("灯光选项预览已变化");
-    for (const key of ["bootOverride", "logo", "lightBar", "topCover"]) {
+    if (Object.keys(request.values).some(key => !Object.hasOwn(options.current, key))) throw new Error("未知灯光选项");
+    for (const key of ["bootOverride", "logo", "topCover"]) {
       if ((request.values[key] !== null) !== options.capabilities[key]) throw new Error("灯光能力已变化");
     }
     if (request.values.topCover && (!Number.isInteger(request.values.topCover.brightness) || request.values.topCover.brightness < 0 || request.values.topCover.brightness > 4)) throw new Error("顶盖亮度越界");

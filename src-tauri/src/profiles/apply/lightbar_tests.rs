@@ -277,24 +277,12 @@ fn profile_and_single_operations_serialize_without_relocking_the_global_gate() {
 }
 
 #[test]
-fn combined_cpu_dust_lightbar_and_gpu_failure_restores_all_domains_then_retries() {
+fn combined_cpu_lightbar_and_gpu_failure_restores_all_domains_then_retries() {
     let (f, io) = fixture(Kind::X58);
     let light_initial = io.snapshot();
-    let dust_initial = [1, 193, 23, 77, 88];
-    {
-        let mut state = f.device.0.lock().unwrap();
-        state.bios[0] = 1;
-        state.bios[10] = 128;
-        state.pages[4][81..86].copy_from_slice(&dust_initial);
-        state.fail_gpu = true;
-    }
+    f.device.0.lock().unwrap().fail_gpu = true;
     let settings = ProfileSettings {
         light_bar: Some(target(Kind::X58)),
-        dust_schedule: Some(fanctl::dust::Schedule {
-            weekdays: 0,
-            hour: 0,
-            on_resume: false,
-        }),
         gpu: Some(crate::gpuctl::GpuClockSettings {
             core_offset_mhz: Some(60),
             mem_offset_mhz: None,
@@ -303,18 +291,15 @@ fn combined_cpu_dust_lightbar_and_gpu_failure_restores_all_domains_then_retries(
     };
     let steps = apply_settings(&f.hal, &f.gpu, f.devices(), &settings).unwrap();
     for name in [
-        "除尘计划",
         "即时 CPU 调校",
         "独立灯条",
         "恢复独立灯条",
         "恢复即时 CPU",
-        "恢复除尘计划",
     ] {
         assert!(steps.iter().any(|s| s.step == name && s.ok));
     }
     assert!(steps.iter().any(|s| s.step == "GPU 偏移" && !s.ok));
     io.assert_restored(&light_initial);
-    assert_eq!(&f.device.0.lock().unwrap().pages[4][81..86], &dust_initial);
     f.device.0.lock().unwrap().fail_gpu = false;
     assert!(
         apply_settings(&f.hal, &f.gpu, f.devices(), &settings)
@@ -325,10 +310,5 @@ fn combined_cpu_dust_lightbar_and_gpu_failure_restores_all_domains_then_retries(
     let light = f.light_bar.read(&f.hal).unwrap().unwrap();
     assert_eq!(light.initial, Some(light_initial.values().unwrap()));
     f.light_bar.restore(&f.hal, &light.revision).unwrap();
-    let dust = serde_json::to_value(f.dust.read(&f.hal).unwrap().unwrap()).unwrap();
-    f.dust
-        .restore(&f.hal, dust["revision"].as_str().unwrap())
-        .unwrap();
     io.assert_restored(&light_initial);
-    assert_eq!(&f.device.0.lock().unwrap().pages[4][81..86], &dust_initial);
 }

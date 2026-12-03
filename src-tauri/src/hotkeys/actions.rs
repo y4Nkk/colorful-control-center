@@ -128,12 +128,7 @@ fn capability(app: &AppHandle, scope: Scope, facts: &Facts) -> Result<String> {
         Scope::OpenConsole => Ok("main-window".into()),
         Scope::SystemRecovery => super::system_recovery::identity(),
         Scope::PanelEvent => super::panel_event::identity(&hal),
-        Scope::AirplaneMode => {
-            let profile = app.state::<crate::airplane::Controller>().read(&hal)?;
-            profile
-                .identity
-                .with_context(|| profile.error.unwrap_or_else(|| "飞行模式不可用".into()))
-        }
+        Scope::AirplaneMode => app.state::<crate::airplane::Controller>().hotkey_identity(),
         Scope::SystemShutdown => super::system_action::shutdown_identity(&hal),
         Scope::StateNotifications => Ok(super::notifications::IDENTITY.into()),
         Scope::CameraReports => super::camera_report::identity(&hal),

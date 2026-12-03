@@ -6,6 +6,7 @@ import { Dialog } from "../Dialog";
 import { SettingRow } from "../GroupCard";
 import { Input } from "../Input";
 import { Select } from "../Select";
+import { Surface } from "../Surface";
 import { Switch } from "../Switch";
 
 export function BuiltinRefreshControls({ model, disabled }: { model: ReturnType<typeof useBuiltinProfiles>; disabled: boolean }) {
@@ -14,9 +15,9 @@ export function BuiltinRefreshControls({ model, disabled }: { model: ReturnType<
   const refresh = catalog?.refresh;
   const issue = catalog?.refreshIssue;
   const stale = choice && refresh && choice.revision !== refresh.revision;
-  return <div className="ccc-builtin-refresh">
-    <SettingRow label="内屏刷新率" detail={<span id={id}>{issue ?? "随内置档案切换"}</span>}>
-      <Switch label="随内置档案切换内屏刷新率" checked={!!choice} describedBy={id}
+  return <Surface variant="inset" className="ccc-builtin-refresh">
+    <SettingRow label="随档案切换内屏刷新率" detail={issue && <span id={id}>{issue}</span>}>
+      <Switch label="随内置档案切换内屏刷新率" checked={!!choice} describedBy={issue ? id : undefined}
         disabled={disabled || !choice && (!refresh || model.loading)}
         onChange={enabled => setChoice(enabled && refresh ? { revision: refresh.revision, officeHz: refresh.current } : null)} />
     </SettingRow>
@@ -30,7 +31,7 @@ export function BuiltinRefreshControls({ model, disabled }: { model: ReturnType<
           onChange={value => setChoice({ revision: refresh.revision, officeHz: Number(value) })} />
       </div>
     </SettingRow>}
-  </div>;
+  </Surface>;
 }
 
 export function ProfileCopyDialog({ file, profiles, busy, error, onClose, onCopy }: {

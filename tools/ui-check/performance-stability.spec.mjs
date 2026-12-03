@@ -52,7 +52,7 @@ test("GPU 提交后保持滑杆位置和恢复按钮，直到设备回读", asyn
   await expect(restore).toBeEnabled();
   await core.fill("50");
   const original = await restore.elementHandle();
-  const restoreOffset = () => restore.evaluate(button => button.getBoundingClientRect().top - button.closest("section[aria-label='GPU 频率']").getBoundingClientRect().top);
+  const restoreOffset = () => restore.evaluate(button => button.getBoundingClientRect().top - button.closest("section[aria-label='GPU 调校']").getBoundingClientRect().top);
   const before = await restoreOffset();
   await holdReadback(page, "apply_gpu_clock_offsets", "read_gpu_profile");
   await availableAction(page, "GPU 频率").click();
@@ -68,28 +68,30 @@ test("GPU 提交后保持滑杆位置和恢复按钮，直到设备回读", asyn
   await expect(core).toHaveValue("50");
 });
 
-test("自动档打开曲线，切到全速时保留草稿，保存后仍是全速", async ({ page }) => {
+test("曲线弹窗保留草稿和底层实况，保存回读完成后才关闭", async ({ page }) => {
   const fan = panel(page, "散热控制");
   const fullSpeed = fan.getByRole("radio", { name: "全速", exact: true });
   await expect(fan.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
   const edit = fan.getByRole("button", { name: "编辑曲线", exact: true });
-  const apply = fan.getByRole("region", { name: "风扇实况与曲线" }).getByRole("button", { name: "应用", exact: true });
+  const dialog = page.getByRole("dialog", { name: "风扇曲线", exact: true });
+  const apply = dialog.getByRole("button", { name: "应用", exact: true });
   await edit.click();
-  const handle = fan.getByRole("slider", { name: /^T2\/D2 可调点/ });
-  const duty = fan.getByRole("spinbutton", { name: "T2 风扇强度", exact: true });
+  await expect(page.locator(".ccc-fan-workspace .ccc-fan-speed-grid")).toBeVisible();
+  const handle = dialog.getByRole("slider", { name: /^T2\/D2 可调点/ });
+  const duty = dialog.getByRole("spinbutton", { name: "T2 风扇强度", exact: true });
   await expect(duty).toHaveValue("50");
   await handle.focus();
   await page.keyboard.down("ArrowUp");
   await expect(duty).toHaveValue("51");
   const before = await readCount(page, "read_fan_profile");
-  await page.evaluate(() => window.__uiEmit("hardware-controls-changed", null));
+  await page.evaluate(() => {
+    window.__uiFixture.fan.currentMode = 1;
+    window.__uiEmit("hardware-controls-changed", null);
+  });
   await expect.poll(() => readCount(page, "read_fan_profile")).toBeGreaterThan(before);
   await expect(duty).toHaveValue("51");
   await page.keyboard.up("ArrowUp");
   expect(await readCount(page, "save_custom_fan_curves")).toBe(0);
-  await fullSpeed.click();
-  await expect(fullSpeed).toBeChecked();
-  await expect(duty).toHaveValue("51");
   await holdReadback(page, "save_custom_fan_curves", "read_fan_profile");
   await apply.click();
   await waitForReadback(page);
@@ -97,10 +99,16 @@ test("自动档打开曲线，切到全速时保留草稿，保存后仍是全�
   await expect(handle).toBeDisabled();
   await expect(handle).toHaveCSS("opacity", "1");
   await expect(apply).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "取消", exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "关闭弹窗", exact: true })).toBeDisabled();
+  await dialog.getByRole("heading", { name: "风扇曲线", exact: true }).press("Escape");
+  await expect(dialog).toBeVisible();
   await releaseReadback(page);
+  await expect(dialog).toBeHidden();
   await expect(fan.getByRole("heading", { name: "风扇转速" })).toBeVisible();
   await expect(fullSpeed).toBeChecked();
   await expect(edit).toBeFocused();
+  expect(await readCount(page, "set_fan_mode")).toBe(0);
   await edit.click();
   await expect(duty).toHaveValue("51");
   expect(await readCount(page, "save_custom_fan_curves")).toBe(1);
@@ -123,23 +131,29 @@ test("切档复核状态，曲线应用失败保留草稿并拦截过期设置",
   await expect(fullSpeed).not.toBeChecked();
   await fan.getByRole("button", { name: "编辑曲线", exact: true }).click();
   await page.evaluate(() => { window.__uiFixture.fanWriteFault = "save_custom_fan_curves"; });
-  const input = fan.getByRole("spinbutton", { name: "T2 风扇强度" });
-  const apply = fan.getByRole("region", { name: "风扇实况与曲线" }).getByRole("button", { name: "应用", exact: true });
+  const dialog = page.getByRole("dialog", { name: "风扇曲线", exact: true });
+  const saveError = dialog.getByRole("alert").filter({ hasText: "隔离曲线保存失败" });
+  const input = dialog.getByRole("spinbutton", { name: "T2 风扇强度" });
+  const apply = dialog.getByRole("button", { name: "应用", exact: true });
   await input.fill("101");
   await input.press("Enter");
   await apply.click();
   await expect(input).toBeEnabled();
   await expect(input).toHaveValue("98");
-  await expect(error).toContainText("隔离曲线保存失败");
+  await expect(saveError).toBeVisible();
+  await expect(dialog.locator("..").locator(':scope > [role="alert"]')
+    .filter({ hasText: "隔离曲线保存失败" })).toHaveCount(0);
   await page.evaluate(() => {
     window.__uiFixture.fanWriteFault = null;
     window.__uiFixture.fan.fans[0].d2Pct = 55;
   });
   await apply.click();
-  await expect(error).toContainText("风扇曲线配置已变化");
+  await expect(dialog.getByRole("alert").filter({ hasText: "风扇曲线配置已变化" })).toBeVisible();
   await expect(apply).toBeDisabled();
   await expect(input).toHaveValue("98");
   expect(await page.evaluate(() => window.__uiFixture.fan.fans[0].d2Pct)).toBe(55);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(dialog).toBeHidden();
 });
 
 test("CPU 独立调节不刷新其他卡片", async ({ page }) => {
@@ -167,7 +181,7 @@ test("风扇换档触发后台回读时保留预设插画与布局", async ({ pa
   await holdReadback(page, "set_fan_mode", "read_oem_power_mode");
   await panel(page, "散热控制").getByRole("radio", { name: "全速", exact: true }).click();
   await waitForReadback(page);
-  await expect(modes.getByRole("status")).toHaveText("");
+  await expect(modes.getByRole("status")).toHaveCount(0);
   await expect(artwork).toHaveAttribute("data-preset-palette", "performance");
   expect(await location()).toBeCloseTo(before);
   await releaseReadback(page);
@@ -191,7 +205,7 @@ test("后台读取失败保留面板和实读值，恢复后解除写入锁", as
     window.__controlReadFault = true;
     window.__uiEmit("hardware-controls-changed", null);
   });
-  for (const name of ["CPU 功耗与电压", "GPU 频率", "散热控制"]) {
+  for (const name of ["CPU 调校", "GPU 调校", "功耗分配", "散热控制"]) {
     await expect(panel(page, name).getByRole("alert")).toContainText("隔离后台回读失败");
   }
   for (const control of [cpu, gpu, turbo]) await expect(control).toBeDisabled();

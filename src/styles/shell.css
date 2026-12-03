@@ -143,6 +143,8 @@
   user-select: none;
 }
 
+.ccc-topbar:has(> .ccc-window-controls) { padding-inline-end: 0; }
+
 .ccc-brand {
   display: flex;
   align-items: center;
@@ -185,8 +187,8 @@
 .ccc-window-controls {
   display: flex;
   align-items: center;
+  align-self: stretch;
   flex: none;
-  gap: var(--ccc-space-1);
 }
 
 .ccc-workspace {

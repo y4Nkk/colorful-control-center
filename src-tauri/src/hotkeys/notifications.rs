@@ -33,7 +33,6 @@ pub(super) fn message(
         Notice::Gps(value) => ("GPS", state(value)),
         Notice::SilentMode(value) => (crate::fanctl::NOISELESS_FAN_LABEL, state(value)),
         Notice::MobileNetwork(value) => ("移动网络", state(value)),
-        Notice::DustRunning => ("风扇除尘", "原厂报告：正在运行"),
         Notice::TurboFan => ("风扇加速", "原厂报告：已开启"),
         Notice::Charger(true) => ("充电状态", "原厂报告：开始充电"),
         Notice::Charger(false) => ("充电状态", "原厂报告：停止充电"),

@@ -107,52 +107,29 @@ test("恢复后等待在途卷读取结束并丢弃上一可见周期的结果",
   expect((await overviewCalls(page)).inventory).toEqual([...initial, false, true]);
 });
 
-test("内存趋势随回读改变，保留采样缺口和五分钟时间范围", async ({ page }) => {
+test("内存概览只显示最新样本，缺测与零使用量各自显示", async ({ page }) => {
   const ram = page.getByRole("region", { name: "系统内存概览", exact: true });
-  const chart = ram.getByRole("img", { name: /最近 5 分钟内存使用率面积图/ });
-  const utilization = ram.locator(".ccc-overview-utilization");
-  const meter = utilization.getByRole("meter", { name: "当前内存使用率", exact: true });
-  const fill = utilization.locator(".ccc-meter-ring-fill");
-  const rate = utilization.locator("output");
-  const line = chart.locator('path[data-series="内存"]');
-  const area = chart.locator(".ccc-trend-area");
+  const rate = ram.locator(".ccc-hardware-watermark");
+  const meter = ram.getByRole("meter", { name: "当前内存使用率", exact: true });
   await expect(rate).toHaveText("50 %");
   await expect(meter).toHaveAttribute("aria-valuenow", "50");
-  await expect(fill).toHaveAttribute("stroke-dasharray", "50 100");
-  await expect(chart.getByText("当前使用率", { exact: true })).toHaveCount(0);
-  await expect(ram.getByText(/^(?:5 分钟前|现在)$/)).toHaveCount(0);
-  await expect(chart.getByText(/^采样 \d{2}:\d{2}:\d{2}$/)).toHaveCount(0);
-  await expect(chart.getByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveCount(0);
-  await expect(line).toHaveAttribute("d", "M100.000 50.000");
-  await expect(area).toHaveCount(0);
+  await expect(ram.locator(".ccc-trend-chart")).toHaveCount(0);
   await expect(ram.getByText("总容量", { exact: true })).toBeVisible();
   await sampleMemory(page, 4 * GB);
   await expect(rate).toHaveText("75 %");
-  await expect(fill).toHaveAttribute("stroke-dasharray", "75 100");
-  await expect(line).toHaveAttribute("d", /^M[\d.]+ 50\.000 L100\.000 25\.000$/);
-  await expect(area).toHaveAttribute("d", / L100\.000 100 L[\d.]+ 100 Z$/);
+  await expect(meter).toHaveAttribute("aria-valuenow", "75");
   await expect(ram.getByLabel("内存已用容量")).toHaveText("12 GB");
   await expect(ram.getByText("4 GB", { exact: true })).toBeVisible();
 
   await sampleMemory(page, null);
   await expect(rate).toHaveText("—");
-  await expect(utilization.getByRole("img", { name: "当前内存使用率：暂无读数", exact: true })).toBeVisible();
-  await expect(fill).toHaveCount(0);
+  await expect(ram.getByRole("img", { name: "当前内存使用率：暂无读数", exact: true })).toBeVisible();
   await expect(ram.getByLabel("内存已用容量")).toHaveText("未知");
   await expect(ram.getByLabel("内存频率", { exact: true })).toHaveText("5200 MT/s");
-  await expect(line).toHaveAttribute("d", /^M[\d.]+ 50\.000 L[\d.]+ 25\.000$/);
 
   await sampleMemory(page, 12 * GB);
   await expect(rate).toHaveText("25 %");
-  await expect(line).toHaveAttribute("d", /25\.000 M100\.000 75\.000$/);
-  await page.clock.fastForward(20_000);
-  await expect(line).toHaveAttribute("d", /75\.000 M100\.000 75\.000$/);
-
-  await page.evaluate(gigabyte => { window.__uiFixture.memoryCapacity = { totalBytes: 16 * gigabyte, availableBytes: 16 * gigabyte }; }, GB);
-  await page.clock.fastForward(300_001);
+  await sampleMemory(page, 16 * GB);
   await expect(rate).toHaveText("0 %");
   await expect(meter).toHaveAttribute("aria-valuenow", "0");
-  await expect(fill).toHaveCount(0);
-  await expect(line).toHaveAttribute("d", "M100.000 100.000");
-  await expect(area).toHaveCount(0);
 });

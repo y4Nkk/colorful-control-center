@@ -1,144 +1,91 @@
-//! InsydeAirplanemodehid.dll 的绝对状态协议；不加载原厂 DLL。
-use crate::airplane::Snapshot;
+//! Windows Radio Management Service's system-wide airplane mode COM interface.
 use anyhow::{Context, Result, bail};
-use std::{ffi::c_void, ptr};
-use windows_sys::{
+use std::ffi::c_void;
+use windows::{
     Win32::{
-        Devices::DeviceAndDriverInstallation::{
-            CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW, CR_SUCCESS,
-        },
-        Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
-        Storage::FileSystem::{
-            CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-        },
-        System::{
-            IO::DeviceIoControl,
-            Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW},
+        Foundation::RPC_E_CHANGED_MODE,
+        System::Com::{
+            CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+            CoUninitialize,
         },
     },
-    core::GUID,
+    core::{GUID, HRESULT, IUnknown, IUnknown_Vtbl, Interface},
 };
 
-const INTERFACE: GUID = GUID::from_u128(0x6e59105f_34e7_4b3c_b676_c5c8233c008d);
-const IOCTL: u32 = 0x00322804;
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(Some(0)).collect()
+const CLASS: GUID = GUID::from_u128(0x581333f6_28db_41be_bc7a_ff201f12f3f6);
+
+#[repr(transparent)]
+#[derive(Clone)]
+struct RadioManager(IUnknown);
+unsafe impl Interface for RadioManager {
+    type Vtable = RadioManagerVtable;
+    const IID: GUID = GUID::from_u128(0xdb3afbfb_08e6_46c6_aa70_bf9a34c30ab7);
 }
-fn device() -> Result<String> {
-    let mut size = 0;
-    let status =
-        unsafe { CM_Get_Device_Interface_List_SizeW(&mut size, &INTERFACE, ptr::null(), 0) };
-    if status == CR_SUCCESS && size == 1 {
-        bail!("Windows 未发现原厂飞行模式设备接口");
-    }
-    if status != CR_SUCCESS || !(2..=65536).contains(&size) {
-        bail!("飞行模式设备列表长度无效：CONFIGRET={status:#x}, size={size}");
-    }
-    let mut buffer = vec![0u16; size as usize];
-    let status = unsafe {
-        CM_Get_Device_Interface_ListW(&INTERFACE, ptr::null(), buffer.as_mut_ptr(), size, 0)
-    };
-    if status != CR_SUCCESS {
-        bail!("读取飞行模式设备失败：CONFIGRET={status:#x}");
-    }
-    decode_device(&buffer)
+
+// Private IRadioManager ABI. The two unused slots precede GetSystemRadioState.
+#[repr(C)]
+struct RadioManagerVtable {
+    base: IUnknown_Vtbl,
+    before_system_state: [usize; 2],
+    get_system_state:
+        unsafe extern "system" fn(*mut c_void, *mut i32, *mut i32, *mut u32) -> HRESULT,
+    set_system_state: unsafe extern "system" fn(*mut c_void, i32) -> HRESULT,
 }
-fn decode_device(buffer: &[u16]) -> Result<String> {
-    if buffer.len() < 2 || buffer[buffer.len() - 2..] != [0, 0] {
-        bail!("飞行模式设备列表缺少结束符");
-    }
-    let paths: Vec<_> = buffer[..buffer.len() - 1]
-        .split(|x| *x == 0)
-        .filter(|s| !s.is_empty())
-        .collect();
-    if paths.len() != 1 {
-        bail!("飞行模式设备数量应为1，实际为{}", paths.len());
-    }
-    let path = String::from_utf16(paths[0])?;
-    if !path.starts_with("\\\\?\\") || path.len() > 4096 {
-        bail!("飞行模式设备路径无效");
-    }
-    Ok(path)
+
+pub(crate) struct Session {
+    radio: RadioManager,
+    _apartment: Apartment,
 }
-fn radio_state() -> Result<bool> {
-    let key = wide(r"SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState");
-    let (mut value, mut size) = (0u32, 4u32);
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            key.as_ptr(),
-            ptr::null(),
-            RRF_RT_REG_DWORD,
-            ptr::null_mut(),
-            &mut value as *mut _ as *mut c_void,
-            &mut size,
-        )
-    };
-    if status != 0 {
-        bail!("读取系统飞行模式失败：WIN32={status}");
-    }
-    if size != 4 || value > 1 {
-        bail!("系统飞行模式报告无效：size={size}, value={value}");
-    }
-    Ok(value == 1)
-}
-pub(crate) fn read() -> Result<Snapshot> {
-    Ok(Snapshot {
-        device: device()?,
-        enabled: radio_state()?,
-    })
-}
-pub(crate) fn require_device(expected: &str) -> Result<()> {
-    if device()? != expected {
-        bail!("飞行模式设备在写入前变化");
-    }
-    Ok(())
-}
-struct Handle(windows_sys::Win32::Foundation::HANDLE);
-impl Drop for Handle {
+
+struct Apartment(bool);
+impl Drop for Apartment {
     fn drop(&mut self) {
-        unsafe {
-            CloseHandle(self.0);
+        if self.0 {
+            unsafe { CoUninitialize() };
         }
     }
 }
-pub(crate) fn write(expected: &str, enabled: bool) -> Result<()> {
-    require_device(expected)?;
-    let path = wide(expected);
-    let handle = unsafe {
-        CreateFileW(
-            path.as_ptr(),
-            0xc0000000,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            ptr::null(),
-            OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL,
-            ptr::null_mut(),
-        )
-    };
-    if handle == INVALID_HANDLE_VALUE {
-        return Err(std::io::Error::last_os_error()).context("打开原厂飞行模式设备");
+
+impl Session {
+    pub(crate) fn connect() -> Result<Self> {
+        let status = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let apartment = if status == RPC_E_CHANGED_MODE {
+            Apartment(false)
+        } else {
+            status.ok().context("初始化飞行模式的 Windows COM 通道")?;
+            Apartment(true)
+        };
+        let radio = unsafe { CoCreateInstance(&CLASS, None, CLSCTX_LOCAL_SERVER) }
+            .context("连接 Windows 无线电管理服务")?;
+        Ok(Self {
+            radio,
+            _apartment: apartment,
+        })
     }
-    let handle = Handle(handle);
-    let byte = u8::from(enabled);
-    let mut returned = 0;
-    let ok = unsafe {
-        DeviceIoControl(
-            handle.0,
-            IOCTL,
-            &byte as *const _ as *const c_void,
-            1,
-            ptr::null_mut(),
-            0,
-            &mut returned,
-            ptr::null_mut(),
-        )
-    };
-    if ok == 0 {
-        return Err(std::io::Error::last_os_error()).context("设置原厂飞行模式");
+
+    pub(crate) fn enabled(&self) -> Result<bool> {
+        let (mut radios_on, mut secondary_state, mut reason) = (-1, 0, 0);
+        unsafe {
+            (self.radio.vtable().get_system_state)(
+                self.radio.as_raw(),
+                &mut radios_on,
+                &mut secondary_state,
+                &mut reason,
+            )
+        }
+        .ok()
+        .context("读取 Windows 飞行模式")?;
+        match radios_on {
+            0 => Ok(true),
+            1 => Ok(false),
+            state => bail!("Windows 返回未识别的系统无线电状态：{state}"),
+        }
     }
-    if returned != 0 {
-        bail!("飞行模式设备返回了未声明输出：{returned}字节");
+
+    pub(crate) fn set_enabled(&self, enabled: bool) -> Result<()> {
+        // The service flag enables the radios, which disables airplane mode.
+        unsafe { (self.radio.vtable().set_system_state)(self.radio.as_raw(), i32::from(!enabled)) }
+            .ok()
+            .context("设置 Windows 飞行模式")
     }
-    Ok(())
 }

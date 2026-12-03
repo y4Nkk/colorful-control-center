@@ -30,6 +30,15 @@ function serveBundledFonts(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react(), serveBundledFonts()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "preset-illustrations", test: /\/preset-illustrations\.svg\?raw$/ }],
+        },
+      },
+    },
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

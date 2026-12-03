@@ -57,39 +57,37 @@ pub(super) fn apply(
     io: &impl RpmIo,
     before: &Snapshot,
     targets: &[Pair],
-    final_mode: Option<u8>,
+    select_custom: bool,
 ) -> Result<()> {
-    if final_mode.is_some_and(|mode| ![FAN_MODE_AUTO, FAN_MODE_CUSTOM].contains(&mode)) {
-        bail!("未知 RPM 事务目标模式");
-    }
     let verify_custom = || {
         require_custom_mode(decode_oem_fan_mode(io.fan_info()?[14]).map_err(anyhow::Error::msg)?)
     };
-    if final_mode.is_none() {
+    if !select_custom {
         verify_custom()?;
     }
     let mut touched = Vec::new();
     let result = (|| -> Result<()> {
-        if final_mode.is_some() {
+        if select_custom {
             io.set_mode(FAN_MODE_CUSTOM)?;
         }
         for pair in targets {
             touched.push(pair.query);
             write_verified(io, pair)?;
         }
-        let Some(mode) = final_mode else {
+        if !select_custom {
             return verify_custom();
-        };
-        if mode != FAN_MODE_CUSTOM {
-            io.set_mode(mode)?;
         }
-        settings::apply(io, 4, &crate::fanctl::saved::mode(io, mode)?, None)
-            .map_err(|e| anyhow!(e))?;
+        settings::apply(
+            io,
+            4,
+            &crate::fanctl::saved::mode(io, FAN_MODE_CUSTOM)?,
+            None,
+        )
+        .map_err(|e| anyhow!(e))?;
         Ok(())
     })();
     if let Err(error) = result {
-        let recovery =
-            restore(io, before, &touched, final_mode.is_some()).map_err(|e| format!("{e:#}"));
+        let recovery = restore(io, before, &touched, select_custom).map_err(|e| format!("{e:#}"));
         bail!(ccc_core::msr::with_recovery(format!("{error:#}"), recovery));
     }
     Ok(())

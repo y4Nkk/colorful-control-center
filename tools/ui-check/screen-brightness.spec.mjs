@@ -2,6 +2,7 @@ import { configurationView, previewConfiguration } from "./configuration-review.
 import { editHotkeys, finishHotkeyEdit, hotkeyRestoreButton, hotkeyRestoreDialog, openHotkeyDetails, openWorkspace, previewHotkeyRestore } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
+import { expectSeriesGradient } from "./series-gradient.mjs";
 const panel = page => page.getByRole("region", { name: "原厂热键与屏显", exact: true });
 const facts = page => page.getByRole("region", { name: "屏幕亮度策略事实", exact: true });
 const scope = editor => editor.getByRole("checkbox", { name: "原厂屏幕亮度策略", exact: true });
@@ -116,21 +117,20 @@ test("屏幕亮度事实在深浅宽窄布局保持卡片间隔且不溢出", as
   await initial(page);
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    await expectSeriesGradient(facts(page).locator(".ccc-meter-ring-fill"), "stroke", "screen-brightness");
     for (const width of [360, 760, 1440]) {
       await page.setViewportSize({ width, height: 900 }); await facts(page).scrollIntoViewIfNeeded();
       const box = await facts(page).evaluate(el => {
-        const ring = el.querySelector(".ccc-meter-ring"), meter = el.querySelector(".ccc-meter"), values = el.querySelector(".ccc-facts");
-        const probe = document.createElement("span"); probe.style.color = "var(--ccc-chart-blue)"; el.append(probe);
-        const correctColor = getComputedStyle(ring).color === getComputedStyle(probe).color; probe.remove();
+        const meter = el.querySelector(".ccc-meter"), values = el.querySelector(".ccc-facts");
         const m = meter.getBoundingClientRect(), v = values.getBoundingClientRect();
         return { overflow: el.scrollWidth > el.clientWidth + 1, right: el.getBoundingClientRect().right,
           border: parseFloat(getComputedStyle(el.closest(".ccc-hotkey-section")).borderTopWidth),
-          gap: parseFloat(getComputedStyle(el.querySelector(".ccc-screen-brightness-current")).gap), correctColor,
+          gap: parseFloat(getComputedStyle(el.querySelector(".ccc-screen-brightness-current")).gap),
           layout: el.clientWidth >= 320 ? v.left >= m.right - 1 : v.top >= m.bottom - 1 };
       });
       expect(box.overflow).toBe(false); expect(box.right).toBeLessThanOrEqual(width);
       expect(box.border).toBeGreaterThan(0); expect(box.gap).toBeGreaterThan(0);
-      expect(box.correctColor).toBe(true); expect(box.layout).toBe(true);
+      expect(box.layout).toBe(true);
       if (width !== 760) await page.screenshot({ path: `target/ui-check/screen-brightness-${theme}-${width}.png` });
     }
   }

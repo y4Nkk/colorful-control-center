@@ -1,5 +1,5 @@
 import { availableAction, configurationView, submitConfiguration, previewConfiguration } from "./configuration-review.mjs";
-import { openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace, openPowerArea, openPowerProfileEditor } from "./workspace.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { openProfileResults, openStartupParameters, showProfileSettings } from "./profile-review.mjs";
@@ -91,7 +91,7 @@ test("启动选择包含节能目标但不执行模式", async ({ page }) => {
   await page.addInitScript({ content: MOCK_IPC });
   await page.addInitScript(() => { window.__uiFixture.profile.settings.oemPowerMode = 1; });
   await page.goto("/"); await openWorkspace(page, "概览");
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   const startup = page.getByRole("region", { name: "启动档案", exact: true });
   await startup.getByRole("combobox", { name: "启动档案", exact: true }).click();
   await page.getByRole("option", { name: "隔离档案", exact: true }).click();

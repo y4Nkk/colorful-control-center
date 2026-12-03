@@ -161,11 +161,12 @@ fn manual_and_startup_use_the_same_cover_file_target() {
                 ..Default::default()
             },
         };
-        std::fs::write(
-            dir.path().join("独立顶盖.json"),
-            serde_json::to_vec(&file).unwrap(),
-        )
-        .unwrap();
+        let stored = serde_json::to_string(&file).unwrap().replacen(
+            "\"topCover\":",
+            "\"lightBar\":null,\"topCover\":",
+            1,
+        );
+        std::fs::write(dir.path().join("独立顶盖.json"), stored).unwrap();
         let report = Controller::default()
             .begin(
                 runtime(&h, dir.path(), startup),

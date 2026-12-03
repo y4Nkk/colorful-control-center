@@ -1,8 +1,9 @@
-import { openWorkspace as navigate, openWorkspace, openPowerArea } from "./workspace.mjs";
+import { openWorkspace as navigate, openWorkspace, openPowerArea, openPowerProfileEditor, closePowerProfileEditor } from "./workspace.mjs";
 import { pageActions, previewConfiguration } from "./configuration-review.mjs";
 import { test, expect } from "@playwright/test";
 import { MOCK_IPC } from "./mock-ipc.mjs";
 import { openProfileSave, profilePanel, profileSaveDialog } from "./profile-review.mjs";
+import { lightingEffect } from "./keyboard-lighting.mjs";
 
 async function choose(page, label, option) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
@@ -10,20 +11,23 @@ async function choose(page, label, option) {
 }
 test.beforeEach(async ({ page }) => { await page.addInitScript({ content: MOCK_IPC }); await page.goto("/"); });
 
-test("设备下拉直接试用，固件风扇模式点选后应用", async ({ page }) => {
+test("设备刷新率点选直接试用，固件风扇模式点选后应用", async ({ page }) => {
   await navigate(page, "键盘与灯光");
-  await choose(page, "灯效", "呼吸");
+  const breathing = lightingEffect(page, "呼吸");
+  await breathing.click();
+  await expect(breathing).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "左区开关" })).toBeVisible();
   await navigate(page, "设备配置");
-  await choose(page, "目标刷新率", "144 Hz");
   const screen = page.getByRole("region", { name: "屏幕显示", exact: true });
-  await expect(screen.getByRole("status")).toContainText("试用 144 Hz");
+  await screen.getByRole("radiogroup", { name: "目标刷新率" }).getByRole("radio", { name: "144 Hz", exact: true }).click();
+  await expect(screen.getByRole("status")).toContainText("试用 60 → 144 Hz");
   await expect(pageActions(page)).toHaveCount(0);
   await screen.getByRole("button", { name: "取消本次试用", exact: true }).click();
-  await openPowerArea(page, "电源设置");
+  await openPowerProfileEditor(page);
   await choose(page, "启动档案", "隔离档案");
+  await closePowerProfileEditor(page);
   await navigate(page, "设备配置");
-  await expect(page.getByRole("radio", { name: "关闭独显" })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "显卡模式", exact: true })).toBeVisible();
   await page.evaluate(() => window.__uiFixture.fan.availableModes.push(8));
   await openWorkspace(page, "性能与散热");
   const fanModes = page.getByRole("radiogroup", { name: "风扇模式", exact: true });
@@ -38,7 +42,8 @@ test("设备下拉直接试用，固件风扇模式点选后应用", async ({ pa
   await fanModes.getByRole("radio", { name: "自定义", exact: true }).click();
   await page.getByRole("button", { name: "编辑曲线", exact: true }).click();
   await choose(page, "选择 RPM 级别", "第 4 级");
-  await expect(page.getByRole("spinbutton", { name: "RPM 温度", exact: true })).toHaveValue("55");
+  const curves = page.getByRole("dialog", { name: "风扇曲线", exact: true });
+  await expect(curves.getByRole("spinbutton", { name: "RPM 温度", exact: true })).toHaveValue("55");
   await expect(page.locator("select,option")).toHaveCount(0);
   expect(await page.evaluate(() => window.__uiFixture.calls
     .filter(({ command }) => /^(apply_|restore_|set_fan|save_|import_|delete_|set_startup)/.test(command)).map(call => call.command)))
@@ -55,7 +60,7 @@ test("档案输入/文件引用和设置搜索选择接入同一原语", async (
     name: "fixture.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)),
   });
   const review = await previewConfiguration(page);
-  await expect(review.getByRole("button", { name: "导入档案", exact: true })).toBeVisible();
+  await expect(review.getByRole("button", { name: "确认导入", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await navigate(page, "设置");
   await page.evaluate(() => window.__uiFixture.delay = 200);

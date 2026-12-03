@@ -175,11 +175,16 @@ test("键盘与灯光共用一个入口，切页保留草稿并在各模块应�
     await expect(main.getByRole("region", { name: title, exact: true })).toBeVisible();
   }
   await expect(main.getByRole("region", { name: "按键映射与宏", exact: true })).toContainText("缺少可恢复的原配置");
+  const expand = main.getByRole("button", { name: "配置灯光参数", exact: true });
   const toggle = page.getByRole("switch", { name: "启用闲置关灯", exact: true });
+  await expect(expand).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(toggle).not.toBeVisible();
+  await expand.click();
   await toggle.check();
   await expect(toggle).toBeChecked();
   await page.getByRole("spinbutton", { name: "闲置等待分钟", exact: true }).fill("2");
   await page.getByRole("spinbutton", { name: "闲置等待秒数", exact: true }).fill("5");
+  await page.getByRole("dialog", { name: "配置灯光参数", exact: true }).getByRole("button", { name: "完成编辑", exact: true }).click();
   await hotkeys.getByRole("button", { name: "配置热键", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "配置热键与屏显", exact: true });
   await editor.getByRole("switch", { name: "启用原厂热键接管", exact: true }).check();
@@ -187,25 +192,30 @@ test("键盘与灯光共用一个入口，切页保留草稿并在各模块应�
   await editor.getByRole("button", { name: "完成编辑", exact: true }).click();
   await navigate(page, "性能与散热");
   await navigate(page, "键盘与灯光");
+  await expect(page.getByRole("dialog", { name: "配置灯光参数", exact: true })).toHaveCount(0);
+  await expect(hotkeys.getByRole("region", { name: "原厂热键与屏显 · 保存热键接管范围", exact: true })).toBeVisible();
+  await expand.click();
   await expect(page.getByRole("spinbutton", { name: "闲置等待分钟", exact: true })).toHaveValue("2");
   await expect(page.getByRole("spinbutton", { name: "闲置等待秒数", exact: true })).toHaveValue("5");
-  await expect(page.locator('section[aria-label="灯光策略与外围灯区"]')).toHaveCount(1);
+  await expect(main.getByRole("region", { name: "灯光策略与外围灯区", exact: true })).toHaveCount(1);
   const review = hotkeys.getByRole("region", { name: "原厂热键与屏显 · 保存热键接管范围", exact: true });
   const lighting = main.getByRole("region", { name: "灯光策略与外围灯区 · 保存灯光参数", exact: true });
-  await expect(review).toBeVisible();
   await expect(lighting).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(review).toBeVisible();
   const applied = () => page.evaluate(() => window.__uiFixture.calls
     .map(call => call.command).filter(command => /^(apply_hotkeys|apply_lighting_options)$/.test(command)));
   expect(await applied()).toEqual([]);
   await review.getByRole("button", { name: "保存热键接管范围", exact: true }).click();
   await expect.poll(applied).toEqual(["apply_hotkeys"]);
+  await expand.click();
   await expect(lighting).toBeVisible();
 });
 
 test("每个分类保留自己的滚动位置", async ({ page }) => {
   await navigate(page, "键盘与灯光");
   const viewport = page.locator(".ccc-workspace > .ccc-scroll-viewport");
-  await expect(page.getByRole("switch", { name: "启用闲置关灯", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "配置灯光参数", exact: true })).toBeVisible();
   await viewport.evaluate(element => { element.scrollTop = 120; });
   await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(120);
   await page.waitForTimeout(100);

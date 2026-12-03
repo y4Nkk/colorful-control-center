@@ -8,27 +8,41 @@ test.beforeEach(async ({ page }) => { await page.addInitScript({ content: MOCK_I
 
 test("分类导航统一使用本地库图标，中文名称与选中状态保留", async ({ page }) => {
   await page.goto("/");
-  for (const [title, icon] of [["概览", "overview"], ["性能与散热", "performance"], ["键盘与灯光", "keyboard"], ["电源与档案", "power"], ["设备配置", "display"], ["设置", "settings"]]) {
+  for (const title of ["概览", "性能与散热", "键盘与灯光", "电源与档案", "设备配置", "外设电量", "设置"]) {
     const button = page.getByRole("button", { name: title, exact: true });
     await button.click();
     await expect(button).toHaveAttribute("aria-current", "page");
-    const svg = button.locator("svg");
-    await expect(svg).toHaveAttribute("data-icon", icon);
-    await expect(svg).toHaveAttribute("aria-hidden", "true");
-    await expect(svg).toHaveAttribute("focusable", "false");
-    await expect(svg).toHaveAttribute("data-size", "24");
-    await expect(svg).toHaveCSS("stroke-width", "2.3px");
-    await expect(svg.locator(".ccc-icon-regular, .ccc-icon-fill")).toHaveCount(0);
+    for (const [weight, opacity] of [["regular", "0"], ["fill", "1"]]) {
+      const svg = button.locator(`svg[data-weight="${weight}"]`);
+      await expect(svg).toHaveAttribute("aria-hidden", "true");
+      await expect(svg).toHaveAttribute("focusable", "false");
+      await expect(svg).toHaveAttribute("data-size", "24");
+      await expect(svg).toHaveCSS("opacity", opacity);
+    }
   }
 });
 
-test("领域模块与设置标题显式使用语义图标，硬件插画继续保留", async ({ page }) => {
+test("调校卡展示硬件插画，模块操作与设置标题使用语义图标", async ({ page }) => {
   await page.goto("/");
-  for (const [title, icon, workspace] of [["散热控制", "fan", "性能与散热"], ["CPU 功耗与电压", "power", "性能与散热"], ["独显电源", "gpu", "设备配置"], ["电池与充电", "charging", "电源与档案"], ["屏幕显示", "display", "设备配置"], ["原厂热键与屏显", "keyboard", "键盘与灯光"]]) {
-    await openWorkspace(page, workspace);
-    await expect(page.getByRole("heading", { name: title, exact: true }).locator("svg")).toHaveAttribute("data-icon", icon);
+  await openWorkspace(page, "性能与散热");
+  for (const [title, kind] of [["CPU 调校", "cpu"], ["GPU 调校", "gpu"]]) {
+    const card = page.getByRole("region", { name: title, exact: true });
+    await expect(card.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    const artwork = card.locator(`svg.ccc-hardware-art.is-${kind}`);
+    await expect(artwork).toBeVisible();
+    await expect(artwork).toHaveAttribute("aria-hidden", "true");
   }
-  expect(await page.locator("svg [data-desktop-gpu]").count()).toBeGreaterThan(0);
+  const actions = [
+    ["性能与散热", "散热控制", "风扇说明与诊断", "info"],
+    ["电源与档案", "电池与充电", "重新读取电池", "refresh"],
+    ["设备配置", "屏幕显示", "详情", "info"],
+    ["键盘与灯光", "原厂热键与屏显", "详情", "info"],
+  ];
+  for (const [workspace, title, label, icon] of actions) {
+    await openWorkspace(page, workspace);
+    const card = page.getByRole("region", { name: title, exact: true });
+    await expect(card.getByRole("button", { name: label, exact: true }).locator("svg")).toHaveAttribute("data-icon", icon);
+  }
   await page.getByRole("button", { name: "设置", exact: true }).click();
   for (const [title, icon] of [["外观", "appearance"], ["窗口与托盘", "window"], ["运行与诊断", "performance"], ["关于", "info"]]) {
     await expect(page.getByRole("heading", { name: title, exact: true }).locator("svg")).toHaveAttribute("data-icon", icon);
@@ -40,8 +54,8 @@ test("深浅主题与窄窗口保持图标尺寸、模块间距和页面宽度",
   for (const [width, theme] of [[1440, "light"], [700, "dark"]]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-    const title = page.getByRole("heading", { name: "散热控制", exact: true });
-    await expect(title.locator("svg")).toHaveCSS("width", "20px");
+    const info = page.getByRole("button", { name: "风扇说明与诊断", exact: true });
+    await expect(info.locator("svg")).toHaveCSS("width", "16px");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBeFalsy();
     await page.screenshot({ path: testInfo.outputPath(`lucide-${theme}-${width}.png`) });

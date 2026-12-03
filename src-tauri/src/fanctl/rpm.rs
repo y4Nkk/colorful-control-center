@@ -2,7 +2,7 @@
 #[cfg(test)]
 mod tests;
 mod transaction;
-use super::{FAN_MODE_AUTO, FAN_MODE_CUSTOM, require_custom_mode};
+use super::{FAN_MODE_CUSTOM, require_custom_mode};
 use crate::hal::{Hal, oem_dchu::Dchu};
 use anyhow::{Result, anyhow, bail};
 use ccc_core::{
@@ -174,57 +174,35 @@ pub fn validate(hal: &Hal, wanted: &Curves) -> Result<()> {
 }
 
 pub fn apply(hal: &Hal, wanted: &Curves) -> Result<()> {
-    write_curves(hal, wanted, Some(FAN_MODE_CUSTOM))
+    write_curves(hal, wanted, true)
 }
 
 pub(crate) fn edit(hal: &Hal, wanted: &Curves) -> Result<()> {
-    write_curves(hal, wanted, None)
+    write_curves(hal, wanted, false)
 }
 
-fn write_curves(hal: &Hal, wanted: &Curves, final_mode: Option<u8>) -> Result<()> {
+fn write_curves(hal: &Hal, wanted: &Curves, select_custom: bool) -> Result<()> {
     super::ensure_manual_allowed(hal)?;
     crate::powerctl::mode::boost::ensure_fan_allowed(
         hal,
         crate::powerctl::mode::boost::FanTarget::Firmware(super::FAN_MODE_CUSTOM),
     )?;
     let before = checkpoint(hal)?;
-    if final_mode.is_none() {
+    if !select_custom {
         anyhow::ensure!(super::software::read(hal)?.is_none(), "软件风扇正在接管");
         require_custom_mode(before.mode)?;
     }
     let targets = prepare(&before, wanted)?;
-    commit(hal, before, targets, final_mode)
+    commit(hal, before, targets, select_custom)
 }
 
-pub fn restore_default(hal: &Hal) -> Result<()> {
-    super::ensure_manual_allowed(hal)?;
-    crate::powerctl::mode::boost::ensure_fan_allowed(
-        hal,
-        crate::powerctl::mode::boost::FanTarget::Firmware(super::FAN_MODE_CUSTOM),
-    )?;
-    let before = checkpoint(hal)?;
-    let mut targets = before.pairs.clone();
-    for pair in &mut targets {
-        for slot in 0..2 {
-            let index = pair.fan_index(slot);
-            if before.bitmap & (1 << index) != 0 {
-                pair.tables[slot] =
-                    rpm::encode_default(&pair.tables[slot], index, before.power_mode)
-                        .map_err(|e| anyhow!(e))?;
-            }
-        }
-    }
-    commit(hal, before, targets, Some(FAN_MODE_AUTO))
-}
-
-fn commit(hal: &Hal, before: Snapshot, targets: Vec<Pair>, mode: Option<u8>) -> Result<()> {
-    let saved = super::checkpoint(hal, false)?.with_rpm_tables(before.pairs.clone());
-    anyhow::ensure!(saved.mode() == before.mode, "EC 风扇档位已变化，请重新读取");
-    if mode.is_some() {
+fn commit(hal: &Hal, before: Snapshot, targets: Vec<Pair>, select_custom: bool) -> Result<()> {
+    let current_mode = hal.with_dchu(|io| io.read_fan_mode())?;
+    anyhow::ensure!(current_mode == before.mode, "EC 风扇档位已变化，请重新读取");
+    if select_custom {
         super::software::stop_safely(hal)?;
     }
-    super::checkpoint::remember_baseline(hal, &saved)?;
-    hal.with_dchu(|io| transaction::apply(io, &before, &targets, mode))
+    hal.with_dchu(|io| transaction::apply(io, &before, &targets, select_custom))
 }
 
 pub fn restore_pairs(io: &Dchu, pairs: &[Pair]) -> Result<()> {

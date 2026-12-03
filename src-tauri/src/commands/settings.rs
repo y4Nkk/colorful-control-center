@@ -79,7 +79,5 @@ pub(crate) fn export_profile(app: AppHandle, name: String) -> Result<String, Str
 
 #[tauri::command]
 pub(crate) fn preview_profile_import(json: String) -> Result<crate::profiles::ProfileFile, String> {
-    let file = serde_json::from_str(&json).map_err(|e| format!("JSON 解析失败：{e}"))?;
-    crate::profiles::validate_file(&file).map_err(|e| format!("{e:#}"))?;
-    Ok(file)
+    crate::profiles::import(&json).map_err(|e| format!("{e:#}"))
 }
