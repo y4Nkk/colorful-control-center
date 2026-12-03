@@ -8,6 +8,8 @@ Colorful Control Center 面向 Windows x64 上的七彩虹游戏本。开发基�
 2. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\ColorfulControlCenter_3.0.0_x64-setup.exe`。核对输出与该文件在校验清单中的摘要。
 3. 运行安装向导。向导需要 .NET Framework 4.8.1，并可联网准备 WebView2。安装完成后打开「概览」，确认实际可用的读数。
 
+[查看安装向导](screenshots/installer.png)
+
 已有版本可以从「设置 → 关于」检查更新。准备覆盖升级前，可以在「配置档案」导出需要留存的个人档案。遇到无法自动更新的旧版本时，可以从同一个 Release 下载安装包，按向导提示覆盖安装。
 
 ## 常用操作

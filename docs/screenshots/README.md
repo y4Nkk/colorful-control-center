@@ -15,6 +15,7 @@
 | [设备配置](device-configuration.png) | 内屏、刷新率、显卡及输入设备 |
 | [外设电量](peripheral-battery.png) | 鼠标、键盘和耳机的连接与电量 |
 | [设置](settings.png) | 外观、窗口和托盘配置 |
+| [安装向导](installer.png) | 3.0.0 安装确认页，以隔离安装夹具和示例目录渲染 |
 
 ## Capture notes
 

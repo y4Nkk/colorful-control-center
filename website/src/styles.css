@@ -103,6 +103,8 @@ img { display: block; max-width: 100%; height: auto; }
 .header-actions button:hover { border-color: var(--hero-line); }
 .header-actions .theme-button { font-size: 1.35rem; line-height: 1; }
 .download-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .9rem; font-size: .875rem; }
+.installer-preview { margin-top: 1.25rem; }
+.installer-preview img { border: 1px solid var(--line); border-radius: .8rem; }
 
 .hero {
   position: relative;

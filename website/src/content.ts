@@ -103,6 +103,7 @@ export const copy = {
     install: "下载安装", installTitle: "在 Windows 上使用",
     installDetails: "从 GitHub Releases 下载最新稳定版的 x64 安装包。安装向导需要 .NET Framework 4.8.1，并可按需联网准备 WebView2。",
     verify: "SHA-256 校验文件", releaseNotes: "首发说明", gettingStarted: "安装与升级指南",
+    installerPreview: "3.0.0 Windows 安装向导，显示示例安装位置和安装按钮",
     docs: "项目文档", feedback: "问题反馈", license: "GPL-3.0 许可证",
   },
   en: {
@@ -120,6 +121,7 @@ export const copy = {
     install: "Download", installTitle: "Get started on Windows",
     installDetails: "Download the latest stable x64 installer from GitHub Releases. Setup requires .NET Framework 4.8.1 and can prepare WebView2 online if needed.",
     verify: "SHA-256 checksums", releaseNotes: "Release notes", gettingStarted: "Installation and upgrades (Chinese)",
+    installerPreview: "The 3.0.0 Windows installer with an example destination and the Install button",
     docs: "Documentation", feedback: "Report an issue", license: "GPL-3.0 License",
   },
 };

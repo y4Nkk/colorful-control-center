@@ -139,10 +139,15 @@ for (const theme of ["light", "dark"]) {
           .filter(row => row.checkVisibility())
           .flatMap(row => {
             const children = [...row.children].filter(child => child.checkVisibility());
-            const boxes = children.map(child => (child.matches(".ccc-group-copy") ? child.querySelector(".ccc-panel-title") ?? child : child).getBoundingClientRect());
+            const topAligned = ["start", "flex-start"].includes(getComputedStyle(row).alignItems);
+            const boxes = children.map(child => {
+              const target = !topAligned && child.matches(".ccc-group-copy") ? child.querySelector(".ccc-panel-title") ?? child : child;
+              return target.getBoundingClientRect();
+            });
+            const edge = box => topAligned ? box.top : box.top + box.height / 2;
             return boxes.flatMap((box, index) => boxes.slice(index + 1)
               .filter(next => box.top < next.bottom && next.top < box.bottom)
-              .filter(next => Math.abs(box.top + box.height / 2 - next.top - next.height / 2) > 1)
+              .filter(next => Math.abs(edge(box) - edge(next)) > 1)
               .map(() => children[index].textContent));
           }));
         expect(misaligned).toEqual([]);

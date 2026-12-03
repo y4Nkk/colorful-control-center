@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import logo from "../../public/favicon.svg";
+import installer from "../../docs/screenshots/installer.png";
 import { copy, links, name, overviewShot, repository, version, type Language } from "./content";
 import { Gallery } from "./Gallery";
 import "./styles.css";
@@ -109,6 +110,9 @@ function Resources({ language }: { language: Language }) {
           <a href={links.checksum}>{text.verify}</a>
           <a href={links.gettingStarted}>{text.gettingStarted}</a>
         </div>
+        <figure className="installer-preview">
+          <img src={installer} width={768} height={512} loading="lazy" alt={text.installerPreview} />
+        </figure>
       </section>
     </div>
   );
