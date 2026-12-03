@@ -150,3 +150,26 @@ fn tray_selects_standard_auto_from_entertainment_noiseless_mode() {
     assert_eq!(after.label, "自动");
     PAGES.with(|pages| assert_eq!(pages.borrow()[4][9], 1));
 }
+
+#[test]
+fn tray_verifies_the_selected_auto_policy_and_reports_the_effective_silent_state() {
+    PAGES.with(|pages| *pages.borrow_mut() = [[0; 256]; 8]);
+    FAN_MODE.set(FAN_MODE_FIRMWARE_SILENT);
+    let hal = Hal::test_instance(
+        Dchu::test_io(read_packet, read_settings, send, save).with_test_exchange(capabilities),
+        None,
+    );
+    let controls = Controls {
+        presets: Err("无预设".into()),
+        fans: read_fans(&hal, None).map_err(|error| error.to_string()),
+    };
+    assert_eq!(
+        verify(Control::Fan(FanAction::Auto), FAN_MODE_AUTO, &controls).unwrap(),
+        "自动（固件静音档）"
+    );
+    assert_eq!(tooltip_fan(&hal).unwrap(), "自动（固件静音档）");
+    PAGES.with(|pages| pages.borrow_mut()[4][5] = FAN_MODE_NOISELESS);
+    let fans = read_fans(&hal, None).unwrap();
+    assert_eq!(fans.label, "静音");
+    assert_eq!(fans.active, None);
+}

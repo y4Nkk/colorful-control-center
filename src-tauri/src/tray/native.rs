@@ -59,7 +59,7 @@ pub(super) struct Presets {
 }
 
 pub(super) struct Fans {
-    pub current: u8,
+    pub selected: u8,
     pub label: &'static str,
     pub active: Option<FanAction>,
     pub choices: Vec<FanAction>,

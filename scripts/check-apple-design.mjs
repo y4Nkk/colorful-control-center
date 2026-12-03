@@ -1,6 +1,6 @@
 import postcss from "postcss";
 
-const visualColorTokens = /^--ccc-(?:hardware-art-|display-art-|mode-art-|installer-|preset-(?:light|mid|low|deep|accent|rose)$|chart-track$|power-graph$|series-(?:from|to)$|administrator-elevated$|fact-(?:success|warning)$|action-fill$|window-close-hover$)/;
+const visualColorTokens = /^--ccc-(?:hardware-art-|display-art-|mode-art-|installer-|preset-(?:light|mid|low|deep|accent|rose)$|chart-track$|power-graph$|series-(?:from|to)$|administrator-elevated$|fact-(?:success|warning)$|action-fill$|switch-fill-(?:start|center|end|depth)$|window-close-hover$)/;
 
 function paletteSection(reference, heading, next) {
   const section = reference.split(`\n${heading}:\n`)[1]?.split(`\n${next}:`)[0];

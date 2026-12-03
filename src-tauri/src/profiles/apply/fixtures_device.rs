@@ -105,8 +105,6 @@ unsafe extern "system" fn set(command: i32, bytes: *const u8, length: i32) -> i3
         if state.fail_mode {
             return 0;
         }
-    } else if command == 14 {
-        return set_curve(&mut state, bytes);
     } else if command == 121 && matches!(bytes[3], 1 | 14) {
         return set_fan(&mut state, bytes[3], bytes[0]);
     } else {
@@ -138,7 +136,11 @@ fn set_fan(state: &mut State, sub: u8, value: u8) -> i32 {
                 .pop_front()
                 .unwrap_or_default();
             if state.ignored_fan_writes == 0 {
-                state.fan_mode = value;
+                state.fan_mode = if value == 0 {
+                    state.automatic_firmware_state.unwrap_or(value)
+                } else {
+                    value
+                };
             } else {
                 state.ignored_fan_writes -= 1;
             }
@@ -150,18 +152,23 @@ fn set_fan(state: &mut State, sub: u8, value: u8) -> i32 {
     121
 }
 
-fn set_curve(state: &mut State, bytes: &[u8]) -> i32 {
-    state.events.push("DCHU:14".into());
+fn set_curve(state: &mut State, bytes: &[u8]) -> bool {
+    let offset = usize::from(bytes[10]);
+    if bytes[11] != 14 || ![12, 26, 40].contains(&offset) {
+        return false;
+    }
+    let index = (offset - 12) / 14;
+    if index >= usize::from(state.fan_count) {
+        return false;
+    }
+    state.events.push("DCHU:fan-table".into());
     if state.fail_curve_commands > 0 {
         state.fail_curve_commands -= 1;
-        return 0;
+        state.fan_curves[index][1] = bytes[13];
+        return false;
     }
-    for (index, curve) in state.fan_curves.iter_mut().enumerate() {
-        let at = 2 + index * 4;
-        [curve[1], curve[5], curve[2], curve[6]] = bytes[at..at + 4].try_into().unwrap();
-        curve[8..].copy_from_slice(&bytes[14 + index * 6..20 + index * 6]);
-    }
-    0x14
+    state.fan_curves[index].copy_from_slice(&bytes[12..26]);
+    true
 }
 pub fn io() -> Dchu {
     Dchu::test_io(buffer, read, set, write).with_test_exchange(exchange)
@@ -202,6 +209,10 @@ unsafe extern "system" fn exchange(command: i32, input: *const u8, _: i32, out: 
         return command;
     }
     if matches!(selector, 3 | 5) {
+        let bytes = unsafe { std::slice::from_raw_parts(input, 256) };
+        if selector == 5 && bytes[9] == 1 && !set_curve(&mut state, bytes) {
+            return 0;
+        }
         let packet = fan_window(&state, selector);
         unsafe { std::ptr::copy_nonoverlapping(packet.as_ptr(), out, packet.len()) };
         return command;

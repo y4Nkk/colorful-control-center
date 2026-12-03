@@ -46,10 +46,10 @@ export function CoolingPanel({ active, revision, onSettled }: {
           </DetailsDialog>
       </>}>
       {!!errors.length && <div role="alert" className="ccc-control-error">{[...new Set(errors)].join("；")}
-        <Button icon="refresh" variant="ghost" size="compact" type="button" disabled={model.busy} onClick={model.retry}>重试</Button></div>}
+        <Button icon="refresh" variant="ghost" size="compact" type="button" disabled={model.busy} onClick={model.retry}>重新读取</Button></div>}
       <OemConflictAction issues={[model.actionError, model.options.value?.blockedReason]} disabled={model.busy} onClosed={model.retry} />
       {((model.fanError && profile) || (model.options.error && model.options.value)) &&
-        <p className="ccc-control-caption">显示上次读取的设置。点击上方「重试」重新读取后可修改。</p>}
+        <p className="ccc-control-caption">当前显示上次读取的设置。重新读取后可修改。</p>}
       {profile ? <div className="ccc-cooling-layout">
         <FanWorkspace profile={profile} active={active} />
         <CoolingStrategy model={model} profile={profile} active={active} revision={revision} curveAction={curveAction} />

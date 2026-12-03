@@ -23,8 +23,8 @@ function previewFacts(preview: PowerBudgetPreview): Fact[] {
   if (request.averageTargetW !== null) facts.push({ label: "整机平均功耗目标", value: `${request.averageTargetW} W` });
   if (request.gpuLimitMw !== null && gpuBeforeMw !== null) {
     if (gpuId) facts.push({ label: "目标独显", value: gpuName || gpuId, note: gpuName ? gpuId : undefined });
-    facts.push({ label: "GPU 请求上限", value: `${wattsFromMw(gpuBeforeMw)} → ${wattsFromMw(request.gpuLimitMw)}` });
-    if (request.cpu) facts.push({ label: "CPU 持续上限 + GPU 请求上限", value: wattsFromMw(Math.round(request.cpu.pl1W * 1000) + request.gpuLimitMw) });
+    facts.push({ label: "GPU 设定上限", value: `${wattsFromMw(gpuBeforeMw)} → ${wattsFromMw(request.gpuLimitMw)}` });
+    if (request.cpu) facts.push({ label: "CPU 持续上限 + GPU 设定上限", value: wattsFromMw(Math.round(request.cpu.pl1W * 1000) + request.gpuLimitMw) });
   }
   return facts;
 }
@@ -38,10 +38,10 @@ export function BudgetConfirmation({ model, cpuBusy }: { model: PowerBudgetModel
       <Button icon="check" disabled={approval.stale || model.busy || cpuBusy} onClick={model.start}>启用功耗分配</Button>
     </>}>
     {preview && <FactList label="功耗分配预览" facts={previewFacts(preview)} />}
-    {preview?.request.averageTargetW != null && <p>CPU 上限会随整机平均功耗调整，短时功耗可能超过目标。</p>}
+    {preview?.request.averageTargetW != null && <p>应用会根据实测整机功耗调整 CPU 上限。短时功耗可能超过目标。</p>}
     {approval.stale ? <p className="ccc-control-error" role="alert">{approval.differentGpu
       ? "目标独显已更换，请返回重新选择 GPU 功耗上限。" : "设备状态已变化，请返回重新预览。"}</p> :
-      <p>本次分配在插电并保持当前原厂模式时生效。停止后恢复本次接管的上限。</p>}
+      <p>接电且保持当前原厂模式时生效。停止后恢复本次修改前的上限。</p>}
   </Dialog>;
 }
 
@@ -65,8 +65,8 @@ function SessionStatus({ model }: { model: PowerBudgetModel }) {
       <ConfirmButton label={restoring ? "重试恢复功耗上限" : "停止并恢复功耗上限"} confirmLabel="确认恢复"
         revision={String(id)} icon="undo" size="compact" disabled={model.busy}
         onConfirm={() => model.stop(id)}>
-        <p>恢复本次接管的{[status.active?.cpu && " CPU 上限", status.active?.gpuLimitMw != null && " GPU 请求上限"].filter(Boolean).join("和") || "功耗上限"}。
-          期间由其他程序更改的设置将予以保留。</p>
+        <p>恢复本次修改前的{[status.active?.cpu && " CPU 上限", status.active?.gpuLimitMw != null && " GPU 设定上限"].filter(Boolean).join("和") || "功耗上限"}。
+          其他程序修改过的设置会保留。</p>
       </ConfirmButton>
     </div>}
     {restoring && id === null && <div className="ccc-actions">

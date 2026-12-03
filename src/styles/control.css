@@ -216,6 +216,8 @@
 /* 控制关系用曲线表达，区块边界用表面与留白表达。 */
 .ccc-control .ccc-panel { padding: var(--ccc-space-4) var(--ccc-space-5); }
 .ccc-plot-label { transition: opacity var(--ccc-motion-fast) var(--ccc-easing); }
+.ccc-curve-series:has(.ccc-plot-handle[data-point="p1"]:is(:hover, :focus-visible, .is-dragging)) .ccc-plot-label[data-point="p1"],
+.ccc-curve-series:has(.ccc-plot-handle[data-point="p4"]:is(:hover, :focus-visible, .is-dragging)) .ccc-plot-label[data-point="p4"],
 .ccc-curve-series:has(.ccc-plot-handle[data-point="p2"]:is(:hover, :focus-visible, .is-dragging)) .ccc-plot-label[data-point="p2"],
 .ccc-curve-series:has(.ccc-plot-handle[data-point="p3"]:is(:hover, :focus-visible, .is-dragging)) .ccc-plot-label[data-point="p3"] { opacity: 1; }
 .ccc-slider-scale { position: absolute; left: 0; right: 0; bottom: -10px; opacity: 0; pointer-events: none; transition: opacity var(--ccc-motion-fast) var(--ccc-easing); }

@@ -48,6 +48,7 @@ test("强制颜色下开关、分段选项和滑杆仍有可见状态与焦点",
   const off = await background(track);
   await expect(thumb).not.toHaveCSS("background-color", off);
   await toggle.check();
+  await expect(track.locator(".ccc-switch-fill")).toBeHidden();
   await expect(track).not.toHaveCSS("background-color", off);
   await expect(thumb).not.toHaveCSS("background-color", await background(track));
   await page.keyboard.press("Tab");
@@ -177,8 +178,12 @@ test("禁用、异步选项、读取错误与空值不会虚构选中值", async
 
 test("共享原语禁用、草稿与两步确认没有第二实现", async ({ page }) => {
   const checkbox = page.getByRole("checkbox", { name: "测试复选" });
+  const toggle = page.getByRole("switch", { name: "测试开关" });
+  const switchFill = toggle.locator("..").locator(".ccc-switch-fill");
+  await expect(switchFill).toHaveCSS("opacity", "0");
   await checkbox.press("Space"); await expect(checkbox).toBeChecked();
-  await expect(page.getByRole("switch", { name: "测试开关" })).toBeChecked();
+  await expect(toggle).toBeChecked();
+  await expect(switchFill).toHaveCSS("opacity", "1");
   await page.getByRole("radio", { name: "第一项", exact: true }).press("ArrowRight");
   await expect(page.getByRole("radio", { name: "第二项", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "不可选项" })).toBeDisabled();

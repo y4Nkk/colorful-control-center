@@ -82,7 +82,7 @@ async function expectMaterialHighlight(layer) {
   return light;
 }
 
-test("回读从娱乐换到性能时光谱结淡出，金色脉冲沿环心向右上方前进", async ({ page }, info) => {
+test("回读从娱乐换到性能时播放符号淡出，金色脉冲沿环心向右上方前进", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
@@ -99,7 +99,7 @@ test("回读从娱乐换到性能时光谱结淡出，金色脉冲沿环心向�
   await expect(artwork).toHaveAttribute("data-preset-palette", "entertainment");
   await expect(backdropFor(panel(page))).toHaveAttribute("data-preset-palette", "entertainment");
   expect(await drawing.evaluate(group => group.getAnimations().length)).toBe(0);
-  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-knot-turn");
+  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-play-prism-lift");
 
   await artwork.evaluate(svg => {
     const freeze = event => {
@@ -163,7 +163,7 @@ test("四档动效各有节奏，主体和动态细节保留在画幅内", async
   const durations = new Set();
   for (const [name, kind, primaryMotion, detailMotion, property] of [
     ["性能", "performance", "ccc-accelerator-compress", "ccc-accelerator-pulse", "transform"],
-    ["娱乐", "entertainment", "ccc-knot-turn", "ccc-knot-glint", "opacity"],
+    ["娱乐", "entertainment", "ccc-play-prism-lift", "ccc-play-prism-sheen", "opacity"],
     ["省电", "eco", "ccc-loop-float", "ccc-loop-runner", "stroke-dashoffset"],
     ["安静", "quiet", "ccc-field-damp", "ccc-field-crest", "stroke-dashoffset"],
   ]) {
@@ -270,8 +270,8 @@ for (const [name, systemMotion, appMotion] of [["系统", "reduce", "system"], [
     await expect(artwork.locator(".ccc-preset-drawing")).toHaveCSS("opacity", "1");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => { document.documentElement.dataset.motion = "system"; });
-    await expect(artwork.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-knot-turn");
-    await expect(artwork.locator("[data-preset-detail]")).toHaveCSS("animation-name", "ccc-knot-glint");
+    await expect(artwork.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-play-prism-lift");
+    await expect(artwork.locator("[data-preset-detail]")).toHaveCSS("animation-name", "ccc-play-prism-sheen");
     await expect(artwork).not.toHaveAttribute("data-switching", "true");
   });
 }

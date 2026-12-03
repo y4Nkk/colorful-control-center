@@ -1,30 +1,30 @@
 import { Input } from "../Input";
 import { Tooltip } from "../Tooltip";
 import { useEffect, useRef, useState } from "react";
-import { clampInt, movePoint, pointLimits, type CurveAnchors, type CurveDraft } from "./curve";
+import { CURVE_POINTS, clampInt, movePoint, pointLimits, type CurveDraft } from "./curve";
 
 type PointEdit = (draft: CurveDraft) => CurveDraft;
 
-export function CurvePointInputs({ anchors, draft, disabled, busy, selected, onSelect, onChange, onCommit, onCancel }: {
-  anchors: CurveAnchors; draft: CurveDraft; disabled: boolean; busy: boolean; selected: "p2" | "p3" | null;
-  onSelect: (point: "p2" | "p3") => void; onChange: (edit: PointEdit) => void;
+export function CurvePointInputs({ draft, disabled, busy, selected, onSelect, onChange, onCommit, onCancel }: {
+  draft: CurveDraft; disabled: boolean; busy: boolean; selected: number | null;
+  onSelect: (point: number) => void; onChange: (edit: PointEdit) => void;
   onCommit: (edit: PointEdit) => void; onCancel: () => void;
 }) {
   return <div className="ccc-curve-values" role="group" aria-label="曲线数值">
     <div className="ccc-curve-columns" aria-hidden="true"><span /><span>温度 °C</span><span>风扇强度 %</span></div>
-    {(["p2", "p3"] as const).map((point) => {
-      const label = point === "p2" ? "T2" : "T3";
-      const temp = point === "p2" ? draft.t2 : draft.t3;
-      const duty = point === "p2" ? draft.d2Pct : draft.d3Pct;
-      const limits = pointLimits(anchors, draft, point);
-      const changeTemp = (next: number): PointEdit => before => movePoint(anchors, before, point, next, point === "p2" ? before.d2Pct : before.d3Pct);
-      const changeDuty = (next: number): PointEdit => before => movePoint(anchors, before, point, point === "p2" ? before.t2 : before.t3, next);
-      return <div className="ccc-curve-point" key={point} data-selected={selected === point || undefined} onFocus={() => onSelect(point)}>
-        <strong className="ccc-mono">{label}</strong>
-        <PointNumber name={`${label} 温度`} value={temp} {...limits.temp} disabled={disabled} busy={busy}
+    {CURVE_POINTS.map((point, index) => {
+      const duty = draft[point.strength];
+      const limits = pointLimits(draft, index);
+      const changeTemp = (next: number): PointEdit => before => movePoint(before, index, next);
+      const changeDuty = (next: number): PointEdit => before => movePoint(before, index, undefined, next);
+      return <div className="ccc-curve-point" key={point.id} data-selected={selected === index || undefined} onFocus={() => onSelect(index)}>
+        <strong className="ccc-mono">{point.label}</strong>
+        <PointNumber name={`${point.label} 温度`} value={draft[point.temperature]} {...limits.temp} disabled={disabled} busy={busy}
           onChange={next => onChange(changeTemp(next))} onCommit={next => onCommit(changeTemp(next))} onCancel={onCancel} />
-        <PointNumber name={`${label} 风扇强度`} value={duty} {...limits.duty} disabled={disabled} busy={busy}
-          onChange={next => onChange(changeDuty(next))} onCommit={next => onCommit(changeDuty(next))} onCancel={onCancel} />
+        {limits.duty.min === limits.duty.max
+          ? <output className="ccc-curve-fixed ccc-mono" aria-label={`${point.label} 固件风扇强度`}>{duty}%</output>
+          : <PointNumber name={`${point.label} 风扇强度`} value={duty} {...limits.duty} disabled={disabled} busy={busy}
+            onChange={next => onChange(changeDuty(next))} onCommit={next => onCommit(changeDuty(next))} onCancel={onCancel} />}
       </div>;
     })}
   </div>;

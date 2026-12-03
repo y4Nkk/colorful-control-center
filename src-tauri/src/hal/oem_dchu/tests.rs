@@ -36,7 +36,6 @@ unsafe extern "system" fn write(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
 }
 unsafe extern "system" fn set(command: i32, _: *const u8, length: i32) -> i32 {
     match (command, length) {
-        (0x0e, 256) => 0x14,
         (_, 4 | 256) => command,
         _ => 0,
     }
@@ -80,7 +79,7 @@ fn native_set_returns_the_firmware_result() {
     assert_eq!(io.exchange_package(4, &[0; 256]).unwrap()[1], 0x42);
     io.set_data_sub(121, 1, 6).unwrap();
     io.set_u32(39, 3).unwrap();
-    io.set_package(14, &[0; 256]).unwrap();
+    io.set_package(4, &[0; 256]).unwrap();
 }
 
 thread_local! {
@@ -150,17 +149,6 @@ fn a_slow_first_wrong_read_can_still_establish_a_stable_mismatch_and_retry() {
 }
 
 #[test]
-fn two_point_command_echo_is_rejected() {
-    unsafe extern "system" fn echo(command: i32, _: *const u8, _: i32) -> i32 {
-        command
-    }
-    let mut io = fake();
-    io.set_data = echo;
-    assert!(io.set_package(14, &[0; 256]).is_err());
-    io.set_package(4, &[0; 256]).unwrap();
-}
-
-#[test]
 fn integer_result_is_the_payload_and_unwritten_zero_is_failure() {
     unsafe extern "system" fn zero(_: i32, output: *mut i32) -> i32 {
         unsafe { output.write(0) };
@@ -192,7 +180,7 @@ fn zero_return_never_fabricates_a_successful_operation() {
     assert!(io.read_package(12).is_err());
     assert!(io.set_data_sub(121, 1, 6).is_err());
     assert!(io.set_u32(39, 3).is_err());
-    assert!(io.set_package(14, &[0; 256]).is_err());
+    assert!(io.set_package(4, &[0; 256]).is_err());
     assert!(io.read_settings(4, 5, 1).is_err());
     assert!(io.write_settings(4, 5, &[6]).is_err());
 }

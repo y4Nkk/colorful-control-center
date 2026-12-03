@@ -1,6 +1,6 @@
 use super::{FanCheckpoint, Patch};
 use anyhow::{Result, anyhow, bail};
-use ccc_core::{rpm::Pair, software_fan::Curves};
+use ccc_core::{fan::OemCurveTable, rpm::Pair, software_fan::Curves};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -10,7 +10,7 @@ pub(crate) struct StoredCheckpoint {
     #[serde(deserialize_with = "Option::deserialize")]
     software: Option<Curves>,
     #[serde(deserialize_with = "Option::deserialize")]
-    package: Option<Vec<u8>>,
+    curve_table: Option<OemCurveTable>,
     #[serde(deserialize_with = "Option::deserialize")]
     rpm_pairs: Option<Vec<StoredPair>>,
     fields: Vec<StoredPatch>,
@@ -35,7 +35,7 @@ impl FanCheckpoint {
     pub(crate) fn stored(&self) -> StoredCheckpoint {
         StoredCheckpoint {
             software: self.software.clone(),
-            package: self.package.map(|data| data.to_vec()),
+            curve_table: self.table,
             rpm_pairs: self.rpm_pairs.as_ref().map(|pairs| {
                 pairs
                     .iter()
@@ -61,21 +61,18 @@ impl FanCheckpoint {
 impl StoredCheckpoint {
     pub(crate) fn restore(&self) -> Result<FanCheckpoint> {
         super::super::validate_mode(self.mode)?;
-        if self.package.is_some() && self.rpm_pairs.is_some() {
+        if self.curve_table.is_some() && self.rpm_pairs.is_some() {
             bail!("风扇恢复记录无效");
         }
         if let Some(curves) = &self.software {
             ccc_core::software_fan::validate(curves).map_err(anyhow::Error::msg)?;
         }
-        let package = self
-            .package
-            .as_ref()
-            .map(|data| {
-                data.as_slice()
-                    .try_into()
-                    .map_err(|_| anyhow!("风扇恢复包长度无效"))
-            })
-            .transpose()?;
+        if self
+            .curve_table
+            .is_some_and(|rows| rows.iter().all(Option::is_none))
+        {
+            bail!("风扇恢复表不包含有效通道");
+        }
         let rpm_pairs = self
             .rpm_pairs
             .as_ref()
@@ -84,7 +81,7 @@ impl StoredCheckpoint {
         let fields = parse_fields(&self.fields)?;
         Ok(FanCheckpoint {
             software: self.software.clone(),
-            package,
+            table: self.curve_table,
             rpm_pairs,
             fields,
             mode: self.mode,
@@ -149,7 +146,7 @@ mod tests {
     fn checkpoint() -> FanCheckpoint {
         FanCheckpoint {
             software: None,
-            package: Some([7; 256]),
+            table: Some([Some([7; 14]), None, None]),
             rpm_pairs: None,
             fields: vec![
                 Patch::new(16, [1, 2, 3, 4]),
@@ -161,7 +158,7 @@ mod tests {
         }
     }
     #[test]
-    fn strict_round_trip_preserves_original_packet_and_fields() {
+    fn strict_round_trip_preserves_curve_table_and_fields() {
         let original = checkpoint();
         let bytes = serde_json::to_vec(&original.stored()).unwrap();
         let saved: StoredCheckpoint = serde_json::from_slice(&bytes).unwrap();
@@ -176,7 +173,7 @@ mod tests {
         saved.fields.push(saved.fields[1].clone());
         assert!(saved.restore().is_err());
         saved = checkpoint().stored();
-        saved.package.as_mut().unwrap().pop();
+        saved.curve_table = Some([None; 3]);
         assert!(saved.restore().is_err());
         saved = checkpoint().stored();
         saved.rpm_pairs = Some(vec![]);
@@ -187,6 +184,10 @@ mod tests {
         let mut json = serde_json::to_value(checkpoint().stored()).unwrap();
         json.as_object_mut().unwrap().remove("offsetRaw");
         json["offset"] = 10.into();
+        assert!(serde_json::from_value::<StoredCheckpoint>(json).is_err());
+        let mut json = serde_json::to_value(checkpoint().stored()).unwrap();
+        json.as_object_mut().unwrap().remove("curveTable");
+        json["package"] = serde_json::json!(vec![0; 256]);
         assert!(serde_json::from_value::<StoredCheckpoint>(json).is_err());
     }
 }

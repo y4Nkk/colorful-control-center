@@ -140,7 +140,7 @@ fn shared_plan_pre_enables_then_restores_core_before_closing_on_a_later_failure(
         .unwrap_err()
     );
     assert!(
-        error.contains("确认目标风扇档位") && error.contains("0x80"),
+        error.contains("确认目标风扇策略") && error.contains("0x80"),
         "{error}"
     );
     assert_eq!(error.matches("已恢复写入前状态").count(), 1, "{error}");

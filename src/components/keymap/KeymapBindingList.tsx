@@ -1,7 +1,8 @@
 import type { KeymapBinding, KeymapDeviceSettings } from "../../api/client";
 import { actionLabel, keyLabel, KEY_OPTIONS, MOUSE_OPTIONS, KEYMAP_DEVICE_LABELS } from "../../lib/keymap";
 import { Button } from "../Button";
-import { Checkbox } from "../Checkbox";
+import { SettingRow } from "../GroupCard";
+import { Switch } from "../Switch";
 
 export function KeymapBindingList({ group, selected, enabled, disabled, onSelect, onChange, onToggle }: {
   group: KeymapDeviceSettings; selected: number | null; disabled: boolean;
@@ -15,9 +16,11 @@ export function KeymapBindingList({ group, selected, enabled, disabled, onSelect
     const binding: KeymapBinding = { trigger, action: { kind: "disable" } };
     onChange({ ...group, bindings: [...group.bindings, binding] }); onSelect(trigger);
   };
+  const enabledLabel = `启用${KEYMAP_DEVICE_LABELS[group.device]}映射`;
   return <div className="ccc-keymap-bindings">
-    <Checkbox label={`启用${KEYMAP_DEVICE_LABELS[group.device]}映射`} checked={enabled} disabled={disabled}
-      onChange={event => onToggle(event.target.checked)} />
+    <SettingRow label={enabledLabel}>
+      <Switch label={enabledLabel} checked={enabled} disabled={disabled} onChange={onToggle} />
+    </SettingRow>
     <div className="ccc-keymap-list" aria-label={`${KEYMAP_DEVICE_LABELS[group.device]}映射列表`}>
       {group.bindings.map(binding => <Button key={binding.trigger} variant="selection" className="ccc-keymap-binding"
         aria-pressed={selected === binding.trigger} disabled={disabled} onClick={() => onSelect(binding.trigger)}>

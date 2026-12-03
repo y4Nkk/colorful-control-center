@@ -143,9 +143,6 @@ export const useHardwareStatus = (active: boolean) => useMonitoring(active, () =
 export const usePlatformPower = (active: boolean) =>
   useMonitoring(active, () => history.live && !status.stale && status.error === null
     ? history.live.platformPower : unavailablePlatformPower, unavailablePlatformPower);
-export const useBatteryPower = (active: boolean) =>
-  useMonitoring(active, () => history.live && !status.stale && status.error === null
-    ? history.live.batteryPowerW : null, null);
 const measuredReading = (value: number | null | undefined) =>
   value != null && Number.isFinite(value) && value >= 0 ? value : null;
 const gpuModel = (name: string | null | undefined) => name?.trim().replace(/^nvidia\s+/i, "").toLowerCase();

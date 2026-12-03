@@ -2,8 +2,8 @@ use crate::hal::SOFTWARE_FAN_IDLE_STATUS;
 use anyhow::{Result, anyhow, bail};
 use ccc_core::{
     fan::{
-        OemCurvePoints, OemFanAnchors, OemFanCurveInput, build_curve_package, decode_oem_fan_mode,
-        oem_duty_percent, oem_page4_offsets, oem_slope, validate_oem_curve,
+        OemCurvePoints, OemCurveTable, OemFanAnchors, OemFanCurveInput, decode_oem_fan_mode,
+        oem_curve_row, oem_duty_percent, oem_page4_offsets, validate_oem_curve,
     },
     settings::Patch,
 };
@@ -12,19 +12,28 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CurvePoints {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t1: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub d1_pct: Option<f64>,
     pub t2: f64,
     pub d2_pct: f64,
     pub t3: f64,
     pub d3_pct: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t4: Option<f64>,
 }
 
 impl From<CurvePoints> for OemCurvePoints {
     fn from(points: CurvePoints) -> Self {
         Self {
+            t1: points.t1,
+            d1: points.d1_pct,
             t2: points.t2,
             d2: points.d2_pct,
             t3: points.t3,
             d3: points.d3_pct,
+            t4: points.t4,
         }
     }
 }
@@ -32,10 +41,13 @@ impl From<CurvePoints> for OemCurvePoints {
 impl From<OemCurvePoints> for CurvePoints {
     fn from(points: OemCurvePoints) -> Self {
         Self {
+            t1: points.t1,
+            d1_pct: points.d1,
             t2: points.t2,
             d2_pct: points.d2,
             t3: points.t3,
             d3_pct: points.d3,
+            t4: points.t4,
         }
     }
 }
@@ -43,11 +55,26 @@ impl From<OemCurvePoints> for CurvePoints {
 impl From<&FanPointSet> for CurvePoints {
     fn from(fan: &FanPointSet) -> Self {
         Self {
+            t1: Some(fan.t1),
+            d1_pct: (fan.d1_pct >= ccc_core::fan::MIN_DUTY_PCT).then_some(fan.d1_pct),
             t2: fan.t2,
             d2_pct: fan.d2_pct,
             t3: fan.t3,
             d3_pct: fan.d3_pct,
+            t4: Some(fan.t4),
         }
+    }
+}
+
+impl CurvePoints {
+    pub(super) fn differs_from(&self, fan: &FanPointSet) -> bool {
+        self.t1.is_some_and(|value| value != fan.t1)
+            || self.d1_pct.is_some_and(|value| value != fan.d1_pct)
+            || self.t2 != fan.t2
+            || self.d2_pct != fan.d2_pct
+            || self.t3 != fan.t3
+            || self.d3_pct != fan.d3_pct
+            || self.t4.is_some_and(|value| value != fan.t4)
     }
 }
 
@@ -62,6 +89,12 @@ pub struct FanPointSet {
     pub d2_pct: f64,
     pub t3: f64,
     pub d3_pct: f64,
+    pub t4: f64,
+    pub d4_pct: f64,
+    #[serde(skip)]
+    pub(super) d1_raw: u8,
+    #[serde(skip)]
+    pub(super) d4_raw: u8,
 }
 
 #[derive(Clone, Serialize)]
@@ -79,6 +112,7 @@ pub struct FanProfile {
     #[serde(skip)]
     pub(crate) offset_raw: Option<u8>,
     pub current_mode: u8,
+    pub selected_mode: u8,
     pub offset_pct: Option<u8>,
     pub offset_slot: Option<usize>,
     pub offset_blocked_reason: Option<String>,
@@ -89,11 +123,12 @@ pub struct FanProfile {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct OffsetSource {
     pub mode: u8,
     #[serde(deserialize_with = "Option::deserialize")]
     pub slot: Option<usize>,
+    pub offset_pct: u8,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -129,6 +164,7 @@ pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
                     .filter(|f| f.present)
                     .all(|f| (0.0..98.0).contains(&f.t1) && (0.0..99.0).contains(&f.d1_pct))
         };
+    let current_mode = decode_oem_fan_mode(package[14]).map_err(anyhow::Error::msg)?;
     Ok(FanProfile {
         software_supported: false,
         software: None,
@@ -142,7 +178,8 @@ pub fn decode(package: &[u8; 256], capabilities: &[u8]) -> Result<FanProfile> {
         fan_count: count,
         custom_supported: supported,
         custom_blocked_reason: None,
-        current_mode: decode_oem_fan_mode(package[14]).map_err(anyhow::Error::msg)?,
+        current_mode,
+        selected_mode: current_mode,
         offset_raw: None,
         offset_pct: None,
         offset_slot: None,
@@ -178,6 +215,10 @@ fn decode_points(package: &[u8; 256], bitmap: u8) -> Vec<FanPointSet> {
             d2_pct: f64::from(oem_duty_percent(package[at + 3])),
             t3: f64::from(package[at + 4]),
             d3_pct: f64::from(oem_duty_percent(package[at + 5])),
+            t4: f64::from(package[at + 6]),
+            d4_pct: f64::from(oem_duty_percent(package[at + 7])),
+            d1_raw: package[at + 1],
+            d4_raw: package[at + 7],
         });
     }
     fans
@@ -220,10 +261,15 @@ pub fn prepare(
         points.t3 = points.t3.round();
         points.d2 = points.d2.round();
         points.d3 = points.d3.round();
+        points.t1 = points.t1.map(f64::round);
+        points.d1 = points.d1.map(f64::round);
+        points.t4 = points.t4.map(f64::round);
         let input = OemFanCurveInput {
             anchors: OemFanAnchors {
                 t1: set.t1,
-                d1: set.d1_pct,
+                d1: f64::from(set.d1_raw) * 100.0 / 255.0,
+                t4: set.t4,
+                d4: f64::from(set.d4_raw) * 100.0 / 255.0,
             },
             points,
         };
@@ -233,20 +279,14 @@ pub fn prepare(
     Ok(inputs)
 }
 
-pub(super) fn edit_package(
-    mut live: [u8; 256],
+pub(super) fn edit_table(
+    mut live: OemCurveTable,
     updates: &[Option<OemFanCurveInput>; 3],
-) -> [u8; 256] {
-    let edits = build_curve_package(updates);
-    for (index, _) in updates
-        .iter()
-        .enumerate()
-        .filter(|(_, update)| update.is_some())
-    {
-        let points = 2 + index * 4;
-        let slopes = 14 + index * 6;
-        live[points..points + 4].copy_from_slice(&edits[points..points + 4]);
-        live[slopes..slopes + 6].copy_from_slice(&edits[slopes..slopes + 6]);
+) -> OemCurveTable {
+    for (row, update) in live.iter_mut().zip(updates) {
+        if let Some(update) = update {
+            *row = Some(oem_curve_row(update));
+        }
     }
     live
 }
@@ -256,23 +296,20 @@ pub fn page_patches(inputs: &[Option<OemFanCurveInput>; 3]) -> Vec<Patch> {
     for (index, input) in inputs.iter().enumerate() {
         let Some(input) = input else { continue };
         let (d, t, s) = oem_page4_offsets(index);
-        let p = &input.points;
+        let row = oem_curve_row(input);
         patches.push(Patch::new(
             d,
-            [input.anchors.d1.round() as u8, p.d2 as u8, p.d3 as u8, 100],
+            row[4..8]
+                .iter()
+                .copied()
+                .map(oem_duty_percent)
+                .collect::<Vec<_>>(),
         ));
-        patches.push(Patch::new(
-            t,
-            [input.anchors.t1 as u8, p.t2 as u8, p.t3 as u8, 100],
-        ));
-        let mut slopes = Vec::new();
-        for slope in [
-            oem_slope(input.anchors.d1, p.d2, input.anchors.t1, p.t2),
-            oem_slope(p.d2, p.d3, p.t2, p.t3),
-            oem_slope(p.d3, 100.0, p.t3, 100.0),
-        ] {
-            slopes.extend_from_slice(&(slope as u16).to_le_bytes());
-        }
+        patches.push(Patch::new(t, row[..4].to_vec()));
+        let slopes = row[8..]
+            .chunks_exact(2)
+            .flat_map(|bytes| [bytes[1], bytes[0]])
+            .collect::<Vec<_>>();
         patches.push(Patch::new(s, slopes));
     }
     patches
@@ -291,11 +328,13 @@ mod tests {
         ]);
         let profile = decode(&packet, &[0; 256]).unwrap();
         assert_eq!(profile.fans.iter().filter(|f| f.present).count(), 2);
+        assert_eq!(profile.fans[1].t4, 99.0);
         let wanted = OemCurvePoints {
             t2: 61.0,
             d2: 32.0,
             t3: 79.0,
             d3: 33.0,
+            ..Default::default()
         };
         let inputs = prepare(&profile, [Some(wanted), None, None]).unwrap();
         assert!(inputs[0].is_some());
@@ -305,14 +344,20 @@ mod tests {
     }
 
     #[test]
-    fn page4_slopes_use_little_endian_unlike_cmd14() {
+    fn page4_slopes_use_little_endian_unlike_ec_table() {
         let input = OemFanCurveInput {
-            anchors: OemFanAnchors { t1: 40.0, d1: 20.0 },
+            anchors: OemFanAnchors {
+                t1: 40.0,
+                d1: 20.0,
+                t4: 100.0,
+                d4: 100.0,
+            },
             points: OemCurvePoints {
                 t2: 55.0,
                 d2: 40.0,
                 t3: 70.0,
                 d3: 60.0,
+                ..Default::default()
             },
         };
         let patches = page_patches(&[Some(input), None, None]);

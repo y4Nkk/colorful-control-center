@@ -14,9 +14,9 @@ const slider = (section, name) => section.getByRole("slider", { name, exact: tru
 const button = (section, name) => section.getByRole("button", { name, exact: true });
 const pl1 = page => slider(cpu(page), "持续功耗上限");
 const pl2 = page => slider(cpu(page), "短时功耗上限");
-const gpuLimit = page => slider(gpu(page), "GPU 请求上限");
-const totalLock = page => platform(page).getByRole("switch", { name: "锁定 CPU + GPU 合计", exact: true });
-const gpuInput = page => gpu(page).getByRole("spinbutton", { name: "GPU 请求上限（W）" });
+const gpuLimit = page => slider(gpu(page), "GPU 设定上限");
+const totalLock = page => platform(page).getByRole("switch", { name: "锁定 CPU + GPU 功耗上限合计", exact: true });
+const gpuInput = page => gpu(page).getByRole("spinbutton", { name: "GPU 设定上限（W）" });
 
 async function openBudget(page, { hasCpu = true, writableGpu = false } = {}) {
   await page.addInitScript({ content: MOCK_IPC });
@@ -33,7 +33,7 @@ async function openBudget(page, { hasCpu = true, writableGpu = false } = {}) {
   await openWorkspace(page, "性能与散热");
 }
 
-async function drag(page, field, fraction) {
+async function drag(page, field, fraction, duringDrag) {
   await expect(field).toBeEnabled();
   await field.evaluate(input => input.scrollIntoView({ block: "center", behavior: "instant" }));
   const track = field.locator("..");
@@ -48,6 +48,7 @@ async function drag(page, field, fraction) {
   await page.mouse.down();
   try {
     await page.mouse.move(rail.x + rail.width * fraction + edge, y, { steps: 8 });
+    await duringDrag?.();
   } finally {
     await page.mouse.up();
   }
@@ -138,6 +139,35 @@ async function captureBudget(page, size, theme = "light") {
   });
 }
 
+test("GPU 仅有执行上限时显示紧凑摘要，整机和 CPU 使用可用宽度", async ({ page }, testInfo) => {
+  await openBudget(page);
+  const summary = gpu(page);
+  await expect(summary.getByText("生效上限", { exact: true })).toBeVisible();
+  await expect(summary).toContainText("140 W");
+  await expect(summary).toContainText("驱动未提供当前设定值，GPU 上限暂不可调");
+  await expect(platform(page)).toContainText("先在 CPU 区开启「参与功耗分配」。");
+  await expect(summary.getByRole("switch")).toHaveCount(0);
+  await expect(gpuLimit(page)).toHaveCount(0);
+
+  for (const width of [1440, 960, 430]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [whole, processor, graphics] = await Promise.all([platform(page), cpu(page), summary].map(panel => panel.boundingBox()));
+    expect(graphics.y).toBeGreaterThan(processor.y + processor.height);
+    expect(graphics.height).toBeLessThan(processor.height);
+    expect(graphics.x).toBeCloseTo(whole.x, 0);
+    expect(graphics.x + graphics.width).toBeCloseTo(processor.x + processor.width, 0);
+    if (width > 430) {
+      expect(processor.y).toBeCloseTo(whole.y, 0);
+      expect(processor.width).toBeCloseTo(whole.width, 0);
+    } else {
+      expect(processor.y).toBeGreaterThan(whole.y + whole.height);
+      expect(processor.x).toBeCloseTo(whole.x, 0);
+    }
+    expect(await budgetCard(page).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    if (width === 1440) await budgetCard(page).screenshot({ path: testInfo.outputPath("gpu-power-read-only.png"), animations: "disabled" });
+  }
+});
+
 async function preview(page, original, request) {
   expect(await hardware(page)).toEqual(original);
   await expect(button(page, "预览功耗分配")).toHaveCount(1);
@@ -156,7 +186,7 @@ test("并排功耗区对齐开关、文案和主滑轨，提示换行后仍对�
   const gpuSwitch = gpu(page).getByRole("switch", { name: "指定 GPU 功耗上限" });
   await gpuSwitch.check();
   await expect(totalLock(page)).toBeVisible();
-  const total = platform(page).getByLabel("CPU 与 GPU 合计", { exact: true });
+  const total = platform(page).getByLabel("CPU 与 GPU 功耗上限合计", { exact: true });
   await expect(total).toContainText("175.125 W");
   await totalLock(page).check();
   await expect(actions(page).getByRole("switch")).toHaveCount(0);
@@ -225,6 +255,32 @@ test("CPU 双滑块保持上下限顺序，拖动可选整机目标后须确认�
   await button(dialog, "启用功耗分配").click();
   await expect(actions(page).getByRole("status")).toHaveText("功耗分配运行中");
   expect(await hardware(page)).toEqual({ cpu: [35, 35], gpu: null, writes: ["start_power_budget"] });
+});
+
+test("整机平均功耗目标在拖动时提示量程，松开或取消后收起", async ({ page }) => {
+  const width = 430;
+  await page.setViewportSize({ width, height: 760 });
+  await openBudget(page);
+  const original = await hardware(page);
+  await participate(page).check();
+  const averageRail = slider(platform(page), "整机平均功耗目标");
+  const hint = "滑块刻度表示平均功耗目标的设定范围。适配器额定功率以铭牌为准，整机上限由固件决定。短时功耗可能超过目标。";
+  const tooltip = page.getByRole("tooltip", { name: hint, exact: true });
+  await expect(averageRail).toHaveAccessibleDescription(hint);
+  await expect(tooltip).toHaveCount(0);
+  await drag(page, averageRail, 0.4, async () => {
+    await expect(tooltip).toBeVisible();
+    const { x, width: popupWidth } = await page.locator(".ccc-tooltip").filter({ hasText: hint }).boundingBox();
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + popupWidth).toBeLessThanOrEqual(width);
+  });
+  await expect(tooltip).toHaveCount(0);
+  await drag(page, averageRail, 0.6, async () => {
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+  });
+  expect(await hardware(page)).toEqual(original);
 });
 
 test("仅 GPU 可调时能拖至驱动报告的两个毫瓦边界", async ({ page }) => {

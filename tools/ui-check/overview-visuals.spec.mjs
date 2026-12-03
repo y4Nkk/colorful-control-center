@@ -141,7 +141,7 @@ test("当前模式使用叠层布局，回读后入场且短窗保留温度趋�
   await card.screenshot({ path: test.info().outputPath("overview-preset-reveal.png") });
   await art.evaluate(svg => { for (const animation of svg.getAnimations({ subtree: true })) animation.play(); });
   await expect(art).not.toHaveAttribute("data-switching", "true");
-  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-knot-turn");
+  await expect(incoming.locator("[data-preset-subject]")).toHaveCSS("animation-name", "ccc-play-prism-lift");
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await publishMode(page, 1);

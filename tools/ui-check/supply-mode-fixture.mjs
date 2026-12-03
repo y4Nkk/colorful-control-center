@@ -26,7 +26,7 @@ export function supplyModeFixture() {
     } };
 }
 export function supplyRecoveryFixture() {
-  const fan = { software: null, package: null, rpmPairs: [{ query: 40, tables: [Array(112).fill(30), Array(112).fill(50)] }],
+  const fan = { software: null, curveTable: null, rpmPairs: [{ query: 40, tables: [Array(112).fill(30), Array(112).fill(50)] }],
     fields: [{ offset: 5, data: [0] }, { offset: 7, data: [5] }], mode: 0, offsetRaw: 13 };
   const clocks = supplyModeFixture().review.clocks.driver.current;
   return { currentMode: 2, initialMode: 3, currentAcMode: null, initialAcMode: null, currentTurbo: true, initialTurbo: false, currentDtt: true, initialDtt: false,

@@ -11,6 +11,11 @@ pub(super) const FAN_OFFSET: usize = 7;
 pub(crate) const ENTERTAINMENT_QUIET_OFFSET: usize = 9;
 pub(super) const MODE_SLOTS_OFFSET: usize = 70;
 
+pub(super) fn automatic(io: &impl SettingsAccess) -> bool {
+    io.read(4, MODE_OFFSET, 1)
+        .is_ok_and(|saved| saved == [FAN_MODE_AUTO])
+}
+
 pub(crate) fn entertainment_quiet(io: &impl SettingsAccess) -> Result<bool> {
     let value = io
         .read(4, ENTERTAINMENT_QUIET_OFFSET, 1)
@@ -53,8 +58,12 @@ pub(crate) fn remembered_mode(
     ))
 }
 pub(crate) fn mode(io: &impl SettingsAccess, mode: u8) -> Result<Vec<Patch>> {
+    Ok(mode_at_slot(slot(io)?, mode))
+}
+
+pub(super) fn mode_at_slot(slot: Option<usize>, mode: u8) -> Vec<Patch> {
     let mut fields = vec![Patch::new(MODE_OFFSET, [mode])];
-    if let Some(slot) = slot(io)? {
+    if let Some(slot) = slot {
         let remembered = if mode == FAN_MODE_FULL_SPEED {
             FAN_MODE_AUTO
         } else {
@@ -62,7 +71,7 @@ pub(crate) fn mode(io: &impl SettingsAccess, mode: u8) -> Result<Vec<Patch>> {
         };
         fields.push(Patch::new(MODE_SLOTS_OFFSET + slot, [remembered]));
     }
-    Ok(fields)
+    fields
 }
 pub(super) fn offset(slot: Option<usize>, offset: u8) -> Vec<Patch> {
     let mut fields = vec![Patch::new(FAN_OFFSET, [offset])];

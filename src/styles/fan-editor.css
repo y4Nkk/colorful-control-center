@@ -286,6 +286,7 @@
 
 .ccc-curve-point { padding-block: var(--ccc-space-1); border-radius: var(--ccc-radius-control); }
 .ccc-curve-point > strong { font-size: var(--ccc-text-xs); }
+.ccc-curve-fixed { padding-inline: var(--ccc-space-2); color: var(--ccc-text-muted); }
 .ccc-curve-point[data-selected="true"] {
   background: var(--ccc-control-selected);
   outline: var(--ccc-border-width) solid var(--ccc-focus-color);

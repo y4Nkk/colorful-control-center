@@ -20,7 +20,7 @@ interface Props {
   source: string;
   plotRef: RefObject<HTMLDivElement | null>;
   plotMin: number;
-  point?: "p2" | "p3";
+  point?: "p1" | "p2" | "p3" | "p4";
   rpmIndex?: number;
   x: number;
   y: number;
@@ -70,7 +70,8 @@ export function FirmwareCurveHandle({ source, plotRef, plotMin, point, rpmIndex,
     className={`ccc-plot-handle${selected ? " is-selected" : ""}${dragging ? " is-dragging" : ""}`}
     style={{ left: `${x}%`, top: `${y}%` }} disabled={disabled}
     aria-disabled={busy && !disabled || undefined} aria-busy={busy && !disabled || undefined}
-    aria-label={label} aria-valuemin={tempLimits.min} aria-valuemax={tempLimits.max} aria-valuenow={temp} aria-valuetext={valueText} aria-orientation="vertical"
+    aria-label={label} aria-valuemin={tempLimits.min} aria-valuemax={tempLimits.max} aria-valuenow={temp} aria-valuetext={valueText}
+    aria-orientation={targetLimits.min === targetLimits.max ? "horizontal" : "vertical"}
     onFocus={onSelect} onBlur={() => { if (keys.current) { keys.current = null; onCancel(); } }}
     onKeyDown={event => {
       const delta = ARROWS[event.key];

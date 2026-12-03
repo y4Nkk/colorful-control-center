@@ -326,7 +326,7 @@ mod tests {
                     blocked: None,
                 }),
                 fans: Ok(Fans {
-                    current: 1,
+                    selected: 1,
                     label: "全速",
                     active: Some(FanAction::FullSpeed),
                     choices: vec![FanAction::Auto, FanAction::FullSpeed],

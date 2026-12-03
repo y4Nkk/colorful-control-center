@@ -20,6 +20,67 @@ fn mode_writes(events: &[String]) -> Vec<&str> {
 }
 
 #[test]
+fn reviewed_firmware_confirms_the_automatic_policy_and_keeps_the_observed_silent_state() {
+    let f = Fixture::new();
+    {
+        let mut state = f.device.0.lock().unwrap();
+        state.fan_mode = 8;
+        state.pages[4][5] = 8;
+        state.automatic_firmware_state = Some(2);
+    }
+    let _write = f.hal.begin_write().unwrap();
+    assert_eq!(fanctl::set_mode(&f.hal, 0).unwrap(), 0);
+    let profile = fanctl::read_profile(&f.hal).unwrap();
+    assert_eq!((profile.current_mode, profile.selected_mode), (2, 0));
+    let mut captured = crate::profiles::ProfileSettings::default();
+    crate::profiles::model::capture_fan(&profile, &mut captured, false).unwrap();
+    assert_eq!(captured.fan_mode, Some(0));
+    assert!(captured.fan_curves.is_none() && captured.fan_rpm_curves.is_none());
+    assert_eq!(fanctl::set_mode(&f.hal, 0).unwrap(), 0);
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(state.pages[4][5], 0);
+    assert_eq!(mode_writes(&state.events), ["0", "0", "0", "0"]);
+}
+
+#[test]
+fn explicit_automatic_policy_can_follow_a_confirmed_turbo_handoff() {
+    let f = Fixture::new();
+    {
+        let mut state = f.device.0.lock().unwrap();
+        state.fan_mode = 8;
+        state.pages[4][5] = 8;
+        state.automatic_firmware_state = Some(2);
+    }
+    let _write = f.hal.begin_write().unwrap();
+    let mut attempted = false;
+    let handed_off = fanctl::handoff_for_turbo(&f.hal, &mut attempted).unwrap();
+    assert!(handed_off && attempted);
+    let policy = fanctl::ModePolicy::explicit(0, 0, None);
+    fanctl::apply_preset_policy(&f.hal, policy, handed_off).unwrap();
+    let profile = fanctl::read_profile(&f.hal).unwrap();
+    assert_eq!((profile.current_mode, profile.selected_mode), (2, 0));
+}
+
+#[test]
+fn restoring_the_automatic_policy_sends_auto_when_its_observed_mode_was_silent() {
+    let f = silent_fan();
+    {
+        let mut state = f.device.0.lock().unwrap();
+        state.pages[4][5] = 0;
+        state.automatic_firmware_state = Some(2);
+    }
+    let _write = f.hal.begin_write().unwrap();
+    let prior = fanctl::checkpoint(&f.hal, false).unwrap();
+    fanctl::set_mode(&f.hal, 1).unwrap();
+    fanctl::restore_checkpoint(&f.hal, &prior).unwrap();
+    let profile = fanctl::read_profile(&f.hal).unwrap();
+    assert_eq!((profile.current_mode, profile.selected_mode), (2, 0));
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(state.pages[4][5], 0);
+    assert_eq!(mode_writes(&state.events), ["1", "0", "0"]);
+}
+
+#[test]
 fn an_acknowledged_but_dropped_auto_command_is_delivered_once_more() {
     let f = silent_fan();
     f.device.0.lock().unwrap().ignored_fan_writes = 1;
@@ -179,13 +240,14 @@ fn a_rejected_custom_activation_writes_no_saved_curve_or_mode() {
         d2: 40.0,
         t3: 85.0,
         d3: 80.0,
+        ..Default::default()
     };
     let error = fanctl::apply_curve(&f.hal, Some(points), None, None)
         .unwrap_err()
         .to_string();
     assert!(error.contains("已恢复写入前状态"), "{error}");
     let state = f.device.0.lock().unwrap();
-    assert!(state.events.iter().any(|v| v == "DCHU:14"));
+    assert!(state.events.iter().any(|v| v == "DCHU:fan-table"));
     assert!(!state.events.iter().any(|v| v.starts_with("PAGE4:")));
     assert_eq!(state.fan_curves, before_curves);
     assert_eq!((state.fan_mode, state.pages[4][5]), (2, 8));

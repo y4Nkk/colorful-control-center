@@ -3,6 +3,7 @@
 mod groups;
 use crate::{fanctl, powerctl};
 use anyhow::{Result, anyhow, bail};
+use ccc_core::fan::{OemFanAnchors, OemFanCurveInput, validate_oem_curve};
 pub use groups::ProfileGroup;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -228,14 +229,16 @@ fn validate_curves(settings: &ProfileSettings) -> Result<()> {
             if !["cpu", "gpu1", "gpu2"].contains(&id.as_str()) {
                 bail!("未知风扇 {id}");
             }
-            if ![curve.t2, curve.t3, curve.d2_pct, curve.d3_pct]
-                .iter()
-                .all(|n| n.is_finite())
-                || !(0.0 < curve.t2 && curve.t2 < curve.t3 && curve.t3 < 100.0)
-                || !(20.0 <= curve.d2_pct && curve.d2_pct < curve.d3_pct && curve.d3_pct < 100.0)
-            {
-                bail!("{id} 曲线无效");
-            }
+            validate_oem_curve(&OemFanCurveInput {
+                anchors: OemFanAnchors {
+                    t1: 0.0,
+                    d1: 0.0,
+                    t4: 100.0,
+                    d4: 100.0,
+                },
+                points: (*curve).into(),
+            })
+            .map_err(|error| anyhow!("{id}：{error}"))?;
         }
     }
     if let Some(curves) = &settings.fan_rpm_curves {
@@ -261,13 +264,16 @@ pub fn capture_fan(
     settings.fan_curves = None;
     settings.fan_rpm_curves = None;
     settings.fan_software_curves.clone_from(&fan.software);
-    let writable = fan.available_modes.contains(&fan.current_mode)
+    let writable = fan.available_modes.contains(&fan.selected_mode)
         && (fan.current_mode != fanctl::FAN_MODE_CUSTOM || fan.custom_blocked_reason.is_none());
     if fan.software.is_some() || !for_comparison && !writable {
         return Ok(());
     }
-    settings.fan_mode = Some(fan.current_mode);
-    if !fan.custom_supported || !for_comparison && fan.custom_blocked_reason.is_some() {
+    settings.fan_mode = Some(fan.selected_mode);
+    if !fan.custom_supported
+        || !for_comparison
+            && (fan.selected_mode != fanctl::FAN_MODE_CUSTOM || fan.custom_blocked_reason.is_some())
+    {
         return Ok(());
     }
     if fan.curve_kind == fanctl::CurveKind::TwoPoint {
@@ -275,17 +281,7 @@ pub fn capture_fan(
             fan.fans
                 .iter()
                 .filter(|f| f.present)
-                .map(|f| {
-                    (
-                        f.id.clone(),
-                        fanctl::CurvePoints {
-                            t2: f.t2,
-                            d2_pct: f.d2_pct,
-                            t3: f.t3,
-                            d3_pct: f.d3_pct,
-                        },
-                    )
-                })
+                .map(|f| (f.id.clone(), fanctl::CurvePoints::from(f)))
                 .collect(),
         );
     } else {
@@ -334,6 +330,7 @@ mod tests {
             custom_blocked_reason: None,
             offset_raw: Some(0),
             current_mode: 8,
+            selected_mode: 8,
             offset_pct: Some(0),
             offset_slot: None,
             offset_blocked_reason: None,
@@ -421,6 +418,7 @@ mod tests {
             custom_blocked_reason: None,
             offset_raw: None,
             current_mode: 0,
+            selected_mode: 0,
             offset_pct: None,
             offset_slot: None,
             offset_blocked_reason: Some("此机型不支持风扇加速偏移。".into()),
@@ -436,6 +434,7 @@ mod tests {
         assert!(s.fan_rpm_curves.is_none());
         assert!(validate(&s).is_ok());
         f.current_mode = 6;
+        f.selected_mode = 6;
         assert!(capture_fan(&f, &mut ProfileSettings::default(), false).is_err());
         f.rpm_fans[0].points[0].rpm_pct = 20;
         let mut s = ProfileSettings::default();

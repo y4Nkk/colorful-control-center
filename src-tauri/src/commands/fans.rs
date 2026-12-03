@@ -75,11 +75,12 @@ pub(crate) async fn set_fan_offset(
     app: AppHandle,
     expected: fanctl::OffsetSource,
     pct: u32,
+    allow_mode_change: bool,
 ) -> Result<OpResult, String> {
     with_fan_lock(app, move |hal, _| {
         write_result(
             "调整加速偏移",
-            fanctl::set_manual_offset(hal, expected, pct),
+            fanctl::set_manual_offset(hal, expected, pct, allow_mode_change),
         )
     })
     .await

@@ -65,7 +65,7 @@ export function rememberMode(data, selection, target) {
     : optionCommand(p.currentMode, p.currentMode === 2 && p.current.turboFan, p.currentMode === 2 && p.current.dtt);
   const offsetRaw = data.fanKind === "rpmTable" || data.fan.offsetPct === null ? null : Math.round(data.fan.offsetPct * 255 / 100);
   data.modeInitial ??= { mode: p.currentMode, command, acMode: null, energy: null, gpu: null, options: structuredClone(p.current),
-    fan: { mode: data.fan.currentMode, offsetRaw, software: structuredClone(data.fan.software), package: null, rpmPairs: null,
+    fan: { mode: data.fan.currentMode, offsetRaw, software: structuredClone(data.fan.software), curveTable: null, rpmPairs: null,
       fields: fanFields } };
   if (!selection) return;
   if (data.modeInitial.acMode === null) data.modeInitial.acMode = data.acMode;

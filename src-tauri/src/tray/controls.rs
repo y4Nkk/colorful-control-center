@@ -2,7 +2,10 @@ use super::native::{self, Control, Controls, FanAction, Fans, Presets, Tray};
 use crate::{
     assembly::mode_context,
     display,
-    fanctl::{self, FAN_MODE_AUTO, FAN_MODE_CUSTOM, FAN_MODE_FULL_SPEED, FAN_MODE_NOISELESS},
+    fanctl::{
+        self, FAN_MODE_AUTO, FAN_MODE_CUSTOM, FAN_MODE_FIRMWARE_SILENT, FAN_MODE_FULL_SPEED,
+        FAN_MODE_NOISELESS,
+    },
     hal::{Hal, HardwareSnapshot},
     osd,
     powerctl::mode::{self, MODE_LABELS, Target, manual, selection},
@@ -45,13 +48,18 @@ pub(crate) fn sample_tooltip(app: &AppHandle, hal: &Hal, hardware: Option<&Hardw
 }
 
 fn tooltip_fan(hal: &Hal) -> Result<&'static str> {
-    let mode = hal.with_dchu(|io| io.read_fan_mode())?;
     if hal.fan_recovery_pending() {
         Ok("正在恢复")
     } else if fanctl::software::read(hal)?.is_some() {
         Ok("软件曲线接管")
     } else {
-        Ok(fan_label(mode))
+        hal.with_dchu(|io| {
+            let mode = io.read_fan_mode()?;
+            Ok(fan_policy_label(
+                fanctl::selected_firmware_mode(io, mode, hal.reviewed_dsdt),
+                mode,
+            ))
+        })
     }
 }
 
@@ -116,7 +124,7 @@ fn read_fans(hal: &Hal, blocked: Option<String>) -> Result<Fans> {
     let profile = fanctl::read_firmware_profile(hal)?;
     let software = fanctl::software::read(hal)?.is_some();
     let recovering = hal.fan_recovery_pending();
-    let active = match (software || recovering, profile.current_mode) {
+    let active = match (software || recovering, profile.selected_mode) {
         (false, FAN_MODE_AUTO) => Some(FanAction::Auto),
         (false, FAN_MODE_FULL_SPEED) => Some(FanAction::FullSpeed),
         _ => None,
@@ -130,10 +138,10 @@ fn read_fans(hal: &Hal, blocked: Option<String>) -> Result<Fans> {
     } else if software {
         "软件曲线接管"
     } else {
-        fan_label(profile.current_mode)
+        fan_policy_label(profile.selected_mode, profile.current_mode)
     };
     Ok(Fans {
-        current: profile.current_mode,
+        selected: profile.selected_mode,
         label,
         active,
         choices,
@@ -312,10 +320,19 @@ fn fan_label(mode: u8) -> &'static str {
     match mode {
         FAN_MODE_AUTO => "自动",
         FAN_MODE_FULL_SPEED => "全速",
+        FAN_MODE_FIRMWARE_SILENT => "静音",
         5 => "能效优先",
         FAN_MODE_CUSTOM => "自定义",
         FAN_MODE_NOISELESS => fanctl::NOISELESS_FAN_LABEL,
         _ => "模式未识别",
+    }
+}
+
+fn fan_policy_label(selected: u8, reported: u8) -> &'static str {
+    if selected == FAN_MODE_AUTO && reported == FAN_MODE_FIRMWARE_SILENT {
+        "自动（固件静音档）"
+    } else {
+        fan_label(selected)
     }
 }
 
@@ -353,7 +370,7 @@ fn verify(control: Control, expected: u8, controls: &Controls) -> Result<&'stati
         Control::Fan(action) => {
             let fans = controls.fans.as_ref().map_err(|error| anyhow!("{error}"))?;
             ensure!(
-                fans.current == expected && fans.active == Some(action),
+                fans.selected == expected && fans.active == Some(action),
                 "设备回读的风扇状态为{}，与所选模式不同",
                 fans.label
             );

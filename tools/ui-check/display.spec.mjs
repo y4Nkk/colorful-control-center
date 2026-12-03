@@ -33,6 +33,32 @@ test("屏幕亮度使用内屏实读档位，拖动预览只在释放时提交",
   await expect(slider).toHaveAttribute("aria-valuetext", "60%");
 });
 
+test("多档屏幕亮度按轨道宽度显示刻度，键盘逐档调整", async ({ page }) => {
+  await page.addInitScript({ content: MOCK_IPC });
+  await page.goto("/");
+  await page.evaluate(() => {
+    window.__uiFixture.displayBrightness = {
+      panel: "isolated-brightness-panel", current: 60, levels: [0, 5, 10, 15, 20, 30, 40, 50, 60, 70, 85, 100],
+    };
+  });
+  await openWorkspace(page, "设备配置");
+  const slider = screenCard(page).getByRole("slider", { name: "屏幕亮度" });
+  const ticks = slider.locator("..").locator(".ccc-range-tick");
+  await expect(ticks).toHaveCount(7);
+
+  await page.setViewportSize({ width: 360, height: 840 });
+  await expect.poll(() => ticks.count()).toBeLessThan(7);
+  const positions = await ticks.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+  expect(positions.length).toBeGreaterThan(1);
+  expect(Math.min(...positions.slice(1).map((position, index) => position - positions[index]))).toBeGreaterThanOrEqual(15.9);
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "70%");
+  await expect.poll(async () => (await writes(page)).map(call => call.args.request.target)).toEqual([70]);
+
+  await page.setViewportSize({ width: 1000, height: 840 });
+  await expect(ticks).toHaveCount(7);
+});
+
 test("亮度失败后用实际读数恢复滑杆，外接屏使用显示器菜单", async ({ page }) => {
   await page.setViewportSize({ width: 380, height: 840 });
   await page.addInitScript({ content: MOCK_IPC });

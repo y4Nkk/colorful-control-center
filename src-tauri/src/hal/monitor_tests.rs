@@ -55,7 +55,7 @@ unsafe extern "system" fn write(_: i32, _: i32, _: i32, _: *const u8) -> i32 {
 }
 
 #[test]
-fn package_power_and_battery_power_are_only_sampled_for_the_window() {
+fn package_and_platform_power_are_only_sampled_for_the_window() {
     use super::cpu_package_power::Reading;
     let _fixture = SHARED_FIXTURE.lock().unwrap();
     let hal = Hal::test_instance(
@@ -71,13 +71,14 @@ fn package_power_and_battery_power_are_only_sampled_for_the_window() {
             snapshot.platform_power,
             super::platform_power::Reading::Unavailable
         );
-        assert_eq!(snapshot.battery_power_w, None);
     }
     let window = hal.display_snapshot(&mut display, now, DisplayScope::Window);
+    let payload = serde_json::to_value(window).unwrap();
     assert_eq!(
-        serde_json::to_value(window).unwrap()["cpuPackagePower"],
+        payload["cpuPackagePower"],
         serde_json::json!({"kind": "notReported"})
     );
+    assert!(payload.get("batteryPowerW").is_none());
 }
 
 #[test]

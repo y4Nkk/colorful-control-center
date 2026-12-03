@@ -16,7 +16,7 @@ test("设备刷新率点选直接试用，固件风扇模式点选后应用", as
   const breathing = lightingEffect(page, "呼吸");
   await breathing.click();
   await expect(breathing).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "左区开关" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "左区开关" })).toBeVisible();
   await navigate(page, "设备配置");
   const screen = page.getByRole("region", { name: "屏幕显示", exact: true });
   await screen.getByRole("radiogroup", { name: "目标刷新率" }).getByRole("radio", { name: "144 Hz", exact: true }).click();

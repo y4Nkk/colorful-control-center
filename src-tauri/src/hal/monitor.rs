@@ -145,10 +145,6 @@ impl Hal {
             DisplayScope::Window => {
                 snapshot.cpu_package_power = sampling.package_power.sample(Instant::now());
                 snapshot.platform_power = sampling.platform_power.sample(self, Instant::now);
-                match crate::battery::health::read_power_w() {
-                    Ok(watts) => snapshot.battery_power_w = watts,
-                    Err(error) => log::debug!("[monitoring] 电池功率读取失败：{error:#}"),
-                }
                 Nvidia::sample
             }
             DisplayScope::Tray => {

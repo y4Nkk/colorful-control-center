@@ -81,7 +81,6 @@ pub struct HardwareSnapshot {
     pub cpu_utility: Option<CpuUtilityReading>,
     pub(crate) cpu_package_power: cpu_package_power::Reading,
     pub(crate) platform_power: platform_power::Reading,
-    pub battery_power_w: Option<f64>,
     pub fan: FanReadings,
     pub nvidia: Option<NvidiaSnapshot>,
     pub oem_memory: Option<OemMemoryReading>,

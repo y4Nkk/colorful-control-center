@@ -93,6 +93,7 @@ impl LimitIo for Device<'_> {
 
 fn observed<T>(
     label: &str,
+    unsupported_reason: &str,
     result: Result<Option<T>, NvmlError>,
     issues: &mut Vec<String>,
     access_denied: &mut bool,
@@ -102,9 +103,9 @@ fn observed<T>(
         Err(error) if disconnected(&error) => return Err(error),
         Err(NvmlError::NoPermission) => {
             *access_denied = true;
-            issues.push(format!("没有权限读取{label}"));
+            issues.push(format!("没有权限读取 {label}"));
         }
-        Err(error) if unsupported(&error) => issues.push(format!("驱动未提供{label}")),
+        Err(error) if unsupported(&error) => issues.push(unsupported_reason.into()),
         Err(error) => issues.push(format!("{label}读取失败：{error}")),
         Ok(None) => issues.push(format!("{label}读数无效")),
     }
@@ -123,13 +124,15 @@ impl Connection {
         let mut issues = Vec::new();
         let mut access_denied = false;
         let range = observed(
-            "独显功耗可设范围",
+            "GPU 可调范围",
+            "驱动未提供 GPU 功耗上限的可调范围",
             io.range(),
             &mut issues,
             &mut access_denied,
         )?;
         let requested = observed(
-            "独显功耗请求值",
+            "GPU 当前设定上限",
+            "驱动未提供当前设定值，GPU 上限暂不可调",
             io.requested(),
             &mut issues,
             &mut access_denied,

@@ -275,7 +275,7 @@ test("点击两条曲线分别高亮和聚焦点位，Tab 进入另一路点位�
   await page.evaluate(() => {
     window.__uiFixture.fan.currentMode = 6;
     window.__uiFixture.fan.fans.push({ id: "gpu1", present: true, t1: 38, d1Pct: 18,
-      t2: 50, d2Pct: 30, t3: 78, d3Pct: 48 });
+      t2: 50, d2Pct: 30, t3: 78, d3Pct: 48, t4: 99, d4Pct: 100 });
   });
   await openWorkspace(page, "性能与散热");
   const workspace = page.getByRole("dialog", { name: "风扇曲线", exact: true });
@@ -286,7 +286,7 @@ test("点击两条曲线分别高亮和聚焦点位，Tab 进入另一路点位�
   for (const [name, duty] of [["CPU", 50 + 49 / 3], ["GPU 1", 30 + 18 * 20 / 28]]) {
     await plot.scrollIntoViewIfNeeded();
     const box = await plot.boundingBox();
-    await page.mouse.click(box.x + box.width * 40 / 70, box.y + box.height * (1 - duty / 100));
+    await page.mouse.click(box.x + box.width * 0.70, box.y + box.height * (1 - duty / 100));
     await expect(curve(name)).toHaveAttribute("data-front", "true");
     await expect(fields(name)).toBeFocused();
     await expect(fields(name)).toHaveAttribute("data-selected", "true");
@@ -294,11 +294,11 @@ test("点击两条曲线分别高亮和聚焦点位，Tab 进入另一路点位�
   }
   await expect(workspace.locator(".ccc-plot-draft:visible")).toHaveCount(2);
   await workspace.screenshot({ path: "target/ui-check/fan-curve-selection.png" });
-  await fields("CPU").getByRole("spinbutton", { name: "T3 风扇强度" }).focus();
+  await fields("CPU").getByRole("spinbutton", { name: "T4 温度" }).focus();
   await expect(curve("CPU")).toHaveAttribute("data-front", "true");
   await expect(curve("GPU 1")).not.toHaveAttribute("data-front", "true");
   await page.keyboard.press("Tab");
-  await expect(fields("GPU 1").getByRole("spinbutton", { name: "T2 温度" })).toBeFocused();
+  await expect(fields("GPU 1").getByRole("spinbutton", { name: "T1 温度" })).toBeFocused();
   await expect(fields("GPU 1")).toHaveAttribute("data-selected", "true");
   await expect(curve("GPU 1")).toHaveAttribute("data-front", "true");
   await expect(curve("CPU")).not.toHaveAttribute("data-front", "true");

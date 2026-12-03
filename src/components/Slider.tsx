@@ -1,9 +1,13 @@
-import type { ComponentProps, CSSProperties } from "react";
+import { useId, useLayoutEffect, useState, type ComponentProps, type CSSProperties } from "react";
 import { HueSpectrum } from "./RgbSpectrum";
 import { Tooltip } from "./Tooltip";
 import { useSliderInput } from "./use-slider-input";
 
-interface SliderProps extends Pick<ComponentProps<"input">, "id" | "aria-label" | "aria-valuetext" | "disabled"> {
+const MIN_TICK_GAP_PX = 16;
+const MAX_TICK_GAPS = 6;
+const PREFERRED_MAGNET_TICK_GAPS = 4;
+
+interface SliderProps extends Pick<ComponentProps<"input">, "id" | "aria-label" | "aria-describedby" | "aria-valuetext" | "disabled"> {
   min: number;
   max: number;
   step?: number;
@@ -12,6 +16,7 @@ interface SliderProps extends Pick<ComponentProps<"input">, "id" | "aria-label" 
   appearance?: "hue" | "hue-vertical";
   marker?: { value: number; label: string };
   magnetInterval?: number;
+  dragHint?: string;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
   onCancel?: () => void;
@@ -26,35 +31,58 @@ function position(ratio: number) {
   return `calc(${ratio * 100}% + ${0.5 - ratio} * var(--ccc-range-thumb))`;
 }
 
-function tickPositions(min: number, max: number, step: number, magnetInterval?: number) {
+function tickPositions(min: number, max: number, step: number, maxGaps: number, magnetInterval?: number) {
   if (max <= min) return [];
-  if (magnetInterval && (max - min) / magnetInterval <= 64) {
+  const span = max - min;
+  if (magnetInterval) {
+    const minGap = span / maxGaps;
+    const preferredGap = span / Math.min(PREFERRED_MAGNET_TICK_GAPS, maxGaps);
+    const interval = magnetInterval * Math.max(Math.ceil(minGap / magnetInterval), Math.round(preferredGap / magnetInterval));
+    const first = Math.ceil((min + minGap) / interval);
+    const last = Math.floor((max - minGap) / interval);
     const ticks = [0];
-    const first = Math.floor(min / magnetInterval) + 1;
-    const count = Math.max(0, Math.ceil(max / magnetInterval) - first);
-    for (let index = 0; index < count; index += 1) {
-      ticks.push(progress((first + index) * magnetInterval, min, max));
+    for (let index = first; index <= last; index += 1) {
+      ticks.push(progress(index * interval, min, max));
     }
     return [...ticks, 1];
   }
-  const intervals = Math.round((max - min) / step);
-  const ticks = intervals >= 13 ? 7 : Math.max(2, intervals + 1);
+  const intervals = Math.round(span / step);
+  const ticks = Math.min(maxGaps + 1, Math.max(2, intervals + 1));
   return Array.from({ length: ticks }, (_, index) => index / (ticks - 1));
 }
 
-export function Slider({ appearance, min, max, step = 1, value, marker, magnetInterval, disabled = false, busy = false,
-  onChange, onCommit, onCancel, ...props }: SliderProps) {
+export function Slider({ appearance, min, max, step = 1, value, marker, magnetInterval, dragHint,
+  disabled = false, busy = false, onChange, onCommit, onCancel, ...props }: SliderProps) {
+  const hintId = useId();
   const vertical = appearance === "hue-vertical";
   const { input, rail, dragging, pointer, keyboard } = useSliderInput({
     min, max, step, magnetInterval, vertical, disabled: disabled || busy, onChange, onCommit, onCancel,
   });
+  const [maxTickGaps, setMaxTickGaps] = useState(MAX_TICK_GAPS);
+  useLayoutEffect(() => {
+    const track = rail.current;
+    if (appearance || !track) return;
+    const measure = () => {
+      const gaps = Math.floor(track.getBoundingClientRect().width / MIN_TICK_GAP_PX);
+      setMaxTickGaps(Math.min(MAX_TICK_GAPS, Math.max(1, gaps)));
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(track);
+    return () => resize.disconnect();
+  }, [appearance, rail]);
+
   const ratio = progress(value, min, max);
   const thumb = position(ratio);
   const style = {
     "--range-position": thumb,
     "--range-fill": ratio === 1 ? "100%" : thumb,
   } as CSSProperties;
-  const ticks = appearance ? [] : tickPositions(min, max, step, magnetInterval);
+  const ticks = appearance ? [] : tickPositions(min, max, step, maxTickGaps, magnetInterval);
+  const descriptionIds = [props["aria-describedby"], dragHint ? hintId : null].filter(Boolean).join(" ");
+  const field = <input {...props} {...keyboard} ref={input} className="ccc-range-input" type="range"
+    min={min} max={max} step={step} value={value} disabled={disabled} aria-disabled={busy && !disabled || undefined}
+    aria-orientation={vertical ? "vertical" : undefined} aria-describedby={descriptionIds || undefined} />;
 
   return <div className="ccc-range" data-appearance={appearance} data-disabled={disabled || undefined}
     data-busy={busy && !disabled || undefined} data-dragging={dragging || undefined} style={style} {...pointer}>
@@ -69,8 +97,9 @@ export function Slider({ appearance, min, max, step = 1, value, marker, magnetIn
       <span className="ccc-range-marker" style={{ left: position(progress(marker.value, min, max)) }} aria-hidden="true" />
     </Tooltip>}
     <span className="ccc-range-thumb" aria-hidden="true" />
-    <input {...props} {...keyboard} ref={input} className="ccc-range-input" type="range"
-      min={min} max={max} step={step} value={value} disabled={disabled} aria-disabled={busy && !disabled || undefined}
-      aria-orientation={vertical ? "vertical" : undefined} />
+    {dragHint ? <>
+      <span id={hintId} hidden>{dragHint}</span>
+      <Tooltip content={dragHint} open={dragging && !disabled && !busy && min < max}>{field}</Tooltip>
+    </> : field}
   </div>;
 }

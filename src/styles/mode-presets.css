@@ -51,11 +51,8 @@
   inset: 4% 0 auto auto;
   display: grid;
   justify-items: end;
-  gap: var(--ccc-space-1);
   color: inherit;
 }
-.ccc-preset-platform-power { display: grid; justify-items: end; gap: var(--ccc-space-1); }
-.ccc-preset-power-label, .ccc-preset-battery-reading { font-size: var(--ccc-text-xs); }
 .ccc-preset-power-status { font-size: var(--ccc-text-sm); font-weight: 600; }
 .ccc-preset-power-reading {
   display: flex;
@@ -83,7 +80,7 @@
   .ccc-preset-artwork { max-block-size: var(--ccc-preset-artwork-compact-height); }
 }
 
-.ccc-preset-scene[data-preset-palette="performance"] {
+.ccc-preset-scene:is([data-preset-palette="entertainment"], [data-preset-palette="performance"]) {
   display: grid;
   grid-template: "name art power" 1fr / max-content minmax(0, 1fr) minmax(max-content, 25%);
   align-items: center;
@@ -125,8 +122,8 @@
       [data-preset-detail] { animation-name: ccc-field-crest; animation-timing-function: linear; }
     }
     .ccc-preset-layer[data-preset-palette="entertainment"] {
-      [data-preset-subject] { animation-name: ccc-knot-turn; }
-      [data-preset-detail] { animation-name: ccc-knot-glint; }
+      [data-preset-subject] { animation-name: ccc-play-prism-lift; }
+      [data-preset-detail] { animation-name: ccc-play-prism-sheen; }
     }
     .ccc-preset-layer[data-preset-palette="performance"] {
       [data-preset-subject] { transform-origin: right center; animation-name: ccc-accelerator-compress; }
@@ -172,14 +169,14 @@
   45% { opacity: 1; }
   to { stroke-dashoffset: -82; opacity: .25; }
 }
-@keyframes ccc-knot-turn {
-  0%, 100% { transform: rotate(-3deg) scaleX(.98); }
-  50% { transform: rotate(3deg) scaleX(1.02); }
+@keyframes ccc-play-prism-lift {
+  0%, 100% { transform: translateY(1px) rotate(-1deg); }
+  50% { transform: translateY(-3px) rotate(1deg); }
 }
-@keyframes ccc-knot-glint {
-  0%, 100% { opacity: .18; }
-  43% { opacity: 1; }
-  72% { opacity: .35; }
+@keyframes ccc-play-prism-sheen {
+  0%, 10% { transform: translateX(-22px); opacity: 0; }
+  42% { opacity: .82; }
+  78%, 100% { transform: translateX(86px); opacity: 0; }
 }
 @keyframes ccc-accelerator-compress {
   0%, 100% { transform: scaleX(1); }

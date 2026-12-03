@@ -7,7 +7,7 @@ use crate::powerctl::mode::workflow::StoredModeSnapshot;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-const RECORD_VERSION: u8 = 5;
+const RECORD_VERSION: u8 = 6;
 #[path = "record/clocks.rs"]
 mod clocks;
 #[path = "record/file.rs"]

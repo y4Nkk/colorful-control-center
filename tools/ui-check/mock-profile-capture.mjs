@@ -23,17 +23,20 @@ export function captureProfileDevices(data, groups, forComparison = false) {
     const { pl1W, pl2W, coreOffsetMv, gtOffsetMv, runtime, msrRuntimeAvailable } = data.power;
     const { current, currentMode } = data.performanceOptions;
     const saved = { pl1W, pl2W, coreOffsetMv, gtOffsetMv, oemPowerMode: currentMode };
-    const fanMode = !data.fan.software && (forComparison || data.fan.availableModes.includes(data.fan.currentMode)) ? data.fan.currentMode : null;
+    const fan = fanProfile(data);
+    const fanMode = !fan.software && (forComparison || fan.availableModes.includes(fan.selectedMode)) ? fan.selectedMode : null;
+    const captureFanCurve = !fan.software && fan.customSupported && (forComparison || fanMode === 6 && !fan.customBlockedReason);
     Object.assign(settings, saved, { fanMode, fanSoftwareCurves: data.fan.software,
       performanceOptions: Object.values(current).some(value => value !== null) ? current : null,
       gpu: data.gpu.available ? { coreOffsetMhz: data.gpu.coreOffsetMhz, memOffsetMhz: data.gpu.memOffsetMhz } : null });
     if (msrRuntimeAvailable) settings.runtimeCpu = { pl1W: runtime.pl1W, pl2W: runtime.pl2W,
       coreOffsetUnits: runtime.coreOffsetMv == null ? null : Math.round(runtime.coreOffsetMv * 1.024),
       gtOffsetUnits: runtime.gtOffsetMv == null ? null : Math.round(runtime.gtOffsetMv * 1.024) };
-    if (fanMode === 6 && data.fan.curveKind === "twoPoint") settings.fanCurves = Object.fromEntries(
-      data.fan.fans.filter(fan => fan.present).map(({ id, t2, d2Pct, t3, d3Pct }) => [id, { t2, d2Pct, t3, d3Pct }]));
-    if (fanMode === 6 && data.fan.curveKind === "rpmTable") settings.fanRpmCurves = Object.fromEntries(
-      data.fan.rpmFans.map(fan => [fan.id, fan.points]));
+    if (captureFanCurve && fan.curveKind === "twoPoint") settings.fanCurves = Object.fromEntries(
+      fan.fans.filter(item => item.present).map(({ id, t1, d1Pct, t2, d2Pct, t3, d3Pct, t4 }) =>
+        [id, { t1, ...(d1Pct >= 20 ? { d1Pct } : {}), t2, d2Pct, t3, d3Pct, t4 }]));
+    if (captureFanCurve && fan.curveKind === "rpmTable") settings.fanRpmCurves = Object.fromEntries(
+      fan.rpmFans.map(item => [item.id, item.points]));
   }
   if (groups.includes("display")) {
     if (data.display.pending) throw new Error("先结束当前显示试用");

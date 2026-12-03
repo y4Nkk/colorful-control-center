@@ -232,6 +232,10 @@
   --ccc-switch-width: 44px;
   --ccc-switch-height: 26px;
   --ccc-switch-thumb: 18px;
+  --ccc-switch-fill-start: #65b7ff;
+  --ccc-switch-fill-center: #448aff;
+  --ccc-switch-fill-end: #9aaeff;
+  --ccc-switch-fill-depth: #1364ff;
   --ccc-scrollbar-gutter: 10px;
   --ccc-scrollbar-thumb-min: 32px;
   --ccc-scrollbar-thumb-inset: 3px;

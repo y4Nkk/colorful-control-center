@@ -110,7 +110,7 @@ test("映射开关直接提交保存的绑定，保留编辑中新宏", async ({
   const panel = await openEditor(page);
   await panel.getByRole("button", { name: "A 禁用按键", exact: true }).click();
   await choose(page, "执行动作", "按键与鼠标宏");
-  const enabled = panel.getByRole("checkbox", { name: "启用键盘映射", exact: true });
+  const enabled = panel.getByRole("switch", { name: "启用键盘映射", exact: true });
   await enabled.click();
   await expect(enabled).not.toBeChecked();
   const request = (await writes(page))[0].args.request.configuration.devices;
@@ -136,14 +136,14 @@ test("映射开关直接提交保存的绑定，保留编辑中新宏", async ({
 test("直接关闭映射部分失败保留恢复入口", async ({ page }) => {
   const panel = await openEditor(page);
   await page.evaluate(() => { window.__uiFixture.keymapFault = "隔离注册失败，原配置尚需恢复"; });
-  await panel.getByRole("checkbox", { name: "启用键盘映射", exact: true }).click();
+  await panel.getByRole("switch", { name: "启用键盘映射", exact: true }).click();
   await finish(panel);
   await expect(region(page)).toContainText("请先恢复初始配置");
   await expect(availableAction(page, "按键映射与宏")).toHaveCount(0);
   await previewConfiguration(page, "按键映射与宏", true);
   await configurationView(page, true).getByRole("button", { name: "确认恢复", exact: true }).click();
   await openEditor(page);
-  await expect(panel.getByRole("checkbox", { name: "启用键盘映射", exact: true })).toBeChecked();
+  await expect(panel.getByRole("switch", { name: "启用键盘映射", exact: true })).toBeChecked();
 });
 
 test("配置导入只预览完整草稿，导出使用同一领域契约", async ({ page }) => {
@@ -151,7 +151,7 @@ test("配置导入只预览完整草稿，导出使用同一领域契约", async
     { device: "keyboard", enabled: false, bindings: [] }, { device: "mouse", enabled: true, bindings: [] }] };
   await panel.getByLabel("导入映射配置", { exact: true }).setInputFiles({ name: "work.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ version:1, name:"工作映射", configuration })) });
   await expect(panel.getByRole("textbox", { name: "映射配置名称" })).toHaveValue("工作映射");
-  await expect(panel.getByRole("checkbox", { name: "启用键盘映射", exact: true })).toBeChecked();
+  await expect(panel.getByRole("switch", { name: "启用键盘映射", exact: true })).toBeChecked();
   expect(await writes(page)).toHaveLength(0);
   const download = page.waitForEvent("download"); await panel.getByRole("button", { name: "导出草稿", exact: true }).click();
   expect((await download).suggestedFilename()).toBe("工作映射.keymap.json");

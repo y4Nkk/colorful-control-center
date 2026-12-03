@@ -221,6 +221,7 @@ fn persistent_unknown_before_the_preset_fan_command_restores_the_previous_mode()
     {
         let mut state = f.device.0.lock().unwrap();
         state.fan_mode = 2;
+        state.pages[4][5] = 2;
         state.fan_readbacks_on_preset = [0x80; 8].into();
     }
     let _gate = f.hal.begin_write().unwrap();

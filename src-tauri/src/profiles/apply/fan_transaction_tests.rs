@@ -8,6 +8,7 @@ fn cpu_points() -> OemCurvePoints {
         d2: 40.0,
         t3: 85.0,
         d3: 80.0,
+        ..Default::default()
     }
 }
 
@@ -52,7 +53,14 @@ fn custom_curves_save_across_modes_and_apply_only_on_explicit_custom_selection()
     let state = f.device.0.lock().unwrap();
     assert_eq!(state.fan_curves[0][1], 68);
     assert_eq!(state.events.iter().filter(|e| *e == "DCHU:121").count(), 2);
-    assert_eq!(state.events.iter().filter(|e| *e == "DCHU:14").count(), 2);
+    assert_eq!(
+        state
+            .events
+            .iter()
+            .filter(|e| *e == "DCHU:fan-table")
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -131,7 +139,7 @@ fn failed_activation_keeps_saved_rpm_curves_available_for_retry() {
 }
 
 #[test]
-fn cpu_curve_uses_verified_ack_and_leaves_gpu_live_and_saved_bytes_independent() {
+fn cpu_curve_updates_endpoints_and_leaves_gpu_live_and_saved_bytes_independent() {
     let f = Fixture::new();
     let (_, gpu_temperature, _) = oem_page4_offsets(1);
     let (gpu, old_cpu) = {
@@ -145,10 +153,20 @@ fn cpu_curve_uses_verified_ack_and_leaves_gpu_live_and_saved_bytes_independent()
     let _write = f.hal.begin_write().unwrap();
     let before = fanctl::checkpoint(&f.hal, true).unwrap();
     assert_eq!(before.mode(), 1);
-    fanctl::apply_curve(&f.hal, Some(cpu_points()), None, None).unwrap();
+    let target = OemCurvePoints {
+        t1: Some(45.0),
+        d1: Some(30.0),
+        t4: Some(95.0),
+        ..cpu_points()
+    };
+    fanctl::apply_curve(&f.hal, Some(target), None, None).unwrap();
     {
         let state = f.device.0.lock().unwrap();
         assert_eq!(state.fan_curves[0][1], 65);
+        assert_eq!(&state.fan_curves[0][..4], &[45, 65, 85, 95]);
+        assert_eq!(&state.fan_curves[0][4..8], &[76, 102, 204, 255]);
+        assert_eq!(state.pages[4][22], 45);
+        assert_eq!(state.pages[4][25], 95);
         assert_eq!(state.fan_curves[1], gpu);
         assert_eq!(state.pages[4][gpu_temperature + 1], 65);
         assert_eq!(state.fan_mode, 6);
@@ -267,10 +285,11 @@ fn failed_curve_recovery_still_restores_saved_bytes_raw_offset_and_live_mode() {
         state.fan_mode = 0;
         state.offset_raw = 100;
         state.pages[4][7] = 40;
-        state.fail_curve_commands = 1;
+        state.fan_curves[0][2] -= 1;
+        state.fail_curve_commands = 2;
     }
     let error = fanctl::restore_checkpoint(&f.hal, &before).unwrap_err();
-    assert!(format!("{error:#}").contains("两点曲线"));
+    assert!(format!("{error:#}").contains("固件曲线"));
     let state = f.device.0.lock().unwrap();
     assert_eq!(
         (state.fan_mode, state.offset_raw, state.pages[4][7]),

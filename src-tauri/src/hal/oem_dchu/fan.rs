@@ -1,12 +1,19 @@
 use super::Dchu;
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use ccc_core::fan::{decode_oem_fan_mode, oem_fan_mode_bits};
+use ccc_core::{
+    fan::{OemCurveTable, decode_oem_fan_mode, oem_fan_mode_bits},
+    fan_sensors::fan_channels,
+};
 use std::fmt;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 pub(super) const MODE_CONFIRM_TIMEOUT: Duration = Duration::from_millis(500);
 const MODE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const AUTO_FIRMWARE_BITS: u8 = 0x08;
+const CURVE_WINDOW: u8 = 5;
+const CURVE_ROW_OFFSET: usize = 12;
+const CURVE_ROW_SIZE: usize = 14;
 
 struct ModeReadback {
     started: Instant,
@@ -117,14 +124,31 @@ impl Dchu {
     }
 
     pub fn set_fan_mode_verified(&self, mode: u8) -> Result<()> {
-        self.confirm_fan_mode(mode, false)
+        self.confirm_fan_mode(mode, false, false)
+    }
+
+    pub(crate) fn set_fan_policy_verified(
+        &self,
+        mode: u8,
+        reviewed_dsdt: bool,
+        known_automatic: bool,
+    ) -> Result<()> {
+        let flexible_auto = reviewed_dsdt
+            && mode == 0
+            && (self.read_fan_mode_bits()? != AUTO_FIRMWARE_BITS
+                || known_automatic && !self.fan_mode_unconfirmed.load(Ordering::Relaxed));
+        self.confirm_fan_mode(mode, false, flexible_auto)
     }
 
     pub(crate) fn force_restore_fan_mode(&self, mode: u8) -> Result<()> {
-        self.confirm_fan_mode(mode, true)
+        self.confirm_fan_mode(mode, true, false)
     }
 
-    fn confirm_fan_mode(&self, mode: u8, force_restore: bool) -> Result<()> {
+    pub(crate) fn restore_automatic_policy(&self) -> Result<()> {
+        self.confirm_fan_mode(0, true, true)
+    }
+
+    fn confirm_fan_mode(&self, mode: u8, force_restore: bool, flexible_auto: bool) -> Result<()> {
         let expected = oem_fan_mode_bits(mode).ok_or_else(|| anyhow!("不支持此风扇档位 {mode}"))?;
         let was_unconfirmed = self.fan_mode_unconfirmed.swap(true, Ordering::Relaxed);
         let phase = if force_restore {
@@ -132,8 +156,14 @@ impl Dchu {
         } else {
             "风扇命令后的回读"
         };
-        self.send_fan_mode(mode, expected, force_restore || was_unconfirmed, phase)
-            .inspect_err(|error| log::warn!("[fan-mode] {phase}未确认档位 {mode}：{error:#}"))
+        self.send_fan_mode(
+            mode,
+            expected,
+            force_restore || was_unconfirmed,
+            phase,
+            flexible_auto,
+        )
+        .inspect_err(|error| log::warn!("[fan-mode] {phase}未确认档位 {mode}：{error:#}"))
     }
 
     fn send_fan_mode(
@@ -142,6 +172,7 @@ impl Dchu {
         expected: u8,
         verify_at_window_end: bool,
         phase: &str,
+        flexible_auto: bool,
     ) -> Result<()> {
         let mut readback = ModeReadback::new();
         let mut writes = 1;
@@ -153,6 +184,17 @@ impl Dchu {
                 .poll_after_command(self, expected, verify_at_window_end)
                 .with_context(|| format!("风扇档位 {mode} 第 {writes} 次发送后读取失败"))?;
             let samples = &readback.samples[prior_reads..];
+            if flexible_auto
+                && writes == 2
+                && bits == AUTO_FIRMWARE_BITS
+                && prior_reads >= 2
+                && samples.len() >= 2
+                && readback.samples.iter().all(|(_, sample)| *sample == bits)
+            {
+                self.fan_mode_unconfirmed.store(false, Ordering::Relaxed);
+                log::info!("[fan-mode] 自动策略已生效，EC 当前报告静音档，{readback}");
+                return Ok(());
+            }
             if bits == expected {
                 self.fan_mode_unconfirmed.store(false, Ordering::Relaxed);
                 if writes > 1 || samples.iter().any(|(_, sample)| *sample != expected) {
@@ -197,14 +239,44 @@ impl Dchu {
         Ok(())
     }
 
-    pub(crate) fn read_fan_curve_package(
+    pub(crate) fn read_fan_curve_table(&self, reviewed_dsdt: bool) -> Result<OemCurveTable> {
+        let info = self.read_fan_info()?;
+        let channels = fan_channels(&info)
+            .filter(|bits| bits & 8 == 0)
+            .ok_or_else(|| anyhow!("EC 固件曲线通道不明"))?;
+        let window = self.fan_window(CURVE_WINDOW, reviewed_dsdt)?;
+        curve_table(&window, &info, channels)
+    }
+
+    pub(crate) fn write_fan_curve_table(
         &self,
         reviewed_dsdt: bool,
-        info: &[u8; 256],
-        channels: u8,
-    ) -> Result<[u8; 256]> {
-        let window = self.fan_window(5, reviewed_dsdt)?;
-        curve_package(&window, info, channels)
+        target: &OemCurveTable,
+    ) -> Result<()> {
+        let current = self.read_fan_curve_table(reviewed_dsdt)?;
+        ensure!(
+            current.each_ref().map(Option::is_some) == target.each_ref().map(Option::is_some),
+            "EC 固件曲线通道已变化"
+        );
+        for (index, (old, row)) in current.iter().zip(target).enumerate() {
+            if let Some(row) = row
+                && Some(row) != old.as_ref()
+            {
+                let mut packet = [0; 256];
+                packet[0] = CURVE_WINDOW;
+                packet[9] = 1;
+                packet[10] = (CURVE_ROW_OFFSET + CURVE_ROW_SIZE * index) as u8;
+                packet[11] = CURVE_ROW_SIZE as u8;
+                packet[12..12 + CURVE_ROW_SIZE].copy_from_slice(row);
+                self.exchange_package(4, &packet)
+                    .with_context(|| format!("写入风扇 {} 的固件曲线", index + 1))?;
+            }
+        }
+        ensure!(
+            self.read_fan_curve_table(reviewed_dsdt)? == *target,
+            "EC 固件曲线回读与目标不一致"
+        );
+        Ok(())
     }
 
     fn fan_window(&self, selector: u8, reviewed_dsdt: bool) -> Result<[u8; 256]> {
@@ -219,31 +291,22 @@ impl Dchu {
     }
 }
 
-fn curve_package(window: &[u8; 256], info: &[u8; 256], channels: u8) -> Result<[u8; 256]> {
-    ensure!(window[0x0a] == info[12], "EC 两点曲线窗口的风扇数量不一致");
-    let mut package = [0; 256];
-    for index in 0..3 {
-        let ec = 0x0c + index * 14;
-        let at = 16 + index * 8;
-        let points = [
-            window[ec + 1],
-            window[ec + 5],
-            window[ec + 2],
-            window[ec + 6],
-        ];
-        if channels & (1 << index) != 0 {
-            ensure!(
-                window[ec] == info[at]
-                    && window[ec + 4] == info[at + 1]
-                    && info[at + 2..at + 6] == points,
-                "EC 风扇 {} 的曲线回读不一致",
-                index + 1
-            );
+fn curve_table(window: &[u8; 256], info: &[u8; 256], channels: u8) -> Result<OemCurveTable> {
+    ensure!(window[0x0a] == info[12], "EC 曲线窗口的风扇数量不一致");
+    let mut table = [None; 3];
+    for (index, row) in table.iter_mut().enumerate() {
+        if channels & (1 << index) == 0 {
+            continue;
         }
-        let p = 2 + index * 4;
-        let s = 14 + index * 6;
-        package[p..p + 4].copy_from_slice(&points);
-        package[s..s + 6].copy_from_slice(&window[ec + 8..ec + 14]);
+        let ec = CURVE_ROW_OFFSET + index * CURVE_ROW_SIZE;
+        let at = 16 + index * 8;
+        ensure!(
+            (0..4).all(|point| window[ec + point] == info[at + 2 * point]
+                && window[ec + 4 + point] == info[at + 2 * point + 1]),
+            "EC 风扇 {} 的曲线回读不一致",
+            index + 1
+        );
+        *row = Some(window[ec..ec + CURVE_ROW_SIZE].try_into()?);
     }
-    Ok(package)
+    Ok(table)
 }

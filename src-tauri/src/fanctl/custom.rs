@@ -56,8 +56,18 @@ impl Store {
         let pending = saved
             .as_ref()
             .is_some_and(|value| value.differs_from(profile));
-        let source =
-            serde_json::to_vec(&(profile.curve_kind, &profile.fans, &profile.rpm_fans, &saved))?;
+        let anchors: Vec<_> = profile
+            .fans
+            .iter()
+            .map(|fan| (fan.d1_raw, fan.d4_raw))
+            .collect();
+        let source = serde_json::to_vec(&(
+            profile.curve_kind,
+            &profile.fans,
+            anchors,
+            &profile.rpm_fans,
+            &saved,
+        ))?;
         Ok(Configuration {
             revision: format!("{:x}", Sha256::digest(source)),
             saved,
@@ -186,9 +196,10 @@ impl Curves {
         match (self, firmware.curve_kind) {
             (Self::TwoPoint { curves }, CurveKind::TwoPoint) => {
                 curves.iter().any(|(id, points)| {
-                    !firmware.fans.iter().any(|fan| {
-                        fan.present && &fan.id == id && CurvePoints::from(fan) == *points
-                    })
+                    !firmware
+                        .fans
+                        .iter()
+                        .any(|fan| fan.present && &fan.id == id && !points.differs_from(fan))
                 })
             }
             (Self::RpmTable { curves }, CurveKind::RpmTable) => {

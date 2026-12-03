@@ -1,5 +1,4 @@
 import type { LightBarValues, X170LightBarSettings, X58LightBarSettings } from "../../api/client";
-import { Checkbox } from "../Checkbox";
 import { ColorPicker } from "../ColorPicker";
 import { SettingRow } from "../GroupCard";
 import { Select } from "../Select";
@@ -22,6 +21,7 @@ export function X170LightBarEditor({ current, draft, presets, busy, blocked, onC
 }) {
   const update = (patch: Partial<X170LightBarSettings>) => onChange({ ...draft, ...patch });
   const colorSupported = ["static", "breath", "blink", "meteor"].includes(draft.effect);
+  const customColorLabel = "自定义独立灯条颜色";
   return <>
     <SettingRow label="灯条预览"><Switch label="独立灯条开关" checked={current.enabled} disabled={blocked}
       onChange={enabled => onApply({ ...current, enabled })} /></SettingRow>
@@ -34,8 +34,10 @@ export function X170LightBarEditor({ current, draft, presets, busy, blocked, onC
       }} /></SettingRow>
     <ScaleSlider label="独立灯条亮度" unit="级" min={0} max={4} current={current.brightness} draft={draft.brightness} disabled={busy} onChange={brightness => update({ brightness })} />
     <ScaleSlider label="独立灯条速度" unit="档" min={1} max={3} current={current.speed + 1} draft={draft.speed + 1} disabled={busy} onChange={speed => update({ speed: speed - 1 })} />
-    {colorSupported && draft.effect !== "static" && <Checkbox label="自定义独立灯条颜色" checked={current.color !== null} disabled={blocked}
-      onChange={event => onApply({ ...current, color: event.target.checked ? { r: 0, g: 100, b: 255 } : null })} />}
+    {colorSupported && draft.effect !== "static" && <SettingRow label={customColorLabel}>
+      <Switch label={customColorLabel} checked={current.color !== null} disabled={blocked}
+        onChange={enabled => onApply({ ...current, color: enabled ? { r: 0, g: 100, b: 255 } : null })} />
+    </SettingRow>}
     {colorSupported && draft.color && <ColorPicker label="独立灯条颜色" value={draft.color} disabled={busy} onChange={color => update({ color })} />}
   </>;
 }

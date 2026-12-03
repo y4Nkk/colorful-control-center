@@ -5,72 +5,75 @@ import { openWorkspace } from "./workspace.mjs";
 const demands = page => page.evaluate(() => window.__uiFixture.calls
   .filter(call => call.command === "update_hardware_monitoring").map(call => call.args.active));
 
-test("模式卡片显示整机平台功耗、读取权限和独立电池读数", async ({ page }) => {
+test("模式卡片直接显示平台功耗及读取状态", async ({ page }) => {
   await page.clock.install();
   await page.addInitScript({ content: MOCK_IPC });
   await page.goto("/");
   await expect(page.getByLabel("CPU 当前温度")).toHaveText("50 °C");
-  const publish = (platformPower, batteryPowerW) => page.evaluate(({ platformPower, batteryPowerW }) => {
+  const publish = platformPower => page.evaluate(platformPower => {
     window.__uiFixture.platformPower = platformPower;
-    window.__uiFixture.batteryPowerW = batteryPowerW;
     window.__uiFixture.cpuPackagePower = { kind: "measured", watts: 27 };
     const sample = window.__uiHardwareSnapshot();
     sample.nvidia.powerDrawW = 34;
     window.__uiEmitHardware(sample);
-  }, { platformPower, batteryPowerW });
+  }, platformPower);
   const modeCard = name => page.getByRole("region", { name, exact: true });
   const readout = name => modeCard(name).getByRole("group", { name: "整机平台功耗", exact: true });
   const watts = group => group.locator(".ccc-preset-power-reading");
-  const battery = name => modeCard(name).locator(".ccc-preset-battery-reading");
   const current = readout("当前模式");
+  await expect(current.getByText("整机平台功耗", { exact: true })).toHaveCount(0);
   await expect(current.getByText("暂无读数")).toBeVisible();
-  await publish({ kind: "accessDenied" }, 0);
-  await expect(battery("当前模式")).toHaveText("电池功率 0.00 W");
+  await publish({ kind: "accessDenied" });
   await current.getByRole("button", { name: "以管理员运行", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "以管理员运行", exact: true });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "取消", exact: true }).click();
-  await publish({ kind: "sampling" }, 0);
+  await publish({ kind: "sampling" });
   await expect(current.getByText("采样中", { exact: true })).toBeVisible();
-  await publish({ kind: "measured", watts: 128.408 }, 7.3);
-  await expect(watts(current)).toHaveText("128.41 W");
-  await expect(battery("当前模式")).toHaveText("电池充电功率 7.30 W");
-  await publish({ kind: "unavailable" }, -42.625);
+  await publish({ kind: "measured", watts: 128.408 });
+  await expect(current).toHaveText("128.41 W");
+  await publish({ kind: "unavailable" });
   await expect(current.getByText("暂无读数")).toBeVisible();
   await expect(watts(current)).toHaveCount(0);
-  await expect(battery("当前模式")).toHaveText("电池放电功率 42.63 W");
 
   await openWorkspace(page, "性能与散热");
   const preset = readout("预设模式");
-  await publish({ kind: "measured", watts: 136.4 }, 0);
-  await expect(watts(preset)).toHaveText("136.40 W");
-  for (const width of [1440, 1000, 640, 360]) {
-    await page.setViewportSize({ width, height: 720 });
-    const layout = await preset.evaluate(reading => {
-      const scene = reading.closest(".ccc-preset-scene");
-      const outer = scene.getBoundingClientRect();
-      const inner = reading.closest(".ccc-preset-power").getBoundingClientRect();
-      const illustration = scene.querySelector(".ccc-preset-drawing").getBoundingClientRect();
-      const title = scene.querySelector(".ccc-preset-current").getBoundingClientRect();
-      const switcher = scene.parentElement.querySelector(".ccc-preset-switcher").getBoundingClientRect();
-      const whole = getComputedStyle(reading.querySelector(".ccc-preset-power-reading > span"));
-      const fraction = getComputedStyle(reading.querySelector(".ccc-preset-power-fraction"));
-      return {
-        right: Math.abs(outer.right - inner.right) < 1 && inner.left >= outer.left - 1,
-        clearOfArt: [inner, title].every(box => box.right <= illustration.left || box.left >= illustration.right ||
-          box.bottom <= illustration.top || box.top >= illustration.bottom),
-        separateControls: switcher.top >= outer.bottom,
-        sized: parseFloat(whole.fontSize) > parseFloat(fraction.fontSize),
-        layers: [reading.closest(".ccc-preset-power"), scene.querySelector(".ccc-preset-current"), scene.querySelector(".ccc-preset-artwork")]
-          .map(layer => getComputedStyle(layer).zIndex),
-      };
-    });
-    expect(layout).toEqual({ right: true, clearOfArt: true, separateControls: true, sized: true, layers: ["0", "1", "2"] });
+  await expect(preset.getByText("整机平台功耗", { exact: true })).toHaveCount(0);
+  await publish({ kind: "measured", watts: 136.4 });
+  await expect(preset).toHaveText("136.40 W");
+  const presetCard = modeCard("预设模式");
+  for (const [name, palette] of [["性能", "performance"], ["娱乐", "entertainment"]]) {
+    if (palette === "entertainment") await presetCard.getByRole("radio", { name, exact: true }).click();
+    await expect(presetCard.locator(".ccc-preset-artwork")).toHaveAttribute("data-preset-palette", palette);
+    for (const width of [1440, 1000, 640, 360]) {
+      await page.setViewportSize({ width, height: 720 });
+      const layout = await preset.evaluate(reading => {
+        const scene = reading.closest(".ccc-preset-scene");
+        const outer = scene.getBoundingClientRect();
+        const inner = reading.closest(".ccc-preset-power").getBoundingClientRect();
+        const illustration = scene.querySelector(".ccc-preset-drawing").getBoundingClientRect();
+        const title = scene.querySelector(".ccc-preset-current").getBoundingClientRect();
+        const switcher = scene.parentElement.querySelector(".ccc-preset-switcher").getBoundingClientRect();
+        const whole = getComputedStyle(reading.querySelector(".ccc-preset-power-reading > span"));
+        const fraction = getComputedStyle(reading.querySelector(".ccc-preset-power-fraction"));
+        return {
+          right: Math.abs(outer.right - inner.right) < 1 && inner.left >= outer.left - 1,
+          clearOfArt: [inner, title].every(box => box.right <= illustration.left || box.left >= illustration.right ||
+            box.bottom <= illustration.top || box.top >= illustration.bottom),
+          separateControls: switcher.top >= outer.bottom,
+          sized: parseFloat(whole.fontSize) > parseFloat(fraction.fontSize),
+          layers: [reading.closest(".ccc-preset-power"), scene.querySelector(".ccc-preset-current"), scene.querySelector(".ccc-preset-artwork")]
+            .map(layer => getComputedStyle(layer).zIndex),
+        };
+      });
+      expect(layout, `${name}，窗宽 ${width}px`).toEqual({
+        right: true, clearOfArt: true, separateControls: true, sized: true, layers: ["0", "1", "2"],
+      });
+    }
   }
   await page.clock.fastForward(4_000);
   await expect(preset.getByText("暂无读数")).toBeVisible();
   await expect(watts(preset)).toHaveCount(0);
-  await expect(battery("预设模式")).toHaveCount(0);
 });
 
 test("实时采样只在可见的监控页面订阅，监控页之间共享连接", async ({ page }) => {

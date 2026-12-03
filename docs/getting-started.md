@@ -2,10 +2,10 @@
 
 Colorful Control Center 面向 Windows x64 上的七彩虹游戏本。开发基准机为将星 X15 AT 23。软件根据机型、固件和驱动开放设备能力。
 
-## 安装 3.0.0
+## 安装 3.0.1
 
-1. 从 [GitHub 最新版本](https://github.com/y4Nkk/colorful-control-center/releases/latest) 下载 `ColorfulControlCenter_3.0.0_x64-setup.exe` 和 `SHA256SUMS.txt`。
-2. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\ColorfulControlCenter_3.0.0_x64-setup.exe`。核对输出与该文件在校验清单中的摘要。
+1. 从 [GitHub 最新版本](https://github.com/y4Nkk/colorful-control-center/releases/latest) 下载 `ColorfulControlCenter_3.0.1_x64-setup.exe` 和 `SHA256SUMS.txt`。
+2. 在 PowerShell 运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\ColorfulControlCenter_3.0.1_x64-setup.exe`。核对输出与该文件在校验清单中的摘要。
 3. 运行安装向导。向导需要 .NET Framework 4.8.1，并可联网准备 WebView2。安装完成后打开「概览」，确认实际可用的读数。
 
 [查看安装向导](screenshots/installer.png)

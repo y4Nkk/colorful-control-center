@@ -9,6 +9,7 @@ import { fmtInt } from "./format";
 interface ScaleSliderProps {
   label: string;
   className?: string;
+  describedBy?: string;
   unit: string;
   min: number;
   max: number;
@@ -29,7 +30,7 @@ interface ScaleSliderProps {
 }
 
 export function ScaleSlider({
-  label, className, unit, min, max, magnetInterval, current, currentText, draft,
+  label, className, describedBy, unit, min, max, magnetInterval, current, currentText, draft,
   disabled = false, busy = false, unavailable = false, onChange, onCommit, onCancel,
 }: ScaleSliderProps) {
   const dirty = !onCommit && !unavailable && draft !== current;
@@ -64,6 +65,7 @@ export function ScaleSlider({
         disabled={disabled || unavailable}
         busy={busy}
         aria-label={label}
+        aria-describedby={describedBy}
         aria-valuetext={unavailable ? "未上报" : `${selected} ${unit}`}
         onChange={onChange}
         onCommit={onCommit}

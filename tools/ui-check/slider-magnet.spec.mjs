@@ -24,6 +24,12 @@ const writes = page => page.evaluate(() => window.__uiFixture.calls.filter(({ co
 
 test("悬停高亮灰色刻度，点击刻度仍按滑杆方式改变草稿", async ({ page }) => {
   const { slider, x, y } = await track(page, "持续功耗上限");
+  const shortLimit = page.getByRole("slider", { name: "短时功耗上限", exact: true });
+  for (const limit of [slider, shortLimit]) {
+    const ticks = limit.locator("..").locator(".ccc-range-tick");
+    await expect(ticks).toHaveCount(5);
+    await expect(ticks.first()).toHaveCSS("left", "0px");
+  }
   const max = Number(await slider.getAttribute("max"));
   const tick = slider.locator("..").locator('.ccc-range-tick[data-filled="false"]').last();
   const initial = await slider.inputValue();
@@ -56,7 +62,7 @@ test("风扇偏移吸入、保持和脱开，完成时只提交一次", async ({
   expect(await writes(page)).toEqual([]);
   await page.mouse.up();
   await expect.poll(() => writes(page)).toEqual([
-    { command: "set_fan_offset", args: { expected: { mode: 0, slot: null }, pct: 50 } },
+    { command: "set_fan_offset", args: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 50, allowModeChange: false } },
   ]);
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
@@ -81,11 +87,26 @@ test("缩放下功耗保持刻度间的细调，吸附草稿进入已有确认",
   expect(await writes(page)).toEqual([]);
 });
 
-test("GPU 偏移可吸到零点，松手后可按键离开刻度", async ({ page }) => {
+test("GPU 偏移滑轨显示五个参考点，支持磁吸和逐 MHz 微调", async ({ page }) => {
+  await page.evaluate(() => {
+    Object.assign(window.__uiFixture.gpu, { coreMinMhz: -300, coreMaxMhz: 300, memMinMhz: -1000, memMaxMhz: 1000 });
+    window.__uiEmit("hardware-controls-changed", null);
+  });
+  for (const [name, max] of [["核心频率偏移", "300"], ["显存频率偏移", "1000"]]) {
+    const slider = page.getByRole("slider", { name, exact: true });
+    await expect(slider).toHaveAttribute("max", max);
+    const ticks = slider.locator("..").locator(".ccc-range-tick");
+    await expect(ticks).toHaveCount(5);
+    expect(await ticks.evaluateAll(nodes => nodes.map(node => node.style.left))).toEqual(["0%", "25%", "50%", "75%", "100%"]);
+  }
+
   const { slider, x, y, pixelsPerUnit } = await track(page, "核心频率偏移");
-  await slider.fill("100");
-  await page.mouse.move(x(0) - Math.min(3, pixelsPerUnit * 8), y);
+  await slider.fill("300");
+  const approach = Math.min(3, pixelsPerUnit * 8);
+  await page.mouse.move(x(50) - approach, y);
   await page.mouse.down();
+  await expect(slider).toHaveValue("50");
+  await page.mouse.move(x(0) - approach, y);
   await expect(slider).toHaveValue("0");
   await page.mouse.up();
   await slider.press("ArrowLeft");

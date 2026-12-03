@@ -9,7 +9,7 @@ import { FanCurveEditor } from "./FanCurveEditor";
 import { FanCurveSection } from "./FanCurveSection";
 import { FanSpeedGauges } from "./FanSpeedGauges";
 import { RpmCurveEditor } from "./RpmCurveEditor";
-import { normalizeDraft, sameDraft } from "./curve";
+import { curveChange, resolveCurve, sameDraft } from "./curve";
 import { sameRpmCurve } from "./rpmCurve";
 import type { CoolingControl } from "./useCoolingControl";
 
@@ -59,7 +59,6 @@ export function FanCurveConfiguration({ model, profile, active, onClose }: Edito
   const rpm = changes.kind === "rpmTable";
   const twoPointFans = source.fans.filter(fan => fan.present);
   const fans = rpm ? source.rpmFans : twoPointFans;
-  const minTemp = rpm ? 0 : Math.min(30, ...twoPointFans.map(fan => Math.floor(fan.t1 / 10) * 10));
   const changed = profile.custom?.revision !== revision;
   const editable = active && model.canEditCurves && !changed;
   const dirty = Object.keys(changes.curves).length > 0;
@@ -79,7 +78,7 @@ export function FanCurveConfiguration({ model, profile, active, onClose }: Edito
     {saveError || model.fanError ? <p role="alert" className="ccc-control-error">{saveError ?? model.fanError}</p> : null}
     {changed && !saveError && <p role="status" className="ccc-control-caption">风扇曲线配置已变化，请重新打开编辑。</p>}
     <div className="ccc-fan-curve-dialog-content">
-      <FanCurveSection rpm={rpm} minTemp={minTemp} fanCount={fans.length} selection={selection} onActivate={setFrontFan}>
+      <FanCurveSection rpm={rpm} minTemp={0} fanCount={fans.length} selection={selection} onActivate={setFrontFan}>
         {layout => fans.map(fan => {
           const props = { ...layout, id: fan.id, source: revision, editable, busy: model.writing };
           if ("points" in fan && changes.kind === "rpmTable") {
@@ -90,10 +89,12 @@ export function FanCurveConfiguration({ model, profile, active, onClose }: Edito
                 : previous)} />;
           }
           if ("points" in fan || changes.kind !== "twoPoint") return null;
-          const current = normalizeDraft(fan, (saved?.kind === "twoPoint" && saved.curves[fan.id]) || fan);
-          return <FanCurveEditor key={fan.id} {...props} anchors={fan} current={current} draft={changes.curves[fan.id] ?? current}
+          const savedPoints = saved?.kind === "twoPoint" ? saved.curves[fan.id] : undefined;
+          const initial = resolveCurve(fan, savedPoints);
+          return <FanCurveEditor key={fan.id} {...props} current={resolveCurve(fan)}
+            draft={resolveCurve(fan, changes.curves[fan.id] ?? savedPoints)}
             onChange={next => setChanges(previous => previous.kind === "twoPoint"
-              ? { kind: "twoPoint", curves: changeCurve(previous.curves, fan.id, sameDraft(current, next) ? undefined : next) }
+              ? { kind: "twoPoint", curves: changeCurve(previous.curves, fan.id, sameDraft(initial, next) ? undefined : curveChange(fan, next, savedPoints)) }
               : previous)} />;
         })}
       </FanCurveSection>

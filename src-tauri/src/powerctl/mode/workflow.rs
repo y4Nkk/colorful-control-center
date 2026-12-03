@@ -303,10 +303,12 @@ impl Plan {
         permit()?;
         progress.wrote = self.before.fan.software_curves().is_some();
         fanctl::software::stop_safely(hal)?;
-        if self.target.turbo {
+        let automatic_handoff = if self.target.turbo {
             permit()?;
-            fanctl::handoff_for_turbo(hal, &mut progress.wrote)?;
-        }
+            fanctl::handoff_for_turbo(hal, &mut progress.wrote)?
+        } else {
+            false
+        };
         if self.preferences != self.before.core.preferences {
             permit()?;
             hal.with_dchu(|io| {
@@ -327,7 +329,7 @@ impl Plan {
             permit,
         )?;
         permit()?;
-        fanctl::apply_preset_policy(hal, self.target.fan)?;
+        fanctl::apply_preset_policy(hal, self.target.fan, automatic_handoff)?;
         if let Some(offset) = self.target.fan.offset_pct() {
             permit()?;
             fanctl::apply_preset_offset(hal, offset).context("应用预设风扇加速偏移")?;

@@ -29,15 +29,15 @@ export const STORAGE_HELP: readonly ParameterDescription[] = [
   { name: "总容量、已用与可用", description: "只统计当前账户能看到的本地磁盘分区。如果账户设置了磁盘配额，「可用」可能比磁盘实际的剩余空间小。容量环显示已用比例。用到 80% 起提醒留意，90% 起建议清理空间。" },
 ];
 const CPU_APPLICATION_HELP: ParameterDescription = {
-  name: "立即应用与保存设置",
-  description: "「立即应用」只调整 CPU 当前的运行参数。「保存设置」写入供固件使用的保存值。实际生效的数值以回读为准。",
+  name: "即时调整与保存设置",
+  description: "「即时调整」修改 CPU 当前的运行参数。「保存设置」将设定值保存给固件使用。",
 };
 export const POWER_BUDGET_HELP: readonly ParameterDescription[] = [
-  { name: "整机平均功耗目标 · W", description: "选填。启用 CPU 功耗分配后，应用根据实测平台功耗调节 CPU 上限。短时功耗可能超过目标。" },
-  { name: "持续功耗上限 · W", description: "限制 CPU 长时间运行时的平均功耗，单位 W（瓦）。调高上限后，高负载时 CPU 可以用更多电，也可能产生更多热量。" },
-  { name: "短时功耗上限 · W", description: "限制 CPU 短时间爆发（比如刚打开大型程序时）的功耗，单位 W。不能设得比持续功耗上限低。它只是上限，实际功耗还取决于温度和任务负载。" },
-  { name: "GPU 执行上限与请求上限 · W", description: "执行上限由驱动报告。驱动提供可调整的请求范围时，可以单独设置 GPU 请求上限。" },
-  { name: "锁定 CPU + GPU 合计", description: "固定 CPU 持续上限与 GPU 请求上限的合计。拖高一端会等量调低另一端。" },
+  { name: "整机平均功耗目标 · W", description: "在 CPU 区开启「参与功耗分配」后可选填。应用会根据实测整机功耗调整 CPU 上限。短时功耗可能超过目标。" },
+  { name: "持续功耗上限 · W", description: "限制 CPU 在持续负载下的平均功耗。" },
+  { name: "短时功耗上限 · W", description: "限制 CPU 在短时高负载下的功耗。设定值须大于或等于持续功耗上限。" },
+  { name: "GPU 生效上限与设定上限 · W", description: "生效上限是驱动当前执行的值。设定上限是软件提交给驱动的值。驱动提供当前设定和可调范围时，才可手动调整。" },
+  { name: "锁定 CPU + GPU 功耗上限合计", description: "固定 CPU 持续上限与 GPU 设定上限之和。调高一端，另一端会等量调低。" },
   CPU_APPLICATION_HELP,
 ];
 export const CPU_TUNING_HELP: readonly ParameterDescription[] = [
@@ -56,7 +56,7 @@ export const FAN_HELP: readonly ParameterDescription[] = [
   { name: "娱乐档寂静偏好", description: "开启时切到寂静，关闭时切到自动。进入娱乐档时，默认风扇策略会应用此偏好。当前档位可在「风扇模式」中单独选择。" },
   { name: "温度阈值 · °C", description: "风扇曲线横轴是温度。不同机型支持的曲线不同，有的可设置两个温度点的风扇强度，有的可为十档温度分别设置目标转速。" },
   { name: "风扇强度与目标转速 · %", description: "风扇强度表示给风扇的控制比例，数值越高，风扇通常转得越快。目标转速按该风扇最高转速的百分比设定。实际转速可在风扇实况中查看。" },
-  { name: "加速偏移 · %", description: "在电脑自带风扇方案的基础上额外加速风扇的幅度。调好后松开滑杆或结束键盘调整就会生效。" },
+  { name: "加速偏移 · %", description: "在寂静档调高偏移时，控制台确认实际提速后保存。允许切档后，寂静档无法提速时会依次尝试自动和全速。" },
 ];
 export const MODE_HELP: readonly ParameterDescription[] = [
   { name: "预设模式与风扇、电源", description: "每个预设模式都会一起切换这台电脑保存的风扇和电源设置。具体会改动哪些设置，以预览里列出的内容为准。" },

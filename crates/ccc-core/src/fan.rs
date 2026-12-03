@@ -113,37 +113,49 @@ impl FanCurve {
     }
 }
 
-/// OEM cmd14 的两个可调点；固定锚点由能力包提供，与软件自由曲线分开执行。
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// 未指定的端点沿用设备即时曲线。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OemCurvePoints {
+    pub t1: Option<f64>,
+    pub d1: Option<f64>,
     pub t2: f64,
     pub d2: f64,
     pub t3: f64,
     pub d3: f64,
+    pub t4: Option<f64>,
 }
 
-/// 单个风扇的固件固定端点（cmd13 读出）：T1/D1 由 BIOS 决定，T4/D4 = 100 固定。
 #[derive(Clone, Copy, Debug)]
 pub struct OemFanAnchors {
     pub t1: f64,
     pub d1: f64,
+    pub t4: f64,
+    pub d4: f64,
 }
 
-/// OEM cmd14 包构建所需的每风扇完整输入。
 #[derive(Clone, Copy, Debug)]
 pub struct OemFanCurveInput {
     pub anchors: OemFanAnchors,
     pub points: OemCurvePoints,
 }
 
-/// 曲率斜率 R = (D_next − D_cur) / (T_next − T_cur) × 2.55 × 16，取整。
-/// 温差为 0 时返回 0（调用方校验已排除此情况）。
-pub fn oem_slope(d_cur: f64, d_next: f64, t_cur: f64, t_next: f64) -> i32 {
-    let dt = t_next - t_cur;
-    if dt.abs() < f64::EPSILON {
-        return 0;
+pub type OemCurveRow = [u8; 14];
+pub type OemCurveTable = [Option<OemCurveRow>; 3];
+
+impl OemFanCurveInput {
+    fn positions(&self) -> ([f64; 4], [f64; 4]) {
+        let anchors = self.anchors;
+        let p = self.points;
+        (
+            [
+                p.t1.unwrap_or(anchors.t1),
+                p.t2,
+                p.t3,
+                p.t4.unwrap_or(anchors.t4),
+            ],
+            [p.d1.unwrap_or(anchors.d1), p.d2, p.d3, anchors.d4],
+        )
     }
-    ((d_next - d_cur) / dt * 2.55 * 16.0).round_ties_even() as i32
 }
 
 /// OEM 的 Math.Round 使用中点取偶数；保留其除法/乘法顺序，避免浮点误差。
@@ -178,71 +190,45 @@ pub fn oem_fan_mode_bits(mode: u8) -> Option<u8> {
         .find_map(|(known, bits)| (mode == known).then_some(bits))
 }
 
-/// 校验 OEM 两个可调点的几何约束。
 pub fn validate_oem_curve(input: &OemFanCurveInput) -> Result<(), String> {
-    let (t1, d1) = (input.anchors.t1, input.anchors.d1);
-    let p = &input.points;
-    if [t1, d1, p.t2, p.d2, p.t3, p.d3]
-        .iter()
-        .any(|v| !v.is_finite())
-    {
+    let (temps, duties) = input.positions();
+    if temps.iter().chain(&duties).any(|v| !v.is_finite()) {
         return Err("曲线包含无效数值".into());
     }
-    if !(0.0..=98.0).contains(&t1)
-        || !(0.0..100.0).contains(&d1)
-        || !(MIN_DUTY_PCT..100.0).contains(&p.d2)
-        || !(MIN_DUTY_PCT..100.0).contains(&p.d3)
+    if temps[0] < 0.0 || temps[3] > 100.0 || duties[0] < 0.0 || duties[3] > 100.0 {
+        return Err("温度和风扇强度须在 0–100 范围内".into());
+    }
+    if duties[1] < MIN_DUTY_PCT || input.points.d1.is_some_and(|d1| d1 < MIN_DUTY_PCT) {
+        return Err("调整后的风扇强度最低为 20%".into());
+    }
+    if temps
+        .windows(2)
+        .any(|pair| pair[0] >= pair[1] || pair[0].round() >= pair[1].round())
+        || duties
+            .windows(2)
+            .any(|pair| pair[0] >= pair[1] || oem_duty_byte(pair[0]) >= oem_duty_byte(pair[1]))
     {
-        return Err("温度须在 0–100°C，可调点的风扇强度须达到 20% 且低于 100%".into());
-    }
-    if !(t1.round() < p.t2.round() && p.t2.round() < p.t3.round() && p.t3.round() < 100.0)
-        || !(oem_duty_byte(d1) < oem_duty_byte(p.d2) && oem_duty_byte(p.d2) < oem_duty_byte(p.d3))
-    {
-        return Err("曲线点在固件整数精度下必须严格递增".into());
-    }
-    if !(p.t2 > t1 && p.t3 > p.t2 && 100.0 > p.t3) {
-        return Err(format!(
-            "温度必须严格递增：T1({t1}) < T2({p0}) < T3({p1}) < 100",
-            p0 = p.t2,
-            p1 = p.t3
-        ));
-    }
-    if !(p.d2 > d1 && p.d3 > p.d2 && p.d3 < 100.0) {
-        return Err(format!(
-            "风扇强度必须逐点提高并低于 100%（D1 {d1}% < D2 {d0}% < D3 {d1v}%）",
-            d0 = p.d2,
-            d1v = p.d3
-        ));
+        return Err("温度和风扇强度在固件整数精度下须逐点递增".into());
     }
     Ok(())
 }
 
-/// 构建 cmd14 的 256 字节写入包（布局契约 docs/oem-dchu-contract.md §5 cmd14）。
-/// CPU 包体在 [2..13]，GPU1 在 [6..9]……按 OEM Write_WMI14 语义：
-/// [2..5]=CPU T2/D2/T3/D3，[6..9]=GPU1，[10..13]=GPU2，
-/// [14..19]=CPU 斜率，[20..25]=GPU1 斜率，[26..31]=GPU2 斜率（u16 BE）。
-/// page4 保存同一斜率时使用 LE；不能复用本包的字节序。
-pub fn build_curve_package(fans: &[Option<OemFanCurveInput>; 3]) -> [u8; 256] {
-    let mut buffer = [0u8; 256];
-    for (index, input) in fans.iter().enumerate() {
-        let Some(input) = input else { continue };
-        let point = &input.points;
-        let at = 2 + index * 4;
-        buffer[at] = point.t2.round() as u8;
-        buffer[at + 1] = oem_duty_byte(point.d2);
-        buffer[at + 2] = point.t3.round() as u8;
-        buffer[at + 3] = oem_duty_byte(point.d3);
-        let slopes = [
-            oem_slope(input.anchors.d1, point.d2, input.anchors.t1, point.t2),
-            oem_slope(point.d2, point.d3, point.t2, point.t3),
-            oem_slope(point.d3, 100.0, point.t3, 100.0),
-        ];
-        for (segment, slope) in slopes.iter().enumerate() {
-            let at = 14 + index * 6 + segment * 2;
-            buffer[at..at + 2].copy_from_slice(&(*slope as u16).to_be_bytes());
-        }
+/// 固件表依次存放四个温度、四个强度和三个大端斜率。
+pub fn oem_curve_row(input: &OemFanCurveInput) -> OemCurveRow {
+    let (temps, duties) = input.positions();
+    let temperatures = temps.map(|temp| temp.round());
+    let strengths = duties.map(oem_duty_byte);
+    let mut row = [0; 14];
+    row[..4].copy_from_slice(&temperatures.map(|temp| temp as u8));
+    row[4..8].copy_from_slice(&strengths);
+    for segment in 0..3 {
+        let slope = ((f64::from(strengths[segment + 1]) - f64::from(strengths[segment])) * 16.0
+            / (temperatures[segment + 1] - temperatures[segment]))
+            .round_ties_even() as u16;
+        let start = 8 + segment * 2;
+        row[start..start + 2].copy_from_slice(&slope.to_be_bytes());
     }
-    buffer
+    row
 }
 
 /// 组装 page4 持久化扇区中某风扇（CPU/GPU1/GPU2）的可调点字段。
@@ -345,8 +331,19 @@ mod tests {
 
     fn oem_input(t1: f64, d1: f64, t2: f64, d2: f64, t3: f64, d3: f64) -> OemFanCurveInput {
         OemFanCurveInput {
-            anchors: OemFanAnchors { t1, d1 },
-            points: OemCurvePoints { t2, d2, t3, d3 },
+            anchors: OemFanAnchors {
+                t1,
+                d1,
+                t4: 100.0,
+                d4: 100.0,
+            },
+            points: OemCurvePoints {
+                t2,
+                d2,
+                t3,
+                d3,
+                ..Default::default()
+            },
         }
     }
 
@@ -361,57 +358,19 @@ mod tests {
     }
 
     #[test]
-    fn slope_matches_oem_formula() {
-        // (50-20)/(60-40) * 2.55 * 16 = 61.2 → 61
-        assert_eq!(oem_slope(20.0, 50.0, 40.0, 60.0), 61);
-        assert_eq!(oem_slope(50.0, 50.0, 60.0, 60.0), 0);
-    }
-
-    #[test]
-    fn build_package_layout() {
-        let mk = |t1: f64, d1: f64, pts: OemCurvePoints| OemFanCurveInput {
-            anchors: OemFanAnchors { t1, d1 },
-            points: pts,
-        };
-        let cpu = mk(
-            40.0,
-            20.0,
-            OemCurvePoints {
-                t2: 55.0,
-                d2: 40.0,
-                t3: 70.0,
-                d3: 60.0,
-            },
-        );
-        let gpu1 = mk(
-            45.0,
-            25.0,
-            OemCurvePoints {
-                t2: 60.0,
-                d2: 45.0,
-                t3: 75.0,
-                d3: 65.0,
-            },
-        );
-        let gpu2 = gpu1;
-        let buf = build_curve_package(&[Some(cpu), Some(gpu1), Some(gpu2)]);
-        assert_eq!(buf[2], 55);
-        assert_eq!(buf[3], (40.0f64 / 100.0 * 255.0).round() as u8);
-        assert_eq!(buf[4], 70);
-        assert_eq!(buf[5], (60.0f64 / 100.0 * 255.0).round() as u8);
-        // GPU1 点位
-        assert_eq!(buf[6], 60);
-        // CPU 斜率 R12 = (40-20)/(55-40)*2.55*16 = 54.4 → 54
-        let r12 = u16::from_be_bytes([buf[14], buf[15]]);
-        assert_eq!(r12, 54);
-        // GPU1 斜率区起点 20
-        let g_r12 = u16::from_be_bytes([buf[20], buf[21]]);
+    fn complete_row_uses_adjusted_endpoints_with_firmware_slope_byte_order() {
+        let mut input = oem_input(55.0, 28.0, 60.0, 35.0, 80.0, 45.0);
+        input.anchors.t4 = 99.0;
+        input.points.t1 = Some(54.0);
+        input.points.d1 = Some(29.0);
+        input.points.t4 = Some(98.0);
+        assert!(validate_oem_curve(&input).is_ok());
         assert_eq!(
-            g_r12,
-            ((45.0f64 - 25.0) / (60.0 - 45.0) * 2.55 * 16.0).round() as u16
+            &oem_curve_row(&input),
+            &[54, 60, 80, 98, 74, 89, 115, 255, 0, 40, 0, 21, 0, 124]
         );
-        // 其余区全零（GPU2 与 GPU1 相同 → 各自区域有值；远端 [32..] 为零）
-        assert_eq!(buf[40], 0);
+        input.points.t4 = Some(80.0);
+        assert!(validate_oem_curve(&input).is_err());
     }
 
     #[test]
@@ -422,16 +381,6 @@ mod tests {
         assert_eq!((d, t, s), (34, 40, 46));
         let (d, t, s) = oem_page4_offsets(2);
         assert_eq!((d, t, s), (52, 58, 64));
-    }
-
-    #[test]
-    fn cmd14_matches_fixed_oem_wire_bytes() {
-        let cpu = oem_input(40.0, 20.0, 55.0, 40.0, 70.0, 60.0);
-        let buf = build_curve_package(&[Some(cpu), None, None]);
-        // FAN.Write_WMI14: high byte then low byte, unlike SetFanInfo's page4.
-        assert_eq!(&buf[2..6], &[55, 102, 70, 153]);
-        assert_eq!(&buf[14..20], &[0, 54, 0, 54, 0, 54]);
-        assert!(buf[20..].iter().all(|b| *b == 0));
     }
 
     #[test]

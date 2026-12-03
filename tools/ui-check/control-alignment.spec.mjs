@@ -149,7 +149,7 @@ test("分区灯光的灯区标签、开关和颜色编辑器在各窗口内可�
   const editor = keyboardColor(lightingSection(panel, "灯效颜色"), "右区颜色");
   const controls = [
     tabs,
-    settings.getByRole("checkbox", { name: "右区开关", exact: true }),
+    settings.getByRole("switch", { name: "右区开关", exact: true }),
     editor.locator(".ccc-color-picker-plane"),
     editor.getByRole("slider", { name: "色相", exact: true }),
     colorHex(editor),

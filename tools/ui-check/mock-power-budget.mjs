@@ -1,7 +1,7 @@
 export function powerBudgetFixture() {
   return {
     gpu: { id: "fixture-gpu-a", name: "隔离独显", requestedMw: null, minMw: 5000, maxMw: 140000, enforcedMw: 140000 },
-    gpuIssue: "驱动未提供独显功耗请求值", gpuAccessDenied: false, cpuAccessDenied: false,
+    gpuIssue: "驱动未提供当前设定值，GPU 上限暂不可调", gpuAccessDenied: false, cpuAccessDenied: false,
     platform: { kind: "measured", watts: 133.5 },
     status: { sessionId: null, active: null, stage: "idle", detail: null, averageW: null, appliedCpu: null, ownsPl1: false, ownsPl2: false },
     nextToken: 0, preview: null, session: null, stopError: null,

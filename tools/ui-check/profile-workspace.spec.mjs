@@ -46,13 +46,14 @@ test("空库展示内置档案，保存性能组不受其他设备失败影响",
   await page.evaluate(() => {
     window.__uiFixture.power.pl1W = 45;
     window.__uiFixture.fan.fans[0].t2 = 55;
+    window.__uiFixture.fan.fans[0].t4 = 99;
   });
   await page.getByRole("region", { name: "档案列表" }).getByRole("button", { name: /夜间静音/ }).click();
   const row = profilePanel(page).locator("dl[aria-label='档案设置差异'] > div").filter({ hasText: "持续功耗上限 · 保存值" });
   await expect(row).toContainText("45 W");
   await expect(row).toContainText("65 W");
   const curve = profilePanel(page).getByRole("img", { name: "CPU 当前与档案曲线" });
-  await expect(curve.locator("..").locator("figcaption")).toContainText("风扇强度");
+  await expect(curve.locator("..").locator("figcaption")).toContainText("风扇强度 · 终点 99 → 100°C");
   await expect(curve.locator(".ccc-profile-curve-current")).toBeVisible();
   await expectSeriesGradient(curve.locator(".ccc-profile-curve-target"), "stroke", "profile-fan-cpu");
   const details = profilePanel(page).getByRole("button", { name: "查看全部设置" });
@@ -95,10 +96,13 @@ test("覆盖提示关联规则并允许在电源页重新确认同一个档案",
   expect(args.expectedRevision).toMatch(/^[a-f0-9]{64}$/);
   await profile.getByRole("button", { name: "查看电源规则" }).click();
   await expect(page.getByRole("main", { name: "电源与档案", exact: true })).toBeVisible();
-  await expect(page.getByText("档案有更新，请核对并保存规则")).toBeVisible();
-  await page.getByRole("button", { name: "保存自动档案规则", exact: true }).click();
-  await expect(page.getByText("档案有更新，请核对并保存规则")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "授权启动应用档案", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "配置档案规则", exact: true }).click();
+  const rules = page.getByRole("dialog", { name: "配置档案规则", exact: true });
+  const staleRule = rules.getByText("档案有更新，请核对并保存规则");
+  await expect(staleRule).toBeVisible();
+  await rules.getByRole("button", { name: "保存自动档案规则", exact: true }).click();
+  await expect(staleRule).toHaveCount(0);
+  await expect(rules.getByRole("button", { name: "授权启动应用档案", exact: true })).toBeEnabled();
 });
 
 test("旧档案导入预览和保存只包含现有设置，删除须确认所见版本", async ({ page }) => {

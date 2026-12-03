@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { KeyboardEffect, KeyboardZones, RgbColor } from "../../api/client";
-import { Checkbox } from "../Checkbox";
+import { SettingRow } from "../GroupCard";
 import { Slider } from "../Slider";
+import { Switch } from "../Switch";
 import { Tabs } from "../Tabs";
 import { KeyboardLightingCard } from "./KeyboardLightingCard";
 import { KeyboardLightingPreview } from "./KeyboardLightingPreview";
@@ -56,10 +57,12 @@ export function KeyboardEffectEditor({ effect, setEffect, allColor, setAllColor,
             onChange={setPreviewBrightness} onCommit={value => void commitBrightness(value)} onCancel={() => setPreviewBrightness(null)} />
         </div>
         {zoned && <div className="ccc-lighting-zone-editor">
-          <Tabs label="编辑灯区" value={selected} onChange={setSelected} disabled={disabled} tabs={KEYBOARD_ZONE_NAMES.map((name, index) => ({
-            value: index, label: name, content: <Checkbox label={`${name}开关`} checked={zones[index].enabled} disabled={disabled}
-              onChange={event => toggleZone(index, event.target.checked)} />,
-          }))} />
+          <Tabs label="编辑灯区" value={selected} onChange={setSelected} disabled={disabled} tabs={KEYBOARD_ZONE_NAMES.map((name, index) => {
+            const label = `${name}开关`;
+            return { value: index, label: name, content: <SettingRow label={label}>
+              <Switch label={label} checked={zones[index].enabled} disabled={disabled} onChange={enabled => toggleZone(index, enabled)} />
+            </SettingRow> };
+          })} />
         </div>}
         {!zoned && !solid && effect && <span className="ccc-control-caption">固件配色</span>}
       </>}

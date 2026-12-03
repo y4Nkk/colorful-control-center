@@ -93,11 +93,12 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   });
   await openWorkspace(page, "性能与散热");
   const panel = page.getByRole("region", { name: "散热控制", exact: true });
-  const gauges = page.locator(".ccc-fan-workspace .ccc-fan-speed-grid");
+  const live = page.getByRole("region", { name: "风扇实况", exact: true });
+  const gauges = live.locator(".ccc-fan-speed-grid");
   const dialog = curveDialog(page);
   const frame = dialog.locator(".ccc-plot-frame");
   const custom = panel.getByRole("radio", { name: "自定义", exact: true });
-  await expect(panel.getByRole("heading", { name: "风扇转速" })).toBeVisible();
+  await expect(live.getByRole("heading", { name: "风扇转速" })).toBeVisible();
   await expect(custom).toBeChecked();
   await expect(dialog).toBeHidden();
   await expect(editCurve(page)).toHaveAttribute("aria-haspopup", "dialog");
@@ -106,7 +107,7 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   await expect(dialog.getByRole("heading", { name: "风扇曲线", exact: true })).toBeFocused();
   await expect(gauges).toBeVisible();
   await expect(applyCurve(page)).toBeDisabled();
-  await expectPlotScale(frame, [10, 20, 40, 60, 80, 100], "风扇强度");
+  await expectPlotScale(frame, [0, 20, 40, 60, 80, 100], "风扇强度");
   await expect(frame.getByRole("group", { name: "温度与风扇强度曲线", exact: true })).toBeVisible();
   await expect(frame.locator(".ccc-plot-current")).toHaveCount(0);
   const cpuCurve = frame.getByRole("group", { name: "CPU 风扇曲线" });
@@ -156,7 +157,7 @@ test("自定义档默认显示表盘，保存点位后再次点选自定义才�
   await dialog.screenshot({ path: "target/ui-check/cooling-custom-editor.png" });
   await applyCurve(page).click();
   await expect(dialog).toBeHidden();
-  await expect(panel.getByRole("heading", { name: "风扇转速" })).toBeVisible();
+  await expect(live.getByRole("heading", { name: "风扇转速" })).toBeVisible();
   expect(await fanWrites(page)).toEqual([{ command: "save_custom_fan_curves", args: {
     expectedRevision: expect.any(String), changes: { kind: "twoPoint", curves: {
       cpu: { t2: 60, d2Pct: 32, t3: 80, d3Pct: 62 }, gpu1: { t2: 60, d2Pct: 32, t3: 80, d3Pct: 42 },
@@ -232,6 +233,7 @@ test("回车和失焦只暂存点位，取消丢弃草稿，应用含当前输�
     changes: { curves: { cpu: { t2: 60, d2Pct: 62, t3: 90, d3Pct: 99 } } },
   } }]);
 });
+
 test("风扇曲线弹窗限制背景焦点，关闭或 Escape 丢弃草稿", async ({ page }) => {
   await openWorkspace(page, "性能与散热");
   const panel = page.getByRole("region", { name: "散热控制", exact: true });
@@ -275,7 +277,8 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   expect(target).toBeLessThan(75);
   await expectNoFanWrites(page);
   await page.mouse.up();
-  await expect.poll(() => fanWrites(page)).toEqual([{ command: "set_fan_offset", args: { expected: { mode: 0, slot: null }, pct: target } }]);
+  await expect.poll(() => fanWrites(page)).toEqual([{ command: "set_fan_offset",
+    args: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target, allowModeChange: false } }]);
   await expect(slider).toHaveValue(String(target));
   await expect(slider).toBeEnabled();
 
@@ -286,11 +289,12 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   expect(await fanWrites(page)).toHaveLength(1);
   await page.keyboard.up("ArrowRight");
   await expect.poll(() => fanWrites(page)).toHaveLength(2);
-  expect((await fanWrites(page)).at(-1)).toEqual({ command: "set_fan_offset", args: { expected: { mode: 0, slot: null }, pct: target + 2 } });
+  expect((await fanWrites(page)).at(-1)).toEqual({ command: "set_fan_offset",
+    args: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2, allowModeChange: false } });
   await expect(slider).toHaveValue(String(target + 2));
 });
 
-test("加速偏移可在自动和寂静模式调节，提交偏移不切换档位", async ({ page }) => {
+test("寂静档确认提速后可仅应用偏移", async ({ page }) => {
   await page.evaluate(() => {
     const { fan } = window.__uiFixture;
     fan.availableModes.push(5, 8);
@@ -314,7 +318,9 @@ test("加速偏移可在自动和寂静模式调节，提交偏移不切换档�
   await expect(slider).toHaveValue("51");
   expect(await fanWrites(page)).toEqual([quietWrite]);
   await page.keyboard.up("ArrowRight");
-  const writes = [quietWrite, { command: "set_fan_offset", args: { expected: { mode: 8, slot: null }, pct: 51 } }];
+  await page.getByRole("dialog", { name: "确认寂静档提速", exact: true }).getByRole("button", { name: "仅尝试寂静档" }).click();
+  const writes = [quietWrite, { command: "set_fan_offset",
+    args: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51, allowModeChange: false } }];
   await expect.poll(() => fanWrites(page)).toEqual(writes);
   await expect(slider).toBeEnabled();
   await expect(slider).toHaveValue("51");
@@ -358,8 +364,9 @@ test("娱乐档寂静覆盖显示有效档位，保存偏移时绑定娱乐记�
   const slider = fan.getByRole("slider", { name: "加速偏移", exact: true });
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
+  await page.getByRole("dialog", { name: "确认寂静档提速", exact: true }).getByRole("button", { name: "仅尝试寂静档" }).click();
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { expected: { mode: 8, slot: 3 }, pct: 21 } },
+    { command: "set_fan_offset", args: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21, allowModeChange: false } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("radio", { name: "寂静模式", exact: true })).toBeChecked();
@@ -388,8 +395,8 @@ test("偏移提交遇到电源档切换时回读原值，重新调整使用新�
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { expected: { mode: 0, slot: 2 }, pct: 21 } },
-    { command: "set_fan_offset", args: { expected: { mode: 0, slot: 3 }, pct: 21 } },
+    { command: "set_fan_offset", args: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21, allowModeChange: false } },
+    { command: "set_fan_offset", args: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21, allowModeChange: false } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("alert")).toHaveCount(0);

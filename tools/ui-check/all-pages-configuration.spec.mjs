@@ -280,7 +280,7 @@ test("全键盘预览配色，开关、灯效和亮度提交后直接回读", as
   expect(litFace).not.toBe("none");
   expect(litFace).not.toBe("rgb(18, 52, 86)");
   const litLabel = await fill(label);
-  await panel.getByRole("checkbox", { name: "右区开关" }).click();
+  await panel.getByRole("switch", { name: "右区开关" }).click();
   await expect(right).toHaveAttribute("data-zone-brightness", "0");
   await expect(right.locator(".ccc-lighting-board-glow")).toHaveCount(0);
   const left = panel.locator('[data-keyboard-zone="0"]');

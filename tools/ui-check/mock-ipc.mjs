@@ -36,7 +36,7 @@ function fixtureData() {
     profile: { version: 1, name: "隔离档案", savedAtMs: 1, settings }, otherProfiles: [],
     fan: { software: null, curveKind: "twoPoint", rpmFans: [], availableModes: [0, 1, 6], fanCount: 1,
       customSupported: true, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, warnings: ["隔离风扇诊断"], safetyStatus: "已读取", blockedReason: null,
-      fans: [{ id: "cpu", present: true, t1: 30, d1Pct: 20, t2: 60, d2Pct: 50, t3: 90, d3Pct: 99 }] },
+      fans: [{ id: "cpu", present: true, t1: 30, d1Pct: 20, t2: 60, d2Pct: 50, t3: 90, d3Pct: 99, t4: 100, d4Pct: 100 }] },
     power: { pl1W: 65, pl2W: 100, plTimeS: 28, coreOffsetMv: 0, gtOffsetMv: 0, defaultPl1W: 65, defaultPl2W: 100,
       defaultCoreOffsetMv: 0, msrRuntimeAvailable: true, msrRuntimeError: null, runtimeWarnings: [], warnings: ["隔离功耗诊断"],
       runtime: { pl1W: 65, pl2W: 100, coreOffsetMv: 0, gtOffsetMv: 0 } },
@@ -164,7 +164,7 @@ function installIpc() {
           if (args.mode === 6 && fan.customBlockedReason) return { ok: false, message: fan.customBlockedReason };
           if (args.mode === 8 && fan.customBlockedReason) return { ok: false, message: "风扇加速与寂静模式不能同时开启" };
           if (args.mode === 6 && data.customFanCurves) applyFanTargets(data, data.customFanCurves);
-          data.fan.currentMode = args.mode;
+          data.fan.currentMode = args.mode === 0 && data.fanReportsSilentOnAuto ? 2 : args.mode;
           data.fan.software = null;
           if (data.performanceOptions.currentMode === 2 && data.performanceFanMode !== null) data.performanceFanMode = args.mode === 1 ? 0 : args.mode;
           return { ok: true, message: "风扇模式已写入" };
@@ -174,7 +174,15 @@ function installIpc() {
           if (fan.offsetBlockedReason) return { ok: false, message: fan.offsetBlockedReason };
           if (fan.currentMode !== args.expected.mode) return { ok: false, message: "风扇档位已变化，请重新调整" };
           if (fan.offsetSlot !== args.expected.slot) return { ok: false, message: "风扇偏移记忆槽已变化，请重新调整" };
+          if (fan.offsetPct !== args.expected.offsetPct) return { ok: false, message: "风扇偏移已变化，请重新调整" };
           if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
+          const raisesQuiet = fan.currentMode === 8 && args.pct > fan.offsetPct;
+          if (args.allowModeChange && !raisesQuiet) return { ok: false, message: "当前风扇状态不适用寂静提速，请重新调整" };
+          if (raisesQuiet && data.quietOffsetLimited) {
+            if (!args.allowModeChange) return { ok: false, message: "寂静模式下未确认风扇提速，已恢复写入前状态" };
+            data.fan.currentMode = data.fanReportsSilentOnAuto ? 2 : 0;
+            if (data.performanceOptions.currentMode === 2 && data.performanceFanMode !== null) data.performanceFanMode = 0;
+          }
           data.fan.offsetPct = args.pct;
           return { ok: true, message: "风扇偏移已写入" };
         }
@@ -428,7 +436,6 @@ function hardwareSnapshot(data) {
     cpuUtility: data.cpuUtility === undefined ? { valuePct: 42, clockMhz: 2900, maxActiveClockMhz: 4700, sampledAtMs } : structuredClone(data.cpuUtility),
     cpuPackagePower: data.cpuPackagePower ?? { kind: "unavailable" },
     platformPower: data.platformPower ?? { kind: "unavailable" },
-    batteryPowerW: data.batteryPowerW ?? null,
     oemMemory: data.oemMemory === undefined ? { reportedClockMhz: 2400, referenceClockMhz: 3200 } : structuredClone(data.oemMemory),
     fan: { cpu: { tempC: 50, rpm: 1800, dutyPct: 30 }, gpu1: { tempC: 45, rpm: 1500, dutyPct: 25 },
       gpu2: { ...missing }, sys: { ...missing } },

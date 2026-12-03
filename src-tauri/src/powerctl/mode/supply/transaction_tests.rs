@@ -25,7 +25,7 @@ fn invalid_supply_record_archive_is_bound_to_raw_bytes_and_releases_both_strateg
             .archive_invalid("unconfirmed", || panic!("有效记录不可归档"))
             .is_err()
     );
-    old["version"] = 4.into();
+    old["version"] = 5.into();
     let original = serde_json::to_vec(&old).unwrap();
     std::fs::write(&store.0, &original).unwrap();
     assert!(super::ensure_inactive(&store.0).is_err());

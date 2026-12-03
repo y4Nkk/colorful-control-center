@@ -1,5 +1,5 @@
 import * as RadixTooltip from "@radix-ui/react-tooltip";
-import { useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { WorkspaceActivity } from "./Dialog";
 
 export function TooltipProvider({ children }: { children: ReactNode }) {
@@ -9,44 +9,46 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 interface TooltipProps {
   content?: string;
   side?: RadixTooltip.TooltipContentProps["side"];
+  open?: boolean;
   children: ReactElement;
 }
 
-function TooltipLayer({ content, side, container }: Pick<TooltipProps, "content" | "side"> & { container: HTMLElement | null }) {
-  const [ready, setReady] = useState(false);
+function TooltipLayer({ content, side, anchor }: Pick<TooltipProps, "content" | "side"> & { anchor: RefObject<Element | null> }) {
+  const [portal, setPortal] = useState<{ container: HTMLElement | null } | null>(null);
   useEffect(() => {
     // Mount Radix's scroll listener after any scrolling caused by focus.
-    const frame = requestAnimationFrame(() => setReady(true));
+    const frame = requestAnimationFrame(() => {
+      // Modal dialogs and popovers render above the body, including body portals.
+      setPortal({ container: anchor.current?.closest<HTMLElement>("dialog[open], :popover-open") ?? null });
+    });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [anchor]);
 
-  return ready && <RadixTooltip.Portal container={container}>
+  return portal && <RadixTooltip.Portal container={portal.container}>
     <RadixTooltip.Content className="ccc-tooltip" side={side} sideOffset={6} collisionPadding={8}>
       {content}
     </RadixTooltip.Content>
   </RadixTooltip.Portal>;
 }
 
-export function Tooltip({ content, side = "top", children }: TooltipProps) {
+export function Tooltip({ content, side = "top", open: controlledOpen, children }: TooltipProps) {
   const available = useContext(WorkspaceActivity) && Boolean(content);
   const anchor = useRef<Element | null>(null);
   const setAnchor = useCallback((node: Element | null) => { anchor.current = node; }, []);
-  const [popup, setPopup] = useState<{ container: HTMLElement | null } | null>(null);
-  const open = available && popup !== null;
+  const [visible, setVisible] = useState(false);
+  const open = available && (controlledOpen ?? visible);
 
   useEffect(() => {
-    if (!popup) return;
-    const dismiss = () => setPopup(null);
+    if (!visible) return;
+    const dismiss = () => setVisible(false);
     if (!available) { dismiss(); return; }
     window.addEventListener("blur", dismiss);
     return () => window.removeEventListener("blur", dismiss);
-  }, [available, popup]);
+  }, [available, visible]);
 
-  return <RadixTooltip.Root open={open} onOpenChange={visible => {
-    // Modal dialogs and popovers render above the body, including body portals.
-    setPopup(visible && available ? { container: anchor.current?.closest<HTMLElement>("dialog[open], :popover-open") ?? null } : null);
-  }}>
+  return <RadixTooltip.Root open={open}
+    onOpenChange={controlledOpen === undefined ? requested => setVisible(requested && available) : undefined}>
     <RadixTooltip.Trigger asChild ref={setAnchor}>{children}</RadixTooltip.Trigger>
-    {open && <TooltipLayer content={content} side={side} container={popup.container} />}
+    {open && <TooltipLayer content={content} side={side} anchor={anchor} />}
   </RadixTooltip.Root>;
 }

@@ -12,13 +12,14 @@ export function fanProfile(data) {
   const powerMode = data.performanceOptions.currentMode;
   const fan = data.fan;
   const currentMode = fan.currentMode;
+  const selectedMode = currentMode === 2 && data.fanReportsSilentOnAuto ? 0 : currentMode;
   const turbo = powerMode === 2 && data.performanceOptions.current.turboFan === true ||
     powerMode === 3 && !!(entertainmentCommand(data) & 64);
   const customBlockedReason = turbo ? "风扇加速不能与自定义固件风扇曲线或软件风扇曲线同时启用" : null;
   const offsetSlot = data.fanRemembersOffset ? (powerMode === 4 ? 0 : powerMode) : null;
   const offsetBlockedReason = fan.offsetBlockedReason ?? fan.blockedReason ?? (fan.software ? "软件接管期间无法调节加速偏移。"
-    : [0, 8].includes(currentMode) && fan.availableModes.includes(currentMode) ? null : "仅自动或寂静模式可调节加速偏移。");
-  const profile = { ...fan, currentMode, customBlockedReason, offsetSlot, offsetBlockedReason };
+    : [0, 8].includes(selectedMode) && fan.availableModes.includes(selectedMode) ? null : "仅自动或寂静模式可调节加速偏移。");
+  const profile = { ...fan, currentMode, selectedMode, customBlockedReason, offsetSlot, offsetBlockedReason };
   if (data.fanKind !== "rpmTable") return profile;
   return { ...profile, curveKind: "rpmTable", offsetPct: null, offsetBlockedReason: "此机型不支持风扇加速偏移。", fans: [],
     rpmFans: fan.rpmFans.length ? fan.rpmFans : [{ id: "cpu", maximumRpm: 5000,

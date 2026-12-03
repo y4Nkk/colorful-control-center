@@ -11,7 +11,7 @@ export interface SoftwareCurve { points: SoftwarePoint[]; hysteresisC: number; r
 export type SoftwareCurves = Partial<Record<FanId, SoftwareCurve>>;
 export interface StoredFanCheckpoint {
   software: SoftwareCurves | null;
-  package: number[] | null;
+  curveTable: [number[] | null, number[] | null, number[] | null] | null;
   rpmPairs: { query: number; tables: [number[], number[]] }[] | null;
   fields: { offset: number; data: number[] }[];
   mode: number;
@@ -19,10 +19,13 @@ export interface StoredFanCheckpoint {
 }
 
 export interface CurvePoints {
+  t1?: number;
+  d1Pct?: number;
   t2: number;
   d2Pct: number;
   t3: number;
   d3Pct: number;
+  t4?: number;
 }
 
 export interface FanPointSet extends CurvePoints {
@@ -30,6 +33,8 @@ export interface FanPointSet extends CurvePoints {
   present: boolean;
   t1: number;
   d1Pct: number;
+  t4: number;
+  d4Pct: number;
 }
 
 export interface FanProfile {
@@ -43,6 +48,7 @@ export interface FanProfile {
   custom: { revision: string; saved: FanCurveChanges | null; pending: boolean } | null;
   customError: string | null;
   currentMode: number;
+  selectedMode: number;
   offsetPct: number | null;
   offsetSlot: number | null;
   offsetBlockedReason: string | null;
@@ -77,5 +83,6 @@ export const readFanProfile = (): Promise<FanProfile> => invoke("read_fan_profil
 export const saveCustomFanCurves = (expectedRevision: string, changes: FanCurveChanges): Promise<OpResult> =>
   invoke("save_custom_fan_curves", { expectedRevision, changes });
 export const setFanMode = (mode: number): Promise<OpResult> => invoke("set_fan_mode", { mode });
-export const setFanOffset = (expected: { mode: number; slot: number | null }, pct: number): Promise<OpResult> =>
-  invoke("set_fan_offset", { expected, pct });
+export const setFanOffset = (expected: { mode: number; slot: number | null; offsetPct: number },
+  pct: number, allowModeChange: boolean): Promise<OpResult> =>
+  invoke("set_fan_offset", { expected, pct, allowModeChange });

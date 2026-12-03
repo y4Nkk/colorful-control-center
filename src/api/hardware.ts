@@ -75,8 +75,6 @@ export interface HardwareSnapshot {
   cpuUtility: CpuUtilityReading | null;
   cpuPackagePower: CpuPackagePower;
   platformPower: PlatformPower;
-  /** Windows 报告的电池端功率，正值为充电，负值为放电。 */
-  batteryPowerW: number | null;
   fan: Record<FanId, FanReading>;
   nvidia: NvidiaSnapshot | null;
   /** 原厂共享报告，未报告或本次 OEM 传输失败时为 null。 */

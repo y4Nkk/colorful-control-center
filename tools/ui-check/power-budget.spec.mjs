@@ -10,7 +10,7 @@ const cpu = page => region(budgetCard(page), "CPU 功耗上限");
 const participate = page => cpu(page).getByRole("switch", { name: "参与功耗分配", exact: true });
 const averageField = page => platform(page).getByRole("spinbutton", { name: "整机平均功耗目标（W）", exact: true });
 const averageRail = page => platform(page).getByRole("slider", { name: "整机平均功耗目标", exact: true });
-const totalLock = page => platform(page).getByRole("switch", { name: "锁定 CPU + GPU 合计", exact: true });
+const totalLock = page => platform(page).getByRole("switch", { name: "锁定 CPU + GPU 功耗上限合计", exact: true });
 const actions = page => region(budgetCard(page), "功耗分配操作");
 const gpu = page => region(budgetCard(page), "GPU 功耗上限");
 const button = (view, name) => view.getByRole("button", { name, exact: true });
@@ -160,8 +160,8 @@ test("缺少 CPU 读数时 GPU 可独立分配毫瓦级目标，并保留执行�
   await cpu(page).getByRole("tab", { name: "即时调整" }).click();
   await expect(participate(page)).toBeDisabled();
   await gpu(page).getByRole("switch").check();
-  const target = gpu(page).getByRole("spinbutton", { name: "GPU 请求上限（W）" });
-  const rail = gpu(page).getByRole("slider", { name: "GPU 请求上限", exact: true });
+  const target = gpu(page).getByRole("spinbutton", { name: "GPU 设定上限（W）" });
+  const rail = gpu(page).getByRole("slider", { name: "GPU 设定上限", exact: true });
   await expect(rail).toHaveAttribute("min", "5.001");
   await expect(rail).toHaveAttribute("max", "140");
   await expect(rail).toHaveAttribute("step", "0.001");
@@ -341,7 +341,7 @@ test("按实际权限显示管理员入口，切走页面后停止轮询", async
   });
   await openWorkspace(page, "性能与散热");
   await expect(gpu(page).getByRole("switch", { name: "指定 GPU 功耗上限" })).toBeDisabled();
-  await expect(gpu(page).getByRole("spinbutton", { name: "GPU 请求上限（W）" })).toBeDisabled();
+  await expect(gpu(page).getByRole("spinbutton", { name: "GPU 设定上限（W）" })).toBeDisabled();
   await participate(page).check();
   await expect(averageField(page)).toBeDisabled();
   await expect(averageRail(page)).toBeDisabled();

@@ -28,6 +28,17 @@
   transition: background var(--ccc-motion-fast) var(--ccc-easing);
 }
 
+.ccc-switch-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity var(--ccc-motion-fast) var(--ccc-easing);
+}
+
 .ccc-switch-thumb {
   position: absolute;
   top: 50%;
@@ -42,6 +53,10 @@
 
 .ccc-switch > input:checked + .ccc-switch-track {
   background: var(--ccc-action-fill);
+}
+
+.ccc-switch > input:checked + .ccc-switch-track > .ccc-switch-fill {
+  opacity: 1;
 }
 
 .ccc-switch > input:checked + .ccc-switch-track > .ccc-switch-thumb {
@@ -60,6 +75,7 @@
 }
 
 @media (forced-colors: active) {
+  .ccc-switch-fill { display: none; }
   .ccc-switch-track { border: var(--ccc-border-width) solid CanvasText; background: Canvas; }
   .ccc-switch-thumb { background: CanvasText; }
   .ccc-switch > input:checked + .ccc-switch-track { border-color: Highlight; background: Highlight; }

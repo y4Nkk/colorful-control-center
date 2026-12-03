@@ -39,6 +39,19 @@ test("独立灯条模式直接切换，配色在弹窗应用和恢复", async ({
   await configurationView(page, true).getByRole("button", { name: "确认恢复", exact: true }).click();
   await expect(colorButton(panel, "独立灯条颜色")).toHaveAccessibleDescription("#FF0000");
 });
+test("X170 自定义灯条颜色通过开关直接提交并回读", async ({ page }) => {
+  const panel = region(page);
+  const customColor = panel.getByRole("switch", { name: "自定义独立灯条颜色", exact: true });
+  await expect(customColor).toHaveCount(0);
+  await panel.getByRole("combobox", { name: "独立灯条模式", exact: true }).click();
+  await page.getByRole("option", { name: "呼吸", exact: true }).click();
+  await expect(customColor).toBeChecked();
+  await customColor.press("Space");
+  await expect(customColor).not.toBeChecked();
+  await customColor.press("Space");
+  await expect(customColor).toBeChecked();
+  expect((await writes(page)).slice(1).map(call => call.args.request.values.settings.color)).toEqual([null, { r: 0, g: 100, b: 255 }]);
+});
 test("读取失败撤销执行快照且不丢草稿，外部变化撤销旧确认", async ({ page }) => {
   const panel = region(page);
   await setPickerColor(panel, "独立灯条颜色", "#abcdef");

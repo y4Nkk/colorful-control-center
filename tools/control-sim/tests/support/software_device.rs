@@ -80,16 +80,6 @@ impl Device {
         }
         true
     }
-
-    fn write_curve(&mut self, bytes: &[u8]) {
-        for (index, curve) in self.curves.iter_mut().enumerate() {
-            let points = 2 + index * 4;
-            let slopes = 14 + index * 6;
-            [curve[1], curve[5], curve[2], curve[6]] =
-                bytes[points..points + 4].try_into().unwrap();
-            curve[8..14].copy_from_slice(&bytes[slopes..slopes + 6]);
-        }
-    }
 }
 
 pub(super) static DEVICE: Mutex<Device> = Mutex::new(Device::new());
@@ -149,7 +139,7 @@ unsafe extern "system" fn exchange(
     out: *mut u8,
 ) -> i32 {
     assert_eq!((command, length), (4, 256));
-    let device = DEVICE.lock().unwrap();
+    let mut device = DEVICE.lock().unwrap();
     let mut p = [0; 257];
     match unsafe { *input } {
         1 if unsafe { *input.add(1) == 0xa3 && *input.add(6) == 0xb8 } => {
@@ -161,6 +151,14 @@ unsafe extern "system" fn exchange(
             p[0xe7] = device.offset;
         }
         5 => {
+            let bytes = unsafe { std::slice::from_raw_parts(input, 256) };
+            if bytes[9] == 1 {
+                assert_eq!(bytes[11], 14);
+                assert!([12, 26].contains(&bytes[10]));
+                let index = usize::from(bytes[10] - 12) / 14;
+                device.curves[index].copy_from_slice(&bytes[12..26]);
+                device.writes.push((4, bytes.to_vec()));
+            }
             p[0x0a] = 2;
             for (index, curve) in device.curves.iter().enumerate() {
                 let start = 0x0c + index * 14;
@@ -219,10 +217,6 @@ unsafe extern "system" fn set(command: i32, data: *const u8, length: i32) -> i32
                     }
                 }
             }
-        }
-        14 => {
-            device.write_curve(bytes);
-            return 0x14;
         }
         121 if bytes[3] == 1 => device.mode = bytes[0],
         121 if bytes[3] == 14 => device.offset = bytes[0],

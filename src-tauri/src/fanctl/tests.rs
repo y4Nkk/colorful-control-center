@@ -3,6 +3,13 @@ use crate::hal::{Hal, oem_dchu::Dchu};
 use std::cell::RefCell;
 
 const LIVE_CURVE: [u8; 14] = [50, 60, 80, 100, 58, 82, 85, 255, 38, 0, 2, 0, 136, 0];
+#[derive(Default)]
+struct OffsetFanResponse {
+    noiseless: bool,
+    automatic: bool,
+    full_speed: bool,
+    stalled: bool,
+}
 struct Wire {
     pages: [[u8; 256]; 8],
     running: u8,
@@ -16,6 +23,7 @@ struct Wire {
     offset_raw: u8,
     offset_save_failure: Option<i32>,
     offset_command_failure: Option<u8>,
+    offset_fan_response: Option<OffsetFanResponse>,
 }
 impl Default for Wire {
     fn default() -> Self {
@@ -35,6 +43,7 @@ impl Default for Wire {
             offset_raw: 0,
             offset_save_failure: None,
             offset_command_failure: None,
+            offset_fan_response: None,
         }
     }
 }
@@ -47,11 +56,32 @@ unsafe extern "system" fn buffer(command: i32, output: *mut u8) -> i32 {
         std::ptr::write_bytes(output, 0, 257);
     }
     if command == 12 {
+        let (duty, counter) = wire(|w| {
+            let Some(response) = &w.offset_fan_response else {
+                return (127, 0u16);
+            };
+            let duty = match w.fan_mode_bits {
+                0x40 if response.noiseless => 142u8.saturating_add(w.offset_raw / 3),
+                0x02 if response.automatic => 142u8.saturating_add(w.offset_raw / 2),
+                0x10 if response.full_speed => 255,
+                _ => 142,
+            };
+            let tach_duty = if response.stalled { 142 } else { duty };
+            let rpm = 1200.0 + 25.0 * f64::from(tach_duty);
+            (
+                duty,
+                (120.0 / (5.565_217_391_304_348e-5 * rpm)).round() as u16,
+            )
+        });
         unsafe {
             *output.add(1) = 1;
-            *output.add(16) = 127;
+            *output.add(16) = duty;
             *output.add(18) = 50;
-            *output.add(19) = 127;
+            *output.add(19) = duty;
+            *output.add(21) = 45;
+            let bytes = counter.to_be_bytes();
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), output.add(2), 2);
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), output.add(4), 2);
         }
     }
     if command == 13 {
@@ -104,7 +134,6 @@ unsafe extern "system" fn send(command: i32, input: *const u8, length: i32) -> i
                     _ => return 0,
                 };
             }
-            (14, _) => return 0x14,
             _ => {}
         }
         command
@@ -280,8 +309,10 @@ fn production_entrypoints_refuse_running_firmware_before_every_fan_or_mode_write
             crate::fanctl::OffsetSource {
                 mode: 0,
                 slot: None,
+                offset_pct: 0,
             },
             0,
+            false,
         ),
         crate::fanctl::apply_curve(&hal, None, None, None),
         crate::fanctl::rpm::apply(&hal, &Default::default()),

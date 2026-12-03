@@ -1,11 +1,11 @@
-use super::{CurveKind, FanProfile, saved, software};
+use super::{CurveKind, FAN_MODE_AUTO, FanProfile, saved, software};
 use crate::{
     hal::{Hal, oem_dchu::Dchu},
     powerctl::mode::boost::{self, FanTarget},
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use ccc_core::{
-    fan::{oem_duty_percent, oem_page4_offsets},
+    fan::{OemCurveTable, oem_duty_percent, oem_page4_offsets},
     msr::with_recovery,
     settings::{self, Patch},
 };
@@ -15,7 +15,7 @@ pub(crate) use storage::StoredCheckpoint;
 #[derive(Clone, PartialEq)]
 pub struct FanCheckpoint {
     software: Option<ccc_core::software_fan::Curves>,
-    package: Option<[u8; 256]>,
+    table: Option<OemCurveTable>,
     rpm_pairs: Option<Vec<ccc_core::rpm::Pair>>,
     fields: Vec<Patch>,
     mode: u8,
@@ -48,7 +48,7 @@ impl FanCheckpoint {
         );
     }
     pub(crate) fn saved_settings_differ(&self, other: &Self) -> bool {
-        self.package != other.package
+        self.table != other.table
             || self.rpm_pairs != other.rpm_pairs
             || self
                 .fields
@@ -56,9 +56,9 @@ impl FanCheckpoint {
                 .filter(|patch| patch.offset >= 16)
                 .ne(other.fields.iter().filter(|patch| patch.offset >= 16))
     }
-    pub(super) fn two_point_package(&self) -> Result<[u8; 256]> {
-        self.package
-            .ok_or_else(|| anyhow!("缺少已读取的即时两点曲线"))
+    pub(super) fn curve_table(&self) -> Result<OemCurveTable> {
+        self.table
+            .ok_or_else(|| anyhow!("缺少已读取的即时固件曲线"))
     }
 }
 
@@ -75,19 +75,19 @@ pub(super) fn capture(
     let rpm_pairs = (custom && current.curve_kind == CurveKind::RpmTable)
         .then(|| super::rpm::checkpoint(hal).map(|snapshot| snapshot.pairs))
         .transpose()?;
-    let (package, fields, offset_raw) = hal.with_dchu(|io| {
+    let (table, fields, offset_raw) = hal.with_dchu(|io| {
         ensure!(
             io.read_fan_mode()? == current.current_mode,
             "EC 风扇档位已变化，请重新读取"
         );
-        let package = (custom && current.curve_kind == CurveKind::TwoPoint)
-            .then(|| read_two_point(io, hal.reviewed_dsdt))
+        let table = (custom && current.curve_kind == CurveKind::TwoPoint)
+            .then(|| io.read_fan_curve_table(hal.reviewed_dsdt))
             .transpose()?;
         let page = io.read_settings(4, 0, 256)?;
         let mut fields = [saved::MODE_OFFSET, saved::FAN_OFFSET]
             .map(|offset| Patch::new(offset, [page[offset]]))
             .to_vec();
-        if package.is_some() {
+        if table.is_some() {
             for (index, _) in current
                 .fans
                 .iter()
@@ -107,11 +107,11 @@ pub(super) fn capture(
             .offset_raw
             .map(|_| io.read_fan_offset(hal.reviewed_dsdt))
             .transpose()?;
-        Ok((package, fields, offset_raw))
+        Ok((table, fields, offset_raw))
     })?;
     Ok(FanCheckpoint {
         software: current.software.clone(),
-        package,
+        table,
         rpm_pairs,
         fields,
         mode: current.current_mode,
@@ -119,41 +119,24 @@ pub(super) fn capture(
     })
 }
 
-pub(super) fn read_two_point(io: &Dchu, reviewed_dsdt: bool) -> Result<[u8; 256]> {
-    let info = io.read_fan_info()?;
-    let bitmap = ccc_core::fan_sensors::fan_channels(&info)
-        .filter(|bits| bits & 8 == 0)
-        .ok_or_else(|| anyhow!("EC 两点曲线通道不明"))?;
-    io.read_fan_curve_package(reviewed_dsdt, &info, bitmap)
-}
-
-pub(super) fn write_two_point(io: &Dchu, reviewed_dsdt: bool, package: &[u8; 256]) -> Result<()> {
-    ensure!(reviewed_dsdt, "当前固件未确认 EC 两点曲线读写通道");
-    io.set_package(14, package)?;
-    ensure!(
-        read_two_point(io, reviewed_dsdt)? == *package,
-        "EC 两点曲线回读与目标不一致"
-    );
-    Ok(())
-}
-
-pub(super) fn edit_two_point(
+pub(super) fn edit_curve_table(
     hal: &Hal,
     before: &FanCheckpoint,
-    package: &[u8; 256],
+    table: &OemCurveTable,
     patches: &[Patch],
 ) -> Result<()> {
-    let original = before.two_point_package()?;
+    let original = before.curve_table()?;
     hal.with_dchu(|io| {
         super::require_custom_mode(io.read_fan_mode()?)?;
         let result = (|| -> Result<()> {
-            write_two_point(io, hal.reviewed_dsdt, package)?;
+            io.write_fan_curve_table(hal.reviewed_dsdt, table)?;
             super::require_custom_mode(io.read_fan_mode()?)?;
             settings::apply(io, 4, patches, None).map_err(anyhow::Error::msg)?;
             Ok(())
         })();
         if let Err(error) = result {
-            let recovery = write_two_point(io, hal.reviewed_dsdt, &original)
+            let recovery = io
+                .write_fan_curve_table(hal.reviewed_dsdt, &original)
                 .map_err(|error| format!("恢复即时曲线：{error:#}"));
             bail!(with_recovery(format!("{error:#}"), recovery));
         }
@@ -197,8 +180,11 @@ fn restore_hardware(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Vec<String>
     if let Some(pairs) = &before.rpm_pairs {
         record("十级 RPM 表", super::rpm::restore_pairs(io, pairs));
     }
-    if let Some(package) = &before.package {
-        record("两点曲线", write_two_point(io, hal.reviewed_dsdt, package));
+    if let Some(table) = &before.table {
+        record(
+            "固件曲线",
+            io.write_fan_curve_table(hal.reviewed_dsdt, table),
+        );
     }
     for field in &before.fields {
         let current = io.read_settings(4, field.offset as i32, field.data.len());
@@ -222,8 +208,32 @@ fn restore_hardware(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Vec<String>
             );
         }
     }
-    let mode = boost::ensure_fan_allowed_on(io, FanTarget::Firmware(before.mode))
-        .and_then(|()| io.restore_fan_mode(before.mode));
-    record("即时档位", mode);
+    record("即时风扇策略", restore_policy(hal, io, before));
+    if let Some(table) = &before.table {
+        record(
+            "复核即时固件曲线",
+            io.write_fan_curve_table(hal.reviewed_dsdt, table),
+        );
+    }
     errors
+}
+
+fn restore_policy(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Result<()> {
+    let automatic = super::is_silent_automatic(before.mode, hal.reviewed_dsdt, || {
+        before
+            .fields
+            .iter()
+            .any(|field| field.offset == saved::MODE_OFFSET && field.data == [FAN_MODE_AUTO])
+    });
+    let target = if automatic {
+        FAN_MODE_AUTO
+    } else {
+        before.mode
+    };
+    boost::ensure_fan_allowed_on(io, FanTarget::Firmware(target))?;
+    if automatic {
+        io.restore_automatic_policy()
+    } else {
+        io.restore_fan_mode(target)
+    }
 }

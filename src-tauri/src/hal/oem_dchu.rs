@@ -163,11 +163,9 @@ impl Dchu {
     }
 
     pub fn exchange_package(&self, command: i32, package: &[u8; 256]) -> Result<[u8; 256]> {
-        let exchange = self.set_data_ex.ok_or_else(|| {
-            anyhow!(ComponentUnavailable(
-                "OEM DLL 未提供双向包传输".into()
-            ))
-        })?;
+        let exchange = self
+            .set_data_ex
+            .ok_or_else(|| anyhow!(ComponentUnavailable("OEM DLL 未提供双向包传输".into())))?;
         let mut output = PacketOutput::new();
         let status = unsafe { exchange(command, package.as_ptr(), 256, output.bytes.as_mut_ptr()) };
         output.finish(status, command, "SetDCHU_DataEx")
@@ -219,8 +217,7 @@ impl Dchu {
     /// SetWMIPackage：256 字节整包写。
     pub fn set_package(&self, command: i32, package: &[u8; 256]) -> Result<()> {
         let status = unsafe { (self.set_data)(command, package.as_ptr(), 256) };
-        let expected = if command == 0x0e { 0x14 } else { command };
-        check_status(status, expected, &format!("SetWMIPackage(cmd={command})"))
+        check_status(status, command, &format!("SetWMIPackage(cmd={command})"))
     }
 
     /// WriteAppSettings(page, offset, data)。

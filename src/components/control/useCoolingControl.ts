@@ -100,11 +100,12 @@ function fanActions(profile: FanProfile | null, run: (action: () => Promise<OpRe
     setMode(mode: number) {
       const custom = mode === CUSTOM_FAN_MODE;
       if (!profile?.availableModes.includes(mode) || custom && (!profile.custom || profile.customBlockedReason)) return;
-      if (profile.software || mode !== profile.currentMode || custom && profile.custom?.pending) return run(() => setFanMode(mode));
+      if (profile.software || mode !== profile.selectedMode || custom && profile.custom?.pending) return run(() => setFanMode(mode));
     },
-    setOffset(offset: number) {
-      if (profile?.offsetBlockedReason === null && offset !== profile.offsetPct) {
-        return run(() => setFanOffset({ mode: profile.currentMode, slot: profile.offsetSlot }, offset));
+    setOffset(offset: number, allowModeChange: boolean) {
+      if (profile?.offsetBlockedReason === null && profile.offsetPct !== null && offset !== profile.offsetPct) {
+        const expected = { mode: profile.currentMode, slot: profile.offsetSlot, offsetPct: profile.offsetPct };
+        return run(() => setFanOffset(expected, offset, allowModeChange));
       }
     },
   };
