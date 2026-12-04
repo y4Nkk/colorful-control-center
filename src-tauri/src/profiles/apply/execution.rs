@@ -149,11 +149,7 @@ fn apply_controls(
             ),
         )?;
     }
-    if before.fan.is_some() && crate::profiles::model::fan_target(settings).is_some() {
-        guard(steps, review)?;
-        touched.fan = true;
-        apply_fan(hal, settings, steps, review)?;
-    }
+    apply_fan_targets(hal, settings, before, steps, touched, review)?;
     if !patches.is_empty() {
         guard(steps, review)?;
         touched.saved = true;
@@ -210,10 +206,41 @@ fn execute_mode(
     )
 }
 
+fn apply_fan_targets(
+    hal: &Hal,
+    settings: &ProfileSettings,
+    before: &Checkpoint,
+    steps: &mut Vec<ApplyStep>,
+    touched: &mut Touched,
+    review: ModeReview<'_>,
+) -> Result<()> {
+    if before.fan.is_some() && crate::profiles::model::fan_target(settings).is_some() {
+        guard(steps, review)?;
+        touched.fan = true;
+        apply_fan(hal, settings, steps, touched, review)?;
+    }
+    if let (Some(offset), Some(pct)) = (&before.offset, settings.fan_offset_pct) {
+        guard(steps, review)?;
+        let policy_applied = touched.mode
+            || touched.fan
+            || before
+                .options
+                .as_ref()
+                .and_then(|plan| plan.target_fan_mode())
+                .is_some();
+        let result = offset.execute(hal, pct, policy_applied).map(|checkpoint| {
+            touched.offset = Some(checkpoint);
+        });
+        stage(steps, "风扇加速偏移", result)?;
+    }
+    Ok(())
+}
+
 fn apply_fan(
     hal: &Hal,
     settings: &ProfileSettings,
     steps: &mut Vec<ApplyStep>,
+    touched: &mut Touched,
     review: ModeReview<'_>,
 ) -> Result<()> {
     guard(steps, review)?;
@@ -237,6 +264,7 @@ fn apply_fan(
     guard(steps, review)?;
     if let Some(curves) = &settings.fan_rpm_curves {
         stage(steps, "十级 RPM 曲线", fanctl::rpm::apply(hal, curves))?;
+        touched.rpm_applied = true;
     }
     guard(steps, review)?;
     if let Some(mode) = settings.fan_mode {

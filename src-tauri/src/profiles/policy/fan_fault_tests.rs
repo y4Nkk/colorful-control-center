@@ -61,6 +61,7 @@ fn restarted_startup_and_automatic_applications_preserve_unclean_faulted_and_inv
                     None,
                     None,
                     None,
+                    None,
                 )
                 .unwrap();
             assert!(!report.targets_applied);

@@ -40,6 +40,7 @@ pub(in crate::profiles) fn apply_automatic(
 struct Fresh {
     approval: Option<powerctl::mode::profile::ApprovalPreview>,
     mode: Option<powerctl::mode::Target>,
+    offset: Option<OffsetReview>,
     display: Option<display::profile::Review>,
     gpu_power: Option<crate::gpu_power::profile::Review>,
     graphics_mode: Option<crate::graphics_mode::profile::Review>,
@@ -59,10 +60,10 @@ impl Fresh {
             powerctl::mode::links::Context::native(hal, &gpu, &power_controller).session()?;
         let mux_controller = app.state::<crate::graphics_mode::Controller>();
         let mux_scope = mux_controller.scope()?;
-        let (approval, display, gpu_power, graphics_mode) = {
+        let ((approval, offset), display, gpu_power, graphics_mode) = {
             let _gate = hal.begin_write()?;
             (
-                crate::profiles::preview_authorization(&mode_session.context, &file.settings)?,
+                crate::profiles::preview::background(&mode_session.context, &file.settings)?,
                 file.settings
                     .display
                     .as_ref()
@@ -88,6 +89,7 @@ impl Fresh {
         Ok(Self {
             mode: approval.as_ref().map(|approval| approval.target.clone()),
             approval,
+            offset,
             display,
             gpu_power,
             graphics_mode,
@@ -118,6 +120,7 @@ fn begin_fresh(
         reviews.display.as_ref(),
         reviews.gpu_power.as_ref(),
         reviews.graphics_mode.as_ref(),
+        reviews.offset.as_ref(),
     )
 }
 
@@ -130,6 +133,7 @@ pub fn apply_preview(
     display: Option<&display::profile::Review>,
     gpu_power: Option<&crate::gpu_power::profile::Review>,
     graphics_mode: Option<&crate::graphics_mode::profile::Review>,
+    offset: Option<&OffsetReview>,
 ) -> Result<Application> {
     let dir = crate::profiles::profiles_dir(app)?;
     app.state::<Controller>().begin(
@@ -146,6 +150,7 @@ pub fn apply_preview(
         display,
         gpu_power,
         graphics_mode,
+        offset,
     )
 }
 pub fn keep(app: &tauri::AppHandle, id: u64) -> Result<Application> {

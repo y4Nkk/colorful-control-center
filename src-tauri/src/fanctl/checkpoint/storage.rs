@@ -14,6 +14,8 @@ pub(crate) struct StoredCheckpoint {
     #[serde(deserialize_with = "Option::deserialize")]
     rpm_pairs: Option<Vec<StoredPair>>,
     fields: Vec<StoredPatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    option_writes_mode: Option<bool>,
     mode: u8,
     #[serde(deserialize_with = "Option::deserialize")]
     offset_raw: Option<u8>,
@@ -54,11 +56,16 @@ impl FanCheckpoint {
                 })
                 .collect(),
             mode: self.mode,
+            option_writes_mode: self.option_writes_mode,
             offset_raw: self.offset_raw,
         }
     }
 }
 impl StoredCheckpoint {
+    pub(crate) fn covers_preset(&self) -> bool {
+        self.option_writes_mode.is_none()
+    }
+
     pub(crate) fn restore(&self) -> Result<FanCheckpoint> {
         super::super::validate_mode(self.mode)?;
         if self.curve_table.is_some() && self.rpm_pairs.is_some() {
@@ -78,12 +85,13 @@ impl StoredCheckpoint {
             .as_ref()
             .map(|pairs| parse_pairs(pairs))
             .transpose()?;
-        let fields = parse_fields(&self.fields)?;
+        let fields = parse_fields(&self.fields, self.option_writes_mode)?;
         Ok(FanCheckpoint {
             software: self.software.clone(),
             table: self.curve_table,
             rpm_pairs,
             fields,
+            option_writes_mode: self.option_writes_mode,
             mode: self.mode,
             offset_raw: self.offset_raw,
         })
@@ -116,12 +124,22 @@ fn parse_pairs(pairs: &[StoredPair]) -> Result<Vec<Pair>> {
         })
         .collect()
 }
-fn parse_fields(fields: &[StoredPatch]) -> Result<Vec<Patch>> {
+fn parse_fields(fields: &[StoredPatch], option_writes_mode: Option<bool>) -> Result<Vec<Patch>> {
     let quiet = super::saved::ENTERTAINMENT_QUIET_OFFSET;
-    let mut allowed = vec![(5, 1), (7, 1), (quiet, 1), (70, 8)];
-    for index in 0..3 {
-        let (duty, temp, slope) = ccc_core::fan::oem_page4_offsets(index);
-        allowed.extend([(duty, 4), (temp, 4), (slope, 6)]);
+    let mut allowed = vec![(5, 1)];
+    match option_writes_mode {
+        Some(false) => (),
+        Some(true) => {
+            allowed.push((quiet, 1));
+            allowed.extend((70..74).map(|slot| (slot, 1)));
+        }
+        None => {
+            allowed.extend([(7, 1), (quiet, 1), (70, 8)]);
+            for index in 0..3 {
+                let (duty, temp, slope) = ccc_core::fan::oem_page4_offsets(index);
+                allowed.extend([(duty, 4), (temp, 4), (slope, 6)]);
+            }
+        }
     }
     let mut seen = BTreeSet::new();
     let mut result = Vec::new();
@@ -134,7 +152,7 @@ fn parse_fields(fields: &[StoredPatch]) -> Result<Vec<Patch>> {
         }
         result.push(Patch::new(field.offset, field.data.clone()));
     }
-    if !seen.contains(&5) || !seen.contains(&7) {
+    if !seen.contains(&5) || option_writes_mode.is_none() && !seen.contains(&7) {
         bail!("风扇恢复字段不完整");
     }
     Ok(result)
@@ -146,6 +164,7 @@ mod tests {
     fn checkpoint() -> FanCheckpoint {
         FanCheckpoint {
             software: None,
+            option_writes_mode: None,
             table: Some([Some([7; 14]), None, None]),
             rpm_pairs: None,
             fields: vec![
@@ -163,6 +182,33 @@ mod tests {
         let bytes = serde_json::to_vec(&original.stored()).unwrap();
         let saved: StoredCheckpoint = serde_json::from_slice(&bytes).unwrap();
         assert!(saved.restore().unwrap() == original);
+    }
+    #[test]
+    fn option_snapshot_keeps_only_owned_slots_when_promoted_to_full_preset() {
+        let mut first = checkpoint();
+        first.option_writes_mode = Some(true);
+        first.fields = vec![Patch::new(5, [6]), Patch::new(72, [6]), Patch::new(9, [1])];
+        let mut next = checkpoint();
+        next.fields
+            .push(Patch::new(70, [0, 5, 0, 8, 10, 20, 30, 40]));
+        assert!(first.stored().restore().unwrap() == first);
+        assert!(!first.stored().covers_preset());
+        let mut invalid = first.stored();
+        invalid.fields.push(StoredPatch {
+            offset: 76,
+            data: vec![33],
+        });
+        assert!(invalid.restore().is_err());
+
+        first.remember_missing(&next);
+        assert!(first.stored().covers_preset());
+        assert!(first.stored().restore().unwrap() == first);
+        assert!(
+            first
+                .fields
+                .contains(&Patch::new(70, [0, 5, 6, 8, 10, 20, 30, 40]))
+        );
+        assert_eq!(first.entertainment_quiet(), Some(true));
     }
     #[test]
     fn rejects_unknown_fields_invalid_offsets_lengths_and_duplicate_slots() {

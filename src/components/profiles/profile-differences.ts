@@ -33,12 +33,15 @@ function entry<T>(label: string, before: T | null | undefined, target: T | null 
     note: note ?? (current === next ? "部分参数有变化" : undefined) }];
 }
 
-function performance(s: ProfileSettings, b: ProfileSettings | null) {
+function performance(s: ProfileSettings, b: ProfileSettings | null, offset: ManualProfilePreview["fanOffsetReview"]) {
   const defaultConfig = <T>(label: string, before: T | null | undefined, target: T | null) =>
     entry(label, before, target, savedConfig, undefined, readConfig);
   return [
     ...entry("风扇模式", b?.fanSoftwareCurves ? -1 : b?.fanMode, s.fanSoftwareCurves ? -1 : s.fanMode,
       value => value === -1 ? "软件曲线" : fanModeLabel(value)),
+    ...entry("风扇加速偏移", offset?.pct ?? b?.fanOffsetPct, s.fanOffsetPct, value => `${value}%`,
+      offset?.targetSlot != null && offset.targetSlot !== offset.slot ? `写入${mode(offset.targetSlot)}的风扇记忆槽`
+        : offset?.needsSave && offset.pct === s.fanOffsetPct ? "同步保存的偏移值" : undefined),
     ...defaultConfig("性能选项", b?.performanceOptions, s.performanceOptions),
     ...entry("持续功耗上限 · 保存值", b?.pl1W, s.pl1W, measure("W")),
     ...entry("短时功耗上限 · 保存值", b?.pl2W, s.pl2W, measure("W")),
@@ -106,5 +109,5 @@ function devices(s: ProfileSettings, b: ProfileSettings | null) {
 export function profileDifferences(settings: ProfileSettings, review: ManualProfilePreview | null, { includeMode = true } = {}) {
   const before = review?.before ?? null;
   const firmware = includeMode ? entry("原厂模式", before?.oemPowerMode, settings.oemPowerMode, mode) : [];
-  return [...firmware, ...performance(settings, before), ...display(settings, review), ...devices(settings, before)];
+  return [...firmware, ...performance(settings, before, review?.fanOffsetReview ?? null), ...display(settings, review), ...devices(settings, before)];
 }

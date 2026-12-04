@@ -170,6 +170,7 @@ pub(crate) fn apply(
             source: &source,
             file: &resolved.file,
             mode: expected_mode,
+            offset: None,
             display: expected_display,
             gpu_power: None,
             graphics_mode: None,

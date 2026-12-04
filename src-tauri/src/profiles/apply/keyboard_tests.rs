@@ -193,6 +193,7 @@ fn migrated_ordinary_light_bar_file_only_executes_the_remaining_lighting_options
             None,
             None,
             None,
+            None,
         )
         .unwrap();
     assert!(report.targets_applied);

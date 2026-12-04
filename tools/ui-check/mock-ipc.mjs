@@ -17,7 +17,7 @@ import { invokeLightBar } from "./mock-lightbar.mjs";
 import { invokeUsb } from "./mock-usb.mjs";
 import { invokeLan } from "./mock-lan.mjs";
 import { invokePlatform } from "./mock-platform-power.mjs";
-import { captureProfileDevices, captureProfilePower, captureProfileLighting, captureProfileInputs, profileFields, profileGroups, emptyProfileSettings } from "./mock-profile-capture.mjs";
+import { validateProfileFanOffset, captureProfileDevices, captureProfilePower, captureProfileLighting, captureProfileInputs, profileFields, profileGroups, emptyProfileSettings } from "./mock-profile-capture.mjs";
 import { invokeProfileStorage, profileFiles } from "./mock-profile-storage.mjs";
 import { builtinCatalog, requireBuiltinPower, builtinFile, previewBuiltinFixture } from "./mock-builtin-profiles.mjs";
 import { previewProfileMode, applyProfileMode, profileNodeStages } from "./mock-profile-mode.mjs";
@@ -25,7 +25,7 @@ import { profileDigest, backgroundProfileBinding, previewProfileAuthorization, i
 import { captureProfileLan, reviewProfileLan } from "./mock-profile-lan.mjs";
 import { captureProfileGraphicsMode, previewProfileGraphicsMode, applyProfileGraphicsMode, restoreProfileGraphicsMode } from "./mock-profile-mux.mjs";
 import { captureProfileGpuPower, previewProfileGpuPower, applyProfileGpuPower, commitProfileTargets } from "./mock-profile-gpu.mjs";
-import { previewProfileDisplay, previewManualProfile, profileApplicationSteps, recoverProfileDisplay, syncProfileApplication, beginProfileApplication, invokeProfileApplication } from "./mock-profile-application.mjs";
+import { previewProfileFanOffset, previewProfileDisplay, previewManualProfile, profileApplicationSteps, recoverProfileDisplay, syncProfileApplication, beginProfileApplication, invokeProfileApplication } from "./mock-profile-application.mjs";
 
 function fixtureData() {
   const settings = { ...emptyProfileSettings(), fanMode: 0 };
@@ -35,7 +35,7 @@ function fixtureData() {
       alwaysOnTop: false, startMinimized: false, closeOemOnStartup: true, startupPage: "dashboard", globalShortcut: "", runtimeLogLevel: "info", hardwareAcceleration: true },
     profile: { version: 1, name: "隔离档案", savedAtMs: 1, settings }, otherProfiles: [],
     fan: { software: null, curveKind: "twoPoint", rpmFans: [], availableModes: [0, 1, 6], fanCount: 1,
-      customSupported: true, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, warnings: ["隔离风扇诊断"], safetyStatus: "已读取", blockedReason: null,
+      customSupported: true, curveReadError: null, currentMode: 0, offsetPct: 0, offsetBlockedReason: null, warnings: ["隔离风扇诊断"], safetyStatus: "已读取", blockedReason: null,
       fans: [{ id: "cpu", present: true, t1: 30, d1Pct: 20, t2: 60, d2Pct: 50, t3: 90, d3Pct: 99, t4: 100, d4Pct: 100 }] },
     power: { pl1W: 65, pl2W: 100, plTimeS: 28, coreOffsetMv: 0, gtOffsetMv: 0, defaultPl1W: 65, defaultPl2W: 100,
       defaultCoreOffsetMv: 0, msrRuntimeAvailable: true, msrRuntimeError: null, runtimeWarnings: [], warnings: ["隔离功耗诊断"],
@@ -150,40 +150,47 @@ function installIpc() {
         case "read_fan_profile": return structuredClone(fanView(data));
         case "save_custom_fan_curves": {
           const custom = fanView(data).custom;
-          if (args.expectedRevision !== custom?.revision) return { ok: false, message: "风扇曲线配置已变化，请重新打开编辑" };
+          if (!custom || args.expectedRevision !== custom.revision) return { ok: false, message: "风扇曲线配置已变化，请重新打开编辑" };
           if (data.fanWriteFault === command) return { ok: false, message: "隔离曲线保存失败" };
           const { kind, curves } = args.changes;
-          data.customFanCurves = { kind, curves: { ...(custom.saved?.kind === kind ? custom.saved.curves : {}), ...curves } };
+          data.customFanCurves = { kind, curves: { ...(data.customFanCurves?.kind === kind ? data.customFanCurves.curves : {}), ...curves } };
           return { ok: true, message: "自定义曲线已保存" };
         }
         case "set_fan_mode": {
-          if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
-          if (!data.fan.availableModes.includes(args.mode)) return { ok: false, message: "风扇模式不可用" };
-          const fan = fanProfile(data);
+          const request = args.request;
+          if (!request || Object.keys(request).sort().join(",") !== "customRevision,expectedRevision,mode")
+            throw new Error("风扇档位请求缺少预览来源或含未知字段");
+          const { mode, expectedRevision, customRevision } = request;
+          const fan = fanView(data);
+          if (fan.modeRevision !== expectedRevision) return { ok: false, message: "风扇控制来源已变化，请重新选择档位" };
+          if (!data.fan.availableModes.includes(mode)) return { ok: false, message: "风扇模式不可用" };
           if (fan.blockedReason) return { ok: false, message: fan.blockedReason };
-          if (args.mode === 6 && fan.customBlockedReason) return { ok: false, message: fan.customBlockedReason };
-          if (args.mode === 8 && fan.customBlockedReason) return { ok: false, message: "风扇加速与寂静模式不能同时开启" };
-          if (args.mode === 6 && data.customFanCurves) applyFanTargets(data, data.customFanCurves);
-          data.fan.currentMode = args.mode === 0 && data.fanReportsSilentOnAuto ? 2 : args.mode;
+          if (mode === 6 && fan.customBlockedReason) return { ok: false, message: fan.customBlockedReason };
+          if (mode === 6 ? !fan.custom || customRevision !== fan.custom.revision : customRevision !== null)
+            return { ok: false, message: "风扇曲线配置已变化，请重新选择自定义档位" };
+          if (mode === 8 && fan.customBlockedReason && !fan.curveReadError) return { ok: false, message: "风扇加速与寂静模式不能同时开启" };
+          if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
+          if (mode === 6 && fan.custom.saved) {
+            applyFanTargets(data, fan.custom.saved);
+            if (fan.curveKind === "rpmTable")
+              (data.appliedRpmCurves ??= {})[data.performanceOptions.currentMode] = structuredClone(fan.custom.saved.curves);
+          }
+          data.fan.currentMode = mode === 0 && data.fanReportsSilentOnAuto ? 2 : mode;
           data.fan.software = null;
-          if (data.performanceOptions.currentMode === 2 && data.performanceFanMode !== null) data.performanceFanMode = args.mode === 1 ? 0 : args.mode;
+          if (data.performanceOptions.currentMode === 2 && data.performanceFanMode !== null) data.performanceFanMode = mode === 1 ? 0 : mode;
           return { ok: true, message: "风扇模式已写入" };
         }
         case "set_fan_offset": {
+          const { expected, pct } = args.request;
           const fan = fanProfile(data);
           if (fan.offsetBlockedReason) return { ok: false, message: fan.offsetBlockedReason };
-          if (fan.currentMode !== args.expected.mode) return { ok: false, message: "风扇档位已变化，请重新调整" };
-          if (fan.offsetSlot !== args.expected.slot) return { ok: false, message: "风扇偏移记忆槽已变化，请重新调整" };
-          if (fan.offsetPct !== args.expected.offsetPct) return { ok: false, message: "风扇偏移已变化，请重新调整" };
+          if (fan.currentMode !== expected.mode) return { ok: false, message: "风扇档位已变化，请重新调整" };
+          if (fan.offsetSlot !== expected.slot) return { ok: false, message: "风扇偏移记忆槽已变化，请重新调整" };
+          if (fan.offsetPct !== expected.offsetPct) return { ok: false, message: "风扇偏移已变化，请重新调整" };
           if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
-          const raisesQuiet = fan.currentMode === 8 && args.pct > fan.offsetPct;
-          if (args.allowModeChange && !raisesQuiet) return { ok: false, message: "当前风扇状态不适用寂静提速，请重新调整" };
-          if (raisesQuiet && data.quietOffsetLimited) {
-            if (!args.allowModeChange) return { ok: false, message: "寂静模式下未确认风扇提速，已恢复写入前状态" };
-            data.fan.currentMode = data.fanReportsSilentOnAuto ? 2 : 0;
-            if (data.performanceOptions.currentMode === 2 && data.performanceFanMode !== null) data.performanceFanMode = 0;
-          }
-          data.fan.offsetPct = args.pct;
+          data.fan.offsetPct = pct;
+          data.fanSavedOffset = pct;
+          if (fan.offsetSlot !== null) (data.fanSavedOffsets ??= {})[fan.offsetSlot] = pct;
           return { ok: true, message: "风扇偏移已写入" };
         }
         case "read_power_profile": return structuredClone(data.power);
@@ -408,13 +415,13 @@ async function invokeSoftware(data, command, args) {
         legacy: args.restore ? data.autostartInitial.legacy : false, canRestore: !args.restore };
       return structuredClone(data.autostart);
     }
-    case "get_backend_info": return { name: "Isolated UI", version: "1.0.1" };
+    case "get_backend_info": return { name: "Isolated UI", version: data.backendVersion ?? "1.0.1" };
     case "list_profiles": case "load_profile": case "preview_profile_import":
     case "save_profile": case "export_profile": case "delete_profile": return invokeProfileStorage(data, command, args);
     case "preview_profile_application": return previewManualProfile(data, args.settings);
     case "read_builtin_profiles": return builtinCatalog(data);
     case "preview_builtin_profile": return previewBuiltinFixture(data, args.request);
-    case "apply_builtin_profile": return beginProfileApplication(data, { ...args, expectedGpuPower: null, expectedGraphicsMode: null }, args.request);
+    case "apply_builtin_profile": return beginProfileApplication(data, { ...args, expectedFanOffset: null, expectedGpuPower: null, expectedGraphicsMode: null }, args.request);
     case "preview_profile_authorization": return previewProfileAuthorization(data, args.settings);
     case "capture_profile_settings": return captureProfileDevices(data, args.groups);
     case "apply_profile": case "preview_profile_display": case "preview_profile_graphics_mode": case "preview_profile_gpu_power": case "read_profile_application":
@@ -444,4 +451,4 @@ function hardwareSnapshot(data) {
       tempC: 45, utilizationPct: 30, memoryUsedPct: 12.5, memTotalMb: 8000, graphicsClockMhz: 1800,
       memoryClockMhz: null, powerDrawW: null, powerLimitW: null, cudaCores: null, memoryBusWidthBits: null } : null };
 }
-export const MOCK_IPC = `(() => {${[invokePowerBudget, powerBudgetFixture, invokeAirplane, modeGpuReview, appliesPerformanceOptions, optionCommand, entertainmentCommand, modePreviewTarget, rememberMode, applyModeFan, applyModeGpu, invokeSupplyMode, profileDigest, backgroundProfileBinding, previewProfileAuthorization, invokeStartup, initPowerPolicy, savePowerPolicy, invokePowerPolicy, fixtureData, installHardwareMonitoring, installIpc, invokeTouchpad, applyTouchpadTarget, applyProfileTouchpad, invokeMicrophones, applyMicrophoneTarget, applyProfileMicrophones, invokeLightingOptions, applyProfileLightingOptions, invokeLighting, invokeCalibration, invokeEnergy, invokeBattery, applyFanTargets, applyPerformanceOptions, invokePerformance, invokeDisplay, invokeAutoRefresh, invokeGraphics, invokeSoftware, invokePlatform, hardwareSnapshot, fanProfile, fanView, invokeKeymap, batteryThresholdFixture, restoreBatteryThresholdFixture, lowBatteryBrightnessFixture, restoreLowBatteryBrightnessFixture, restorePdEventFixture, dismissColdWarningFixture, acknowledgeNavigationFixture, gpuTurboFixture, initializeHotkeys, invokeHotkeys, invokeLightBar, invokeUsb, invokeLan, invokeMultiZone, captureMultiZone, applyProfileMultiZone, profileFields, profileGroups, emptyProfileSettings, captureProfileDevices, captureProfilePower, captureProfileLighting, captureProfileInputs, profileFiles, invokeProfileStorage, captureProfileGraphicsMode, previewProfileGraphicsMode, applyProfileGraphicsMode, restoreProfileGraphicsMode, captureProfileGpuPower, previewProfileGpuPower, applyProfileGpuPower, commitProfileTargets, profileNodeStages, previewProfileMode, applyProfileMode, captureProfileLan, reviewProfileLan, previewProfileDisplay, previewManualProfile, profileApplicationSteps, recoverProfileDisplay, syncProfileApplication, beginProfileApplication, invokeProfileApplication, builtinCatalog, requireBuiltinPower, builtinFile, previewBuiltinFixture, restoreBatteryAlertFixture, stopHotkeysFixture].map(fn => fn.toString()).join("\n")}; fixtureData(); installIpc();})();`;
+export const MOCK_IPC = `(() => {${[invokePowerBudget, powerBudgetFixture, invokeAirplane, modeGpuReview, appliesPerformanceOptions, optionCommand, entertainmentCommand, modePreviewTarget, rememberMode, applyModeFan, applyModeGpu, invokeSupplyMode, profileDigest, backgroundProfileBinding, previewProfileAuthorization, invokeStartup, initPowerPolicy, savePowerPolicy, invokePowerPolicy, fixtureData, installHardwareMonitoring, installIpc, invokeTouchpad, applyTouchpadTarget, applyProfileTouchpad, invokeMicrophones, applyMicrophoneTarget, applyProfileMicrophones, invokeLightingOptions, applyProfileLightingOptions, invokeLighting, invokeCalibration, invokeEnergy, invokeBattery, applyFanTargets, applyPerformanceOptions, invokePerformance, invokeDisplay, invokeAutoRefresh, invokeGraphics, invokeSoftware, invokePlatform, hardwareSnapshot, fanProfile, fanView, invokeKeymap, batteryThresholdFixture, restoreBatteryThresholdFixture, lowBatteryBrightnessFixture, restoreLowBatteryBrightnessFixture, restorePdEventFixture, dismissColdWarningFixture, acknowledgeNavigationFixture, gpuTurboFixture, initializeHotkeys, invokeHotkeys, invokeLightBar, invokeUsb, invokeLan, invokeMultiZone, captureMultiZone, applyProfileMultiZone, validateProfileFanOffset, profileFields, profileGroups, emptyProfileSettings, captureProfileDevices, captureProfilePower, captureProfileLighting, captureProfileInputs, profileFiles, invokeProfileStorage, captureProfileGraphicsMode, previewProfileGraphicsMode, applyProfileGraphicsMode, restoreProfileGraphicsMode, captureProfileGpuPower, previewProfileGpuPower, applyProfileGpuPower, commitProfileTargets, profileNodeStages, previewProfileMode, applyProfileMode, captureProfileLan, reviewProfileLan, previewProfileFanOffset, previewProfileDisplay, previewManualProfile, profileApplicationSteps, recoverProfileDisplay, syncProfileApplication, beginProfileApplication, invokeProfileApplication, builtinCatalog, requireBuiltinPower, builtinFile, previewBuiltinFixture, restoreBatteryAlertFixture, stopHotkeysFixture].map(fn => fn.toString()).join("\n")}; fixtureData(); installIpc();})();`;

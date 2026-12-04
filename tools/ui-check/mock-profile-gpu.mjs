@@ -43,6 +43,7 @@ export async function commitProfileTargets(data, settings) {
   const before = structuredClone({ devices: data.gpuPower.devices, gpu: data.gpu, software: data.fan.software, graphicsMode: data.graphicsMode, multiZone: data.multiZone, lightingOptions: data.lightingOptions, microphones: data.microphones ?? invokeMicrophones(data, "read_microphones", {}), touchpad: data.touchpad ?? invokeTouchpad(data, "read_touchpad", {}) });
   let multiZoneApplied = false, optionsApplied = false, microphonesApplied = false, touchpadApplied = false;
   const modeBefore = structuredClone({ energy: data.modeEnergy, ac: data.acMode, options: data.performanceOptions, clocks: data.modeGpuCurrent });
+  const fanBefore = structuredClone({ fan: data.fan, saved: data.fanSavedOffset, slots: data.fanSavedOffsets });
   let modeApplied = false;
   try {
     if (settings.oemPowerMode !== null) {
@@ -50,6 +51,13 @@ export async function commitProfileTargets(data, settings) {
       applyProfileMode(data, expected);
       modeApplied = true;
       if (settings.performanceOptions) data.performanceOptions.current = structuredClone(settings.performanceOptions);
+    }
+    if (settings.fanMode != null) Object.assign(data.fan, { currentMode: settings.fanMode, software: null });
+    if (settings.fanOffsetPct != null) {
+      const fan = fanProfile(data);
+      if (fan.offsetBlockedReason || data.fanWriteFault === "set_fan_offset") throw new Error(fan.offsetBlockedReason ?? "隔离风扇写入失败");
+      data.fan.offsetPct = data.fanSavedOffset = settings.fanOffsetPct;
+      if (fan.offsetSlot != null) (data.fanSavedOffsets ??= {})[fan.offsetSlot] = settings.fanOffsetPct;
     }
     microphonesApplied = applyProfileMicrophones(data, settings);
     touchpadApplied = applyProfileTouchpad(data, settings);
@@ -85,6 +93,12 @@ export async function commitProfileTargets(data, settings) {
     data.profileApplication.steps.push({ step: "恢复本次麦克风状态", ok: true, message: "已恢复本次前态" });
   }
   if (!data.profileApplication.targetsApplied) restoreProfileGraphicsMode(data, before.graphicsMode);
+  if (!data.profileApplication.targetsApplied && (modeApplied || settings.fanMode != null || settings.fanOffsetPct != null)) {
+    data.fan = fanBefore.fan;
+    data.fanSavedOffset = fanBefore.saved;
+    data.fanSavedOffsets = fanBefore.slots;
+    data.profileApplication.steps.push({ step: "恢复风扇", ok: true, message: "已恢复本次前态" });
+  }
   if (!data.profileApplication.targetsApplied && (settings.gpuPower || modeApplied)) {
     data.gpuPower.devices = before.devices; data.gpu = before.gpu; data.fan.software = before.software;
     data.profileApplication.steps.push({ step: "恢复本次独显状态", ok: true, message: "已恢复本次前态" });

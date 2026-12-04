@@ -56,7 +56,7 @@ fn explicit_automatic_policy_can_follow_a_confirmed_turbo_handoff() {
     let handed_off = fanctl::handoff_for_turbo(&f.hal, &mut attempted).unwrap();
     assert!(handed_off && attempted);
     let policy = fanctl::ModePolicy::explicit(0, 0, None);
-    fanctl::apply_preset_policy(&f.hal, policy, handed_off).unwrap();
+    fanctl::apply_preset_policy(&f.hal, 3, policy, handed_off).unwrap();
     let profile = fanctl::read_profile(&f.hal).unwrap();
     assert_eq!((profile.current_mode, profile.selected_mode), (2, 0));
 }

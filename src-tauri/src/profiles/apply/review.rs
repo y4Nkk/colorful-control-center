@@ -6,6 +6,7 @@ use crate::display::profile::Review;
 pub(crate) struct ManualPreview {
     pub before: Option<ProfileSettings>,
     pub mode_target: Option<powerctl::mode::Target>,
+    pub fan_offset_review: Option<fan_offset::OffsetReview>,
     pub display_review: Option<Review>,
     pub gpu_power_review: Option<crate::gpu_power::profile::Review>,
     pub graphics_mode_review: Option<crate::graphics_mode::profile::Review>,
@@ -19,16 +20,24 @@ pub(crate) fn preview_manual(
     settings: &ProfileSettings,
 ) -> Result<ManualPreview> {
     crate::profiles::validate(settings)?;
-    let current = crate::profiles::capture::compare_current(hal, gpu, devices, settings).ok();
+    let mut current = crate::profiles::capture::compare_current(hal, gpu, devices, settings).ok();
     let prepared = (|| {
         let mut scopes = devices.scopes(hal, gpu)?;
         let _gate = hal.begin_write()?;
         preflight(hal, gpu, settings, &mut scopes, None).map(|(checkpoint, _)| checkpoint)
     })();
+    if let Ok(checkpoint) = &prepared
+        && let Some(offset) = checkpoint.offset
+    {
+        current
+            .get_or_insert_with(ProfileSettings::default)
+            .fan_offset_pct = Some(offset.pct);
+    }
     match prepared {
         Ok(checkpoint) => Ok(ManualPreview {
             before: current,
             mode_target: checkpoint.mode.map(|plan| plan.target),
+            fan_offset_review: checkpoint.offset,
             display_review: checkpoint.display,
             gpu_power_review: checkpoint.graphics.power,
             graphics_mode_review: checkpoint.mux,
@@ -37,6 +46,7 @@ pub(crate) fn preview_manual(
         Err(error) => Ok(ManualPreview {
             before: current,
             mode_target: None,
+            fan_offset_review: None,
             display_review: None,
             gpu_power_review: None,
             graphics_mode_review: None,
@@ -51,6 +61,7 @@ pub(in crate::profiles) struct Reviewed<'a> {
     pub source: &'a super::super::application::Source,
     pub file: &'a super::super::ProfileFile,
     pub mode: Option<&'a powerctl::mode::Target>,
+    pub offset: Option<&'a fan_offset::OffsetReview>,
     pub display: Option<&'a Review>,
     pub gpu_power: Option<&'a crate::gpu_power::profile::Review>,
     pub graphics_mode: Option<&'a crate::graphics_mode::profile::Review>,
@@ -60,6 +71,7 @@ impl Reviewed<'_> {
         ModeReview::Confirmed {
             permission: self.permission,
             mode: self.mode,
+            offset: self.offset,
             source: Some((self.source, self.file)),
             display: self.display,
             gpu_power: self.gpu_power,

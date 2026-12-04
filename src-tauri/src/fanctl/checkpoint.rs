@@ -18,6 +18,7 @@ pub struct FanCheckpoint {
     table: Option<OemCurveTable>,
     rpm_pairs: Option<Vec<ccc_core::rpm::Pair>>,
     fields: Vec<Patch>,
+    option_writes_mode: Option<bool>,
     mode: u8,
     offset_raw: Option<u8>,
 }
@@ -56,6 +57,40 @@ impl FanCheckpoint {
                 .filter(|patch| patch.offset >= 16)
                 .ne(other.fields.iter().filter(|patch| patch.offset >= 16))
     }
+    fn owned_fields(&self) -> &[Patch] {
+        // 纯 DTT 读取基础模式以识别自动策略，保存字段仍由原功能管理。
+        if self.option_writes_mode == Some(false) {
+            &[]
+        } else {
+            &self.fields
+        }
+    }
+
+    pub(crate) fn remember_missing(&mut self, later: &Self) {
+        if self.option_writes_mode.is_none() {
+            if let Some(enabled) = later.entertainment_quiet() {
+                self.remember_entertainment_quiet(enabled);
+            }
+            return;
+        }
+        let mut fields = later.fields.clone();
+        for prior in self.owned_fields() {
+            if let Some(enclosing) = fields.iter_mut().find(|f| {
+                f.offset <= prior.offset
+                    && prior.offset + prior.data.len() <= f.offset + f.data.len()
+            }) {
+                let start = prior.offset - enclosing.offset;
+                enclosing.data[start..start + prior.data.len()].copy_from_slice(&prior.data);
+            } else {
+                fields.push(prior.clone());
+            }
+        }
+        self.fields = fields;
+        self.option_writes_mode = later
+            .option_writes_mode
+            .map(|writes| writes || self.option_writes_mode == Some(true));
+    }
+
     pub(super) fn curve_table(&self) -> Result<OemCurveTable> {
         self.table
             .ok_or_else(|| anyhow!("缺少已读取的即时固件曲线"))
@@ -63,13 +98,31 @@ impl FanCheckpoint {
 }
 
 pub fn checkpoint(hal: &Hal, include_curve: bool) -> Result<FanCheckpoint> {
-    capture(hal, &super::read_profile(hal)?, include_curve)
+    capture(hal, &super::read_firmware_profile(hal)?, include_curve)
 }
 
 pub(super) fn capture(
     hal: &Hal,
     current: &FanProfile,
     include_curve: bool,
+) -> Result<FanCheckpoint> {
+    capture_hardware(hal, current, include_curve, None)
+}
+
+pub(crate) fn checkpoint_for_options(
+    hal: &Hal,
+    power_mode: u8,
+    changes_fan: bool,
+) -> Result<FanCheckpoint> {
+    let current = super::read_firmware_profile(hal)?;
+    capture_hardware(hal, &current, true, Some((power_mode, changes_fan)))
+}
+
+fn capture_hardware(
+    hal: &Hal,
+    current: &FanProfile,
+    include_curve: bool,
+    option: Option<(u8, bool)>,
 ) -> Result<FanCheckpoint> {
     let custom = include_curve && current.custom_supported;
     let rpm_pairs = (custom && current.curve_kind == CurveKind::RpmTable)
@@ -83,26 +136,20 @@ pub(super) fn capture(
         let table = (custom && current.curve_kind == CurveKind::TwoPoint)
             .then(|| io.read_fan_curve_table(hal.reviewed_dsdt))
             .transpose()?;
-        let page = io.read_settings(4, 0, 256)?;
-        let mut fields = [saved::MODE_OFFSET, saved::FAN_OFFSET]
-            .map(|offset| Patch::new(offset, [page[offset]]))
-            .to_vec();
-        if table.is_some() {
-            for (index, _) in current
-                .fans
-                .iter()
-                .enumerate()
-                .filter(|(_, fan)| fan.present)
-            {
-                let (duty, temp, slope) = oem_page4_offsets(index);
-                fields.extend([
-                    Patch::new(duty, page[duty..duty + 4].to_vec()),
-                    Patch::new(temp, page[temp..temp + 4].to_vec()),
-                    Patch::new(slope, page[slope..slope + 6].to_vec()),
-                ]);
+        let fields = if let Some((power_mode, changes_fan)) = option {
+            super::ensure_preset(io, power_mode)?;
+            let mut fields = vec![Patch::new(
+                saved::MODE_OFFSET,
+                io.read_settings(4, saved::MODE_OFFSET as i32, 1)?,
+            )];
+            if changes_fan && let Some(slot) = super::preset_slot(io, power_mode)? {
+                let offset = saved::MODE_SLOTS_OFFSET + slot;
+                fields.push(Patch::new(offset, io.read_settings(4, offset as i32, 1)?));
             }
-        }
-        fields.extend(saved::capture_slots(io)?);
+            fields
+        } else {
+            full_settings(io, current, table.is_some())?
+        };
         let offset_raw = current
             .offset_raw
             .map(|_| io.read_fan_offset(hal.reviewed_dsdt))
@@ -110,33 +157,62 @@ pub(super) fn capture(
         Ok((table, fields, offset_raw))
     })?;
     Ok(FanCheckpoint {
-        software: current.software.clone(),
+        software: software::read_for_handoff(hal)?,
         table,
         rpm_pairs,
         fields,
+        option_writes_mode: option.map(|(_, changes_fan)| changes_fan),
         mode: current.current_mode,
         offset_raw,
     })
 }
 
+fn full_settings(io: &Dchu, current: &FanProfile, two_point: bool) -> Result<Vec<Patch>> {
+    let page = io.read_settings(4, 0, 256)?;
+    let mut fields = [saved::MODE_OFFSET, saved::FAN_OFFSET]
+        .map(|offset| Patch::new(offset, [page[offset]]))
+        .to_vec();
+    if two_point {
+        for (index, _) in current
+            .fans
+            .iter()
+            .enumerate()
+            .filter(|(_, fan)| fan.present)
+        {
+            let (duty, temp, slope) = oem_page4_offsets(index);
+            fields.extend([
+                Patch::new(duty, page[duty..duty + 4].to_vec()),
+                Patch::new(temp, page[temp..temp + 4].to_vec()),
+                Patch::new(slope, page[slope..slope + 6].to_vec()),
+            ]);
+        }
+    }
+    fields.extend(saved::capture_slots(io)?);
+    Ok(fields)
+}
+
 pub(super) fn edit_curve_table(
     hal: &Hal,
+    power_mode: u8,
     before: &FanCheckpoint,
     table: &OemCurveTable,
     patches: &[Patch],
 ) -> Result<()> {
     let original = before.curve_table()?;
     hal.with_dchu(|io| {
+        let check = || super::ensure_preset(io, power_mode);
+        check()?;
         super::require_custom_mode(io.read_fan_mode()?)?;
         let result = (|| -> Result<()> {
             io.write_fan_curve_table(hal.reviewed_dsdt, table)?;
+            check()?;
             super::require_custom_mode(io.read_fan_mode()?)?;
             settings::apply(io, 4, patches, None).map_err(anyhow::Error::msg)?;
-            Ok(())
+            check()
         })();
         if let Err(error) = result {
-            let recovery = io
-                .write_fan_curve_table(hal.reviewed_dsdt, &original)
+            let recovery = check()
+                .and_then(|()| io.write_fan_curve_table(hal.reviewed_dsdt, &original))
                 .map_err(|error| format!("恢复即时曲线：{error:#}"));
             bail!(with_recovery(format!("{error:#}"), recovery));
         }
@@ -146,12 +222,27 @@ pub(super) fn edit_curve_table(
 
 pub(super) fn transact(
     hal: &Hal,
+    power_mode: u8,
     before: &FanCheckpoint,
     attempt: impl FnOnce(&Dchu) -> Result<()>,
 ) -> Result<()> {
+    hal.with_dchu(|io| {
+        super::ensure_preset(io, power_mode)?;
+        ensure!(
+            io.read_fan_mode()? == before.mode,
+            "EC 风扇档位已变化，请重新读取"
+        );
+        Ok(())
+    })?;
     software::stop_safely(hal)?;
-    if let Err(error) = hal.with_dchu(attempt) {
-        let recovery = restore_checkpoint(hal, before).map_err(|error| format!("{error:#}"));
+    if let Err(error) = hal.with_dchu(|io| {
+        super::ensure_preset(io, power_mode)?;
+        attempt(io)
+    }) {
+        let recovery = hal
+            .with_dchu(|io| super::ensure_preset(io, power_mode))
+            .and_then(|()| restore_checkpoint(hal, before))
+            .map_err(|error| format!("{error:#}"));
         bail!(with_recovery(format!("{error:#}"), recovery));
     }
     Ok(())
@@ -172,66 +263,179 @@ pub fn restore_checkpoint(hal: &Hal, before: &FanCheckpoint) -> Result<()> {
 
 fn restore_hardware(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Vec<String> {
     let mut errors = Vec::new();
-    let mut record = |label: &str, result: Result<()>| {
-        if let Err(error) = result {
-            errors.push(format!("{label}：{error:#}"));
+    record_error(&mut errors, "即时风扇策略", restore_policy(hal, io, before));
+    if let Err(error) = restore_values(hal, io, before, &mut errors, || Ok(())) {
+        errors.push(format!("{error:#}"));
+    }
+    errors
+}
+
+pub(crate) fn preserve_after_mode_command(
+    hal: &Hal,
+    power_mode: u8,
+    before: &FanCheckpoint,
+) -> Result<()> {
+    hal.with_dchu(|io| {
+        let check = || super::ensure_preset(io, power_mode);
+        check()?;
+        let (mode, automatic) = original_policy(hal, before);
+        if !io.observe_fan_policy(mode, automatic)? {
+            check()?;
+            restore_policy(hal, io, before)?;
         }
-    };
+        let mut errors = Vec::new();
+        restore_values(hal, io, before, &mut errors, check)?;
+        ensure!(errors.is_empty(), "{}", errors.join("；"));
+        check()
+    })
+}
+
+fn restore_values(
+    hal: &Hal,
+    io: &Dchu,
+    before: &FanCheckpoint,
+    errors: &mut Vec<String>,
+    check: impl Fn() -> Result<()>,
+) -> Result<()> {
+    restore_curves(hal, io, before, errors, &check)?;
+    errors.extend(restore_settings_and_offset(
+        io,
+        hal.reviewed_dsdt,
+        before.owned_fields(),
+        before.offset_raw,
+        &check,
+    ));
+    check()?;
+    let (mode, automatic) = original_policy(hal, before);
+    record_error(
+        errors,
+        "复核即时风扇策略",
+        io.read_fan_mode().and_then(|actual| {
+            ensure!(
+                actual == mode || automatic && actual == super::FAN_MODE_FIRMWARE_SILENT,
+                "恢复后风扇档位为 {actual}，原策略为 {mode}"
+            );
+            Ok(())
+        }),
+    );
+    Ok(())
+}
+
+pub(crate) fn preserve_option_values(
+    hal: &Hal,
+    power_mode: u8,
+    before: &FanCheckpoint,
+) -> Result<()> {
+    hal.with_dchu(|io| {
+        let check = || super::ensure_preset(io, power_mode);
+        let mut errors = Vec::new();
+        restore_curves(hal, io, before, &mut errors, &check)?;
+        errors.extend(restore_settings_and_offset(
+            io,
+            hal.reviewed_dsdt,
+            &[],
+            before.offset_raw,
+            check,
+        ));
+        ensure!(errors.is_empty(), "{}", errors.join("；"));
+        check()
+    })
+}
+
+fn restore_curves(
+    hal: &Hal,
+    io: &Dchu,
+    before: &FanCheckpoint,
+    errors: &mut Vec<String>,
+    check: &impl Fn() -> Result<()>,
+) -> Result<()> {
     if let Some(pairs) = &before.rpm_pairs {
-        record("十级 RPM 表", super::rpm::restore_pairs(io, pairs));
+        check()?;
+        record_error(errors, "十级 RPM 表", super::rpm::restore_pairs(io, pairs));
     }
     if let Some(table) = &before.table {
-        record(
+        check()?;
+        record_error(
+            errors,
             "固件曲线",
             io.write_fan_curve_table(hal.reviewed_dsdt, table),
         );
     }
-    for field in &before.fields {
+    Ok(())
+}
+
+pub(super) fn restore_settings_and_offset(
+    io: &Dchu,
+    reviewed_dsdt: bool,
+    fields: &[Patch],
+    offset: Option<u8>,
+    check: impl Fn() -> Result<()>,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for field in fields {
+        if let Err(error) = check() {
+            errors.push(format!("{error:#}"));
+            return errors;
+        }
         let current = io.read_settings(4, field.offset as i32, field.data.len());
         if current.is_ok_and(|data| data == field.data) {
             continue;
         }
-        record(
+        record_error(
+            &mut errors,
             &format!("保存字段 {}", field.offset),
             settings::write_verified(io, 4, std::slice::from_ref(field), None)
                 .map_err(anyhow::Error::msg),
         );
     }
-    if let Some(offset) = before.offset_raw {
-        if !io
-            .read_fan_offset(hal.reviewed_dsdt)
-            .is_ok_and(|raw| raw == offset)
-        {
-            record(
-                "即时偏移",
-                io.set_fan_offset_verified(hal.reviewed_dsdt, offset),
-            );
-        }
+    if let Err(error) = check() {
+        errors.push(format!("{error:#}"));
+        return errors;
     }
-    record("即时风扇策略", restore_policy(hal, io, before));
-    if let Some(table) = &before.table {
-        record(
-            "复核即时固件曲线",
-            io.write_fan_curve_table(hal.reviewed_dsdt, table),
+    if let Some(offset) = offset
+        && !io
+            .read_fan_offset(reviewed_dsdt)
+            .is_ok_and(|raw| raw == offset)
+    {
+        record_error(
+            &mut errors,
+            "即时偏移",
+            io.set_fan_offset_verified(reviewed_dsdt, offset),
         );
     }
     errors
 }
 
-fn restore_policy(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Result<()> {
-    let automatic = super::is_silent_automatic(before.mode, hal.reviewed_dsdt, || {
-        before
+fn record_error(errors: &mut Vec<String>, label: &str, result: Result<()>) {
+    if let Err(error) = result {
+        errors.push(format!("{label}：{error:#}"));
+    }
+}
+
+fn original_policy(hal: &Hal, before: &FanCheckpoint) -> (u8, bool) {
+    let automatic = hal.reviewed_dsdt
+        && matches!(before.mode, FAN_MODE_AUTO | super::FAN_MODE_FIRMWARE_SILENT)
+        && before
             .fields
             .iter()
-            .any(|field| field.offset == saved::MODE_OFFSET && field.data == [FAN_MODE_AUTO])
-    });
-    let target = if automatic {
-        FAN_MODE_AUTO
-    } else {
-        before.mode
-    };
+            .any(|field| field.offset == saved::MODE_OFFSET && field.data == [FAN_MODE_AUTO]);
+    (
+        if automatic {
+            FAN_MODE_AUTO
+        } else {
+            before.mode
+        },
+        automatic,
+    )
+}
+
+fn restore_policy(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Result<()> {
+    let (target, automatic) = original_policy(hal, before);
     boost::ensure_fan_allowed_on(io, FanTarget::Firmware(target))?;
-    if automatic {
+    if automatic
+        && (before.mode == super::FAN_MODE_FIRMWARE_SILENT
+            || !io.read_fan_mode().is_ok_and(|mode| mode == FAN_MODE_AUTO))
+    {
         io.restore_automatic_policy()
     } else {
         io.restore_fan_mode(target)

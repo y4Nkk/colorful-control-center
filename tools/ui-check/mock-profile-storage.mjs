@@ -1,3 +1,5 @@
+import { validateProfileFanOffset } from "./mock-profile-capture.mjs";
+
 export function profileFiles(data) {
   return [...(data.profile ? [data.profile] : []), ...data.otherProfiles];
 }
@@ -33,13 +35,16 @@ export async function invokeProfileStorage(data, command, args) {
       current.lightingOptions = { ...current.lightingOptions, values };
     }
     const settings = emptyProfileSettings();
-    if (Object.keys(current).some(key => !Object.hasOwn(settings, key)) || !profileGroups(current).length) {
+    if (Object.keys(current).some(key => !Object.values(profileFields()).flat().includes(key)) || !profileGroups(current).length) {
       throw new Error("档案文件无效或没有设置");
     }
+    validateProfileFanOffset(current);
+    if (current.fanOffsetPct == null) delete current.fanOffsetPct;
     return { ...file, settings: { ...settings, ...current } };
   }
   if (command === "save_profile") {
     const { name, settings, expectedRevision } = args.args;
+    validateProfileFanOffset(settings);
     const previous = files.find(file => file.name === name);
     const actual = previous ? await profileDigest(previous) : null;
     if (actual !== expectedRevision) return { ok: false, message: "档案已变化，请重新读取并确认" };

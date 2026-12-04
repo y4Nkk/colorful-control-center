@@ -32,7 +32,7 @@ export function CoolingPanel({ active, revision, onSettled }: {
   const curveAction = profile?.customSupported && <Button ref={editButton} size="compact" variant="secondary"
     aria-haspopup="dialog" aria-expanded={editing} disabled={!model.canEditCurves || model.busy}
     onClick={() => setEditing(true)}>编辑曲线</Button>;
-  const errors = [model.actionError, model.fanError, profile?.customError, model.options.error].filter(Boolean);
+  const errors = [model.actionError, model.fanError, profile?.modeError, profile?.curveReadError, profile?.customError, model.options.error].filter(Boolean);
   const warnings = [...new Set([...(profile?.warnings ?? []), ...(model.options.value?.warnings ?? [])])];
   return (
     <GroupCard title="散热控制" className="ccc-cooling-card" aria-busy={model.busy || undefined}
@@ -48,11 +48,11 @@ export function CoolingPanel({ active, revision, onSettled }: {
       {!!errors.length && <div role="alert" className="ccc-control-error">{[...new Set(errors)].join("；")}
         <Button icon="refresh" variant="ghost" size="compact" type="button" disabled={model.busy} onClick={model.retry}>重新读取</Button></div>}
       <OemConflictAction issues={[model.actionError, model.options.value?.blockedReason]} disabled={model.busy} onClosed={model.retry} />
-      {((model.fanError && profile) || (model.options.error && model.options.value)) &&
-        <p className="ccc-control-caption">当前显示上次读取的设置。重新读取后可修改。</p>}
-      {profile ? <div className="ccc-cooling-layout">
-        <FanWorkspace profile={profile} active={active} />
-        <CoolingStrategy model={model} profile={profile} active={active} revision={revision} curveAction={curveAction} />
+      {model.fanError && profile && <p className="ccc-control-caption">风扇档位与偏移显示上次读数。</p>}
+      {model.options.error && model.options.value && <p className="ccc-control-caption">预设选项显示上次读数。</p>}
+      {profile || model.options.value ? <div className="ccc-cooling-layout">
+        {profile && <FanWorkspace profile={profile} active={active} />}
+        <CoolingStrategy model={model} profile={profile} active={active} curveAction={curveAction} />
       </div> : !errors.length && <Loading label="正在读取…" />}
       {editing && profile && <FanCurveConfiguration model={model} profile={profile} active={active} onClose={closeEditor} />}
     </GroupCard>

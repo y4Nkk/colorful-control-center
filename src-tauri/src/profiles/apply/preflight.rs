@@ -58,6 +58,7 @@ pub(super) fn preflight(
         initial.and_then(|p| p.mode.as_ref()),
     )?;
     let options = options_preflight(hal, settings, mode.as_ref().map(|p| &p.core))?;
+    let offset = fan_offset::OffsetReview::prepare(hal, settings, mode.as_ref(), options.as_ref())?;
     let graphics = graphics::Plan::prepare(
         hal,
         gpu,
@@ -71,13 +72,7 @@ pub(super) fn preflight(
         .as_ref()
         .map(|target| devices.graphics_mode.preview_profile(hal, target))
         .transpose()?;
-    let mux_fan = mux
-        .as_ref()
-        .is_some_and(|review| review.changes() && review.software_fan_running);
-    let mut fan = fan_preflight(hal, settings, graphics.deferred)?;
-    if fan.is_none() && (graphics.needs_fan_snapshot() || mux_fan) {
-        fan = Some(fanctl::checkpoint(hal, false)?);
-    }
+    let fan = fan_preflight(hal, settings, &graphics, mux.as_ref())?;
     let (patches, power) = power_patches(hal, settings)?;
     let runtime = settings
         .runtime_cpu
@@ -96,6 +91,12 @@ pub(super) fn preflight(
             mode,
             options,
             fan,
+            offset,
+            rpm_applied: settings
+                .fan_rpm_curves
+                .as_ref()
+                .map(|_| fanctl::rpm::AppliedCurves::load(hal))
+                .transpose()?,
             power,
             graphics,
             mux,
@@ -121,7 +122,7 @@ pub(super) fn preflight(
     ))
 }
 
-fn options_preflight(
+pub(in crate::profiles) fn options_preflight(
     hal: &Hal,
     settings: &ProfileSettings,
     mode: Option<&powerctl::mode::Plan>,
@@ -142,16 +143,19 @@ fn options_preflight(
 fn fan_preflight(
     hal: &Hal,
     settings: &ProfileSettings,
-    awaiting_gpu: bool,
+    graphics: &graphics::Plan,
+    mux: Option<&crate::graphics_mode::profile::Review>,
 ) -> Result<Option<fanctl::FanCheckpoint>> {
     let include_curve = settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some();
     if settings.fan_mode.is_none() && !include_curve && settings.fan_software_curves.is_none() {
-        return Ok(None);
+        let handoff = graphics.needs_fan_snapshot()
+            || mux.is_some_and(|review| review.changes() && review.software_fan_running);
+        return handoff.then(|| fanctl::checkpoint(hal, false)).transpose();
     }
     fanctl::ensure_manual_allowed(hal)?;
-    let profile = fanctl::read_profile(hal)?;
+    let profile = fanctl::read_firmware_profile(hal)?;
     if let Some(curves) = &settings.fan_software_curves {
-        if awaiting_gpu {
+        if graphics.deferred {
             fanctl::software::validate_points(hal, curves)?;
         } else {
             fanctl::software::validate(hal, curves)?;

@@ -21,7 +21,7 @@ test("性能与散热移除除尘入口，风扇档位仍可切换并回读", as
 
   const { calls, faults } = await page.evaluate(() => window.__uiFixture);
   expect(calls.filter(({ command }) => /^(read|start|apply|restore)_fan_dust(?:_schedule)?$/.test(command))).toEqual([]);
-  expect(calls.filter(({ command }) => command === "set_fan_mode").map(({ args }) => args.mode)).toEqual([1, 0]);
+  expect(calls.filter(({ command }) => command === "set_fan_mode").map(({ args }) => args.request.mode)).toEqual([1, 0]);
   expect(faults).toEqual([]);
 });
 
@@ -247,7 +247,7 @@ test("各路实测转速共用环形刻度，自定义档从编辑入口应用�
   await expect.poll(actualRpm).toBe(33);
   const calls = await page.evaluate(() => window.__uiFixture.calls.filter(call => /^(save_custom_fan_curves|set_fan_mode)$/.test(call.command)));
   expect(calls.map(call => call.command)).toEqual(["save_custom_fan_curves", "set_fan_mode"]);
-  expect(calls[1].args.mode).toBe(6);
+  expect(calls[1].args.request).toEqual({ mode: 6, expectedRevision: expect.any(String), customRevision: expect.any(String) });
   expect(Object.keys(calls[0].args.changes.curves)).toEqual(["gpu2"]);
 
   await panel.getByRole("radio", { name: "自动", exact: true }).click();

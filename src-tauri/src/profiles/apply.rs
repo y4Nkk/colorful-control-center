@@ -13,6 +13,7 @@ use ccc_core::settings::Patch;
 #[path = "apply/preflight.rs"]
 mod preflight;
 use preflight::{points, preflight};
+pub(super) use preflight::options_preflight;
 #[path = "apply/graphics.rs"]
 mod graphics;
 #[path = "apply/keyboard.rs"]
@@ -26,6 +27,7 @@ mod preparation;
 pub(super) mod review;
 use preparation::transact;
 mod execution;
+pub(super) mod fan_offset;
 use execution::transact_locked;
 
 pub(super) struct Outcome {
@@ -38,6 +40,8 @@ struct Checkpoint {
     mode: Option<powerctl::mode::links::Plan>,
     options: Option<powerctl::mode::boost::Plan>,
     fan: Option<fanctl::FanCheckpoint>,
+    offset: Option<fan_offset::OffsetReview>,
+    rpm_applied: Option<fanctl::rpm::AppliedCurves>,
     power: Vec<Patch>,
     graphics: graphics::Plan,
     mux: Option<crate::graphics_mode::profile::Review>,
@@ -54,6 +58,8 @@ struct Touched {
     mode: bool,
     options: powerctl::mode::boost::Change,
     fan: bool,
+    offset: Option<fanctl::OffsetCheckpoint>,
+    rpm_applied: bool,
     saved: bool,
     runtime: bool,
     gpu: bool,
@@ -71,6 +77,7 @@ enum ModeReview<'a> {
     Confirmed {
         permission: Option<&'a super::application::Permission>,
         mode: Option<&'a powerctl::mode::Target>,
+        offset: Option<&'a fan_offset::OffsetReview>,
         source: Option<(&'a super::application::Source, &'a super::ProfileFile)>,
         display: Option<&'a crate::display::profile::Review>,
         gpu_power: Option<&'a crate::gpu_power::profile::Review>,
@@ -117,17 +124,21 @@ fn check_mode_review(before: &Checkpoint, review: ModeReview<'_>) -> Result<()> 
             permission.require_system()?;
         }
     }
-    let (mode, display, gpu_power, graphics_mode) = match review {
+    let (mode, offset, display, gpu_power, graphics_mode) = match review {
         ModeReview::Confirmed {
             mode,
+            offset,
             display,
             gpu_power,
             graphics_mode,
             ..
-        } => (mode, display, gpu_power, graphics_mode),
+        } => (mode, offset, display, gpu_power, graphics_mode),
         #[cfg(test)]
         ModeReview::Unattended => return Ok(()),
     };
+    if before.offset.as_ref() != offset {
+        bail!("档案风扇加速偏移的前态或目标档位已变化，请重新预览");
+    }
     if before.mux.as_ref() != graphics_mode {
         bail!("档案显卡模式预览已变化或尚未预览，请重新读取后确认");
     }
@@ -165,6 +176,7 @@ pub(crate) fn apply_reviewed(
         ModeReview::Confirmed {
             permission,
             mode: expected_mode,
+            offset: None,
             source: None,
             display: None,
             gpu_power: expected_power,
@@ -233,11 +245,17 @@ fn rollback(
     before
         .platform
         .rollback(hal, devices, &mut touched.platform, steps);
+    if let Some(offset) = touched.offset.as_ref().filter(|_| !(touched.fan && before.fan.is_some())) {
+        let _ = stage(steps, "恢复风扇加速偏移", offset.restore(hal));
+    }
     restore_controls(hal, devices, before, touched, steps);
     if touched.fan {
         if let Some(fan) = &before.fan {
             let _ = stage(steps, "恢复风扇", fanctl::restore_checkpoint(hal, fan));
         }
+    }
+    if let Some(rpm) = before.rpm_applied.as_ref().filter(|_| touched.rpm_applied) {
+        let _ = stage(steps, "恢复已应用的十级 RPM 曲线", rpm.restore(hal));
     }
 }
 
@@ -268,7 +286,7 @@ fn restore_controls(
             let _ = stage(
                 steps,
                 "恢复性能选项",
-                plan.rollback(hal, &mut touched.options, before.fan.is_none()),
+                plan.rollback(hal, &mut touched.options, !touched.fan || before.fan.is_none()),
             );
         }
     }

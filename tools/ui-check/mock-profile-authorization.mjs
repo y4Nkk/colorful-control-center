@@ -1,4 +1,5 @@
 import { previewProfileMode } from "./mock-profile-mode.mjs";
+import { previewProfileFanOffset } from "./mock-profile-application.mjs";
 
 export async function profileDigest(value) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value)));
@@ -13,6 +14,7 @@ export async function backgroundProfileBinding(file, approval) {
 }
 export async function previewProfileAuthorization(data, settings) {
   const target = await previewProfileMode(data, settings);
+  previewProfileFanOffset(data, settings, target);
   if (!target) return null;
   if (data.profileAuthorizationFault) throw new Error(data.profileAuthorizationFault);
   const gpu = target.gpu.value, node = gpu.node;

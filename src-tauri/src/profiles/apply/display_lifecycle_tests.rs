@@ -20,7 +20,7 @@ fn startup_origin_survives_explicit_keep_and_does_not_become_manual_application(
     runtime.permission = Some(crate::profiles::application::Permission::new(|| Ok(())));
     let result = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     assert!(result.origin == crate::profiles::application::Origin::Startup);
     assert!(h.application.is_busy(&h.f.display.controller).unwrap());
@@ -109,7 +109,7 @@ fn completed_startup_result_survives_a_later_manual_application() {
     runtime.permission = Some(crate::profiles::application::Permission::new(|| Ok(())));
     let initial = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     let completed = h
         .application
@@ -123,7 +123,7 @@ fn completed_startup_result_survives_a_later_manual_application() {
             .unwrap();
     let manual = h
         .application
-        .begin(h.runtime(), &h.file, None, Some(&current), None, None)
+        .begin(h.runtime(), &h.file, None, Some(&current), None, None, None)
         .unwrap();
     assert!(manual.origin != crate::profiles::application::Origin::Startup);
     let startup = h
@@ -147,7 +147,7 @@ fn timed_out_startup_is_resolved_before_a_manual_application_replaces_current_re
     runtime.permission = Some(crate::profiles::application::Permission::new(|| Ok(())));
     let initial = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     h.f.display.controller.tick(u64::MAX).unwrap();
     let manual = h.begin();

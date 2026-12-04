@@ -121,9 +121,9 @@ test("切档复核状态，曲线应用失败保留草稿并拦截过期设置",
   await expect(fan.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
   await page.evaluate(() => { window.__uiFixture.fan.currentMode = 6; });
   await fullSpeed.click();
-  await expect(error).toContainText("风扇设置已变化");
+  await expect(error).toContainText("风扇控制来源已变化");
   await expect(fan.getByRole("radio", { name: "自定义", exact: true })).toBeChecked();
-  expect(await readCount(page, "set_fan_mode")).toBe(0);
+  expect(await readCount(page, "set_fan_mode")).toBe(1);
   await page.evaluate(() => { window.__uiFixture.fanWriteFault = "set_fan_mode"; });
   await fullSpeed.click();
   await expect(error).toContainText("隔离风扇写入失败");

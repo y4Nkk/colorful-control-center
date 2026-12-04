@@ -1,6 +1,6 @@
 //! 档案应用会话：显示试用先确认，其余目标重新预检后执行。
 use super::{
-    ApplyStep, Devices, ProfileFile,
+    ApplyStep, Devices, OffsetReview, ProfileFile,
     apply::review::{self, DisplayAction, Reviewed},
 };
 use crate::{display, gpuctl::GpuController, hal::Hal, powerctl};
@@ -128,6 +128,7 @@ struct Pending {
     source: Source,
     file: ProfileFile,
     mode: Option<powerctl::mode::Target>,
+    offset: Option<OffsetReview>,
     gpu_power: Option<crate::gpu_power::profile::Review>,
     graphics_mode: Option<crate::graphics_mode::profile::Review>,
 }
@@ -166,6 +167,7 @@ impl State {
             source: reviewed.source.clone(),
             file: reviewed.file.clone(),
             mode: reviewed.mode.cloned(),
+            offset: reviewed.offset.copied(),
             gpu_power: reviewed.gpu_power.cloned(),
             graphics_mode: reviewed.graphics_mode.cloned(),
         });
@@ -256,6 +258,7 @@ impl Controller {
         display: Option<&display::profile::Review>,
         gpu_power: Option<&crate::gpu_power::profile::Review>,
         graphics_mode: Option<&crate::graphics_mode::profile::Review>,
+        offset: Option<&OffsetReview>,
     ) -> Result<Application> {
         let source = Source::Saved(runtime.dir.into());
         self.begin_reviewed(
@@ -268,6 +271,7 @@ impl Controller {
                 source: &source,
                 file,
                 mode,
+                offset,
                 display,
                 gpu_power,
                 graphics_mode,
@@ -347,6 +351,7 @@ impl Controller {
             source: &pending.source,
             file: &pending.file,
             mode: pending.mode.as_ref(),
+            offset: pending.offset.as_ref(),
             display: None,
             gpu_power: pending.gpu_power.as_ref(),
             graphics_mode: pending.graphics_mode.as_ref(),

@@ -164,6 +164,7 @@ impl Harness {
                 review.as_ref(),
                 None,
                 None,
+                None,
             )
             .unwrap()
     }
@@ -180,10 +181,10 @@ impl ApplicationIo for Harness {
         origin: Origin,
         permission: Permission,
     ) -> Result<Application> {
-        let (actual_mode, display) = {
+        let ((actual_mode, offset), display) = {
             let _gate = self.f.hal.begin_write()?;
             (
-                profiles::preview_authorization(&self.context(), &file.settings)?,
+                profiles::preview::background(&self.context(), &file.settings)?,
                 file.settings
                     .display
                     .as_ref()
@@ -212,6 +213,7 @@ impl ApplicationIo for Harness {
             display.as_ref(),
             None,
             None,
+            offset.as_ref(),
         )
     }
     fn current(&self) -> Result<Option<Application>> {

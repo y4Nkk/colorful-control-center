@@ -7,10 +7,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 #[path = "boost/options.rs"]
 mod options;
+pub(super) use options::restore_options_snapshot;
+#[cfg(test)]
+use options::write_target;
 pub(crate) use options::{
     Change, FanTarget, Plan, ensure_fan_allowed, ensure_fan_allowed_on, validate_active_fan,
 };
 mod driver;
+mod request;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -90,7 +94,8 @@ struct Preview {
     core: CoreSnapshot,
     caps: [bool; 2],
     runtime_options: [bool; 2],
-    fan: u8,
+    fan: Option<u8>,
+    warnings: Vec<String>,
     quiet_fan: Option<QuietFan>,
     driver: Option<bool>,
     revision: String,
@@ -157,27 +162,43 @@ pub(super) fn validate_entertainment_command(io: &impl ModeIo, command: u32) -> 
     }
     Ok(())
 }
+fn saved_revision(core: CoreSnapshot, caps: [bool; 2], runtime: [bool; 2]) -> String {
+    let source = format!(
+        "{caps:?}:{runtime:?}:{}:{}:{:?}",
+        core.mode, core.command, core.preferences
+    );
+    format!("{:x}", Sha256::digest(source))
+}
+
 fn preview(io: &impl ModeIo, driver: Option<bool>) -> Result<Preview> {
     let caps = capabilities(io)?;
     let core = capture(io, false)?;
     let runtime_options = runtime_options(io, core.mode)?;
-    let fan = ccc_core::fan::decode_oem_fan_mode(io.fan_info()?[14]).map_err(anyhow::Error::msg)?;
-    let quiet_fan = quiet_fan(io, core.mode, fan, core.command & 0x40 != 0)?;
-    let revision = format!(
-        "{:x}",
-        Sha256::digest(
-            format!(
-                "{caps:?}:{runtime_options:?}:{}:{}:{:?}:{fan}:{driver:?}:{quiet_fan:?}",
-                core.mode, core.command, core.preferences
-            )
-            .as_bytes()
-        )
-    );
+    let mut warnings = Vec::new();
+    let fan = io
+        .fan_info()
+        .and_then(|packet| {
+            ccc_core::fan::decode_oem_fan_mode(packet[14]).map_err(anyhow::Error::msg)
+        })
+        .map_err(|error| warnings.push(format!("读取当前风扇档位失败：{error:#}")))
+        .ok();
+    let quiet_fan = fan.and_then(|fan| {
+        quiet_fan(io, core.mode, fan, core.command & 0x40 != 0)
+            .map_err(|error| warnings.push(format!("读取寂静选项失败：{error:#}")))
+            .ok()
+            .flatten()
+    });
+    let active_driver = runtime_options[1].then_some(driver).flatten();
+    // 只保存偏好时，仅校验模式、能力及选项来源。发即时命令时还要校验风扇和驱动。
+    let saved = saved_revision(core, caps, runtime_options);
+    let live = Sha256::digest(format!("{fan:?}:{active_driver:?}:{quiet_fan:?}"));
+    let revision = format!("{saved}.{live:x}");
     Ok(Preview {
         core,
         caps,
         runtime_options,
         fan,
+        warnings,
         quiet_fan,
         driver,
         revision,
@@ -237,120 +258,6 @@ pub(super) fn prepare_recovery(
     Ok(())
 }
 
-impl Preview {
-    fn values(&self) -> Values {
-        self.values_for(self.core.preferences)
-    }
-    fn values_for(&self, preferences: [u8; 2]) -> Values {
-        Values {
-            turbo_fan: self.caps[0].then_some(preferences[0] == 1),
-            dtt: self.caps[1].then_some(preferences[1] == 1),
-        }
-    }
-    fn target(&self, request: &Request) -> Result<(CoreSnapshot, Option<u8>)> {
-        if request.expected_revision != self.revision {
-            bail!("性能选项、模式、风扇或驱动状态已变化，请重新预览");
-        }
-        if !matches!(self.core.mode, 2 | 3) {
-            bail!("请在性能模式或娱乐模式配置性能选项");
-        }
-        if request.quiet_fan.is_none() {
-            request.values.validate()?;
-        }
-        let preferences = request
-            .values
-            .select(self.values())
-            .preferences(self.core.preferences, self.caps)?;
-        let command = option_command(
-            self.core.mode,
-            [
-                u8::from(
-                    request
-                        .values
-                        .turbo_fan
-                        .unwrap_or(self.core.command & 0x40 != 0),
-                ),
-                u8::from(request.values.dtt.unwrap_or(self.core.command & 0x80 != 0)),
-            ],
-            self.runtime_options,
-        );
-        let fan = self.fan_target(command, request.quiet_fan)?;
-        if request.replace_custom_fan {
-            let mut expected = self.core.preferences;
-            let turbo_handoff = self.core.mode == 3
-                && self.runtime_options[0]
-                && fan == Some(FAN_MODE_AUTO)
-                && self.core.command & 0x40 == 0
-                && preferences[0] == 1;
-            if turbo_handoff {
-                expected[0] = 1;
-            } else if self.core.command & 0x40 != 0 && fan == Some(FAN_MODE_NOISELESS) {
-                expected[0] = 0;
-            }
-            if self.fan != FAN_MODE_CUSTOM
-                || fan.is_none()
-                || !turbo_handoff && request.quiet_fan.is_none()
-                || preferences != expected
-            {
-                bail!("自定义风扇切换目标已变化，请重新确认");
-            }
-        }
-        if fan.is_some() && self.fan == FAN_MODE_CUSTOM && !request.replace_custom_fan {
-            bail!("请先确认切换自定义固件风扇曲线");
-        }
-        if self.runtime_options[1]
-            && command & 0x80 != 0
-            && (preferences != self.core.preferences || command != self.core.command)
-            && self.driver != Some(true)
-        {
-            bail!("未确认动态调校驱动，不能启用动态调校");
-        }
-        let core = CoreSnapshot {
-            preferences,
-            command,
-            ..self.core
-        };
-        Ok((core, fan))
-    }
-    fn fan_target(&self, command: u32, wanted: Option<QuietTarget>) -> Result<Option<u8>> {
-        let turbo = command & 0x40 != 0;
-        let turbo_changed = (command ^ self.core.command) & 0x40 != 0;
-        if let Some(wanted) = wanted {
-            let current = self
-                .quiet_fan
-                .as_ref()
-                .ok_or_else(|| anyhow!("当前模式或固件未开放{NOISELESS_FAN_LABEL}"))?;
-            if wanted != QuietTarget::Current && self.core.mode != 3 {
-                bail!("仅娱乐模式可设置娱乐档寂静偏好");
-            }
-            let enabled = wanted != QuietTarget::EntertainmentOff;
-            if enabled && turbo {
-                bail!("风扇加速与{NOISELESS_FAN_LABEL}不能同时开启");
-            }
-            let preference_changed = wanted != QuietTarget::Current && enabled != current.enabled;
-            if preference_changed || turbo_changed || (enabled && !current.active) {
-                return Ok(Some(if enabled {
-                    FAN_MODE_NOISELESS
-                } else {
-                    FAN_MODE_AUTO
-                }));
-            }
-        }
-        Ok(turbo_changed.then_some(FAN_MODE_AUTO))
-    }
-}
-pub(super) fn write_target(io: &impl ModeIo, target: CoreSnapshot) -> Result<()> {
-    validate_entertainment_command(io, target.command)?;
-    write_saved(io, target.preferences)?;
-    if runtime_options(io, target.mode)? != [false; 2] {
-        io.send_mode(target.command)?;
-    }
-    let after = capture(io, false)?;
-    if after.mode != target.mode || after.preferences != target.preferences {
-        bail!("性能选项保存值回读不一致");
-    }
-    Ok(())
-}
 pub(super) fn write_saved(io: &impl ModeIo, preferences: [u8; 2]) -> Result<()> {
     for (page, offset, value) in [(4, 8, preferences[0]), (1, 32, preferences[1])] {
         if byte(io, page, offset)? != value {
@@ -404,9 +311,44 @@ pub(super) fn require_driver(hal: &Hal) -> Result<()> {
     }
     Ok(())
 }
+fn active_driver(hal: &Hal) -> Result<Option<bool>> {
+    if hal.with_dchu(|io| runtime_options(io, current_mode(io)?).map(|options| options[1]))? {
+        return Ok(driver_status(hal)?.0);
+    }
+    Ok(None)
+}
 pub(super) fn revision(hal: &Hal) -> Result<String> {
-    let (driver, _) = driver_status(hal)?;
+    let driver = active_driver(hal)?;
     hal.with_dchu(|io| preview(io, driver).map(|current| current.revision))
+}
+fn saved_component(revision: &str) -> Option<&str> {
+    let (saved, live) = revision.split_once('.')?;
+    (live.len() == 64 && live.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(saved)
+}
+fn revision_matches(expected: &str, current: &str, uses_live: bool) -> bool {
+    if uses_live {
+        return expected == current;
+    }
+    saved_component(expected).is_some_and(|saved| saved_component(current) == Some(saved))
+}
+fn review_revision(hal: &Hal, expected: &str, uses_live: bool) -> Result<()> {
+    let matches = if uses_live {
+        revision(hal)? == expected
+    } else {
+        let current = hal.with_dchu(|io| {
+            let core = capture(io, false)?;
+            Ok(saved_revision(
+                core,
+                capabilities(io)?,
+                runtime_options(io, core.mode)?,
+            ))
+        })?;
+        saved_component(expected) == Some(current.as_str())
+    };
+    if !matches {
+        bail!("性能选项或驱动已变化，请重新预览");
+    }
+    Ok(())
 }
 pub(crate) fn capture_values(hal: &Hal) -> Result<Option<Values>> {
     hal.with_dchu(|io| {
@@ -436,8 +378,9 @@ pub(super) fn profile_preferences(
 }
 pub fn read(hal: &Hal) -> Result<Profile> {
     let support_issue = hal.with_dchu(|io| super::support::issue(io))?;
-    let (driver, warnings) = driver_status(hal)?;
-    let p = hal.with_dchu(|io| preview(io, driver))?;
+    let (driver, mut warnings) = driver_status(hal)?;
+    let mut p = hal.with_dchu(|io| preview(io, driver))?;
+    warnings.append(&mut p.warnings);
     Ok(Profile {
         current: p.values(),
         quiet_fan: p.quiet_fan,
@@ -449,22 +392,25 @@ pub fn read(hal: &Hal) -> Result<Profile> {
         revision: p.revision,
         warnings,
         blocked_reason: support_issue.or_else(|| {
-            hal.ensure_mode_change_allowed()
-                .and_then(|_| fanctl::ensure_manual_allowed(hal))
-                .err()
+            (p.runtime_options != [false; 2])
+                .then(|| fanctl::ensure_manual_allowed(hal).err())
+                .flatten()
                 .map(|e| format!("{e:#}"))
         }),
     })
 }
 pub fn apply(hal: &Hal, request: &Request) -> Result<()> {
     hal.with_dchu(|io| super::support::ensure(io))?;
-    let (driver, _) = driver_status(hal)?;
+    let driver = active_driver(hal)?;
     let current = hal.with_dchu(|io| preview(io, driver))?;
     let (next, fan) = current.target(request)?;
-    if (current.runtime_options != [false; 2] || fan.is_some()) && fanctl::software::active(hal)? {
+    if fan.is_some() && fanctl::software::active(hal)? {
         bail!("请先退出软件风扇曲线，再应用性能选项");
     }
-    let remember_quiet = request.quiet_fan != Some(QuietTarget::Current);
+    let remember_quiet = matches!(
+        request.quiet_fan,
+        Some(QuietTarget::EntertainmentOn | QuietTarget::EntertainmentOff)
+    );
     let plan = Plan::from_preview(hal, current, next, fan, remember_quiet)?;
-    plan.execute(hal, false, &mut Change::default())
+    plan.execute(hal, true, &mut Change::default())
 }

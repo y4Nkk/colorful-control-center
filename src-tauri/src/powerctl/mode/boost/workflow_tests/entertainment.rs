@@ -44,7 +44,7 @@ fn reviewed_entertainment_applies_and_releases_both_flags_in_place() {
 }
 
 #[test]
-fn turbo_displaces_entertainment_noiseless_fan() {
+fn turbo_displaces_active_noiseless_but_preserves_the_entertainment_preference() {
     let f = setup();
     reviewed_entertainment(&f);
     {
@@ -55,10 +55,20 @@ fn turbo_displaces_entertainment_noiseless_fan() {
     }
     let _gate = f.hal.begin_write().unwrap();
     assert!(read(&f.hal).unwrap().quiet_fan.unwrap().active);
-    apply(&f.hal, &request(&f, true, false)).unwrap();
-    let active = read(&f.hal).unwrap();
-    assert!(!active.quiet_fan.unwrap().enabled);
-    assert_eq!(f.device.0.lock().unwrap().fan_command, Some(FAN_MODE_AUTO));
+    let mut turbo = request(&f, true, false);
+    turbo.values.dtt = None;
+    apply(&f.hal, &turbo).unwrap();
+    let quiet = read(&f.hal).unwrap().quiet_fan.unwrap();
+    assert!(quiet.enabled && !quiet.active);
+    let state = f.device.0.lock().unwrap();
+    assert_eq!(state.pages[4][9], 1);
+    assert_eq!(state.fan_command, Some(FAN_MODE_AUTO));
+    assert!(
+        !state
+            .events
+            .iter()
+            .any(|event| event.starts_with("PAGE4:9:"))
+    );
 }
 
 #[test]
@@ -228,4 +238,210 @@ fn entertainment_requires_confirmed_custom_to_auto_turbo_handoff() {
         assert!(auto < command);
         assert_eq!(state.pages[4][5], FAN_MODE_AUTO);
     }
+}
+
+#[test]
+fn dtt_checks_noiseless_across_the_mode_confirmation_window_and_recovers_drift() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.bios[20] |= 1;
+        d.pages[4][9] = 1;
+        d.fan_mode = FAN_MODE_NOISELESS;
+        // 固件先回显原策略，确认窗口中段才切到自动。
+        d.fan_readbacks_on_preset = [0x40, 0x40].into_iter().chain([0x02; 64]).collect();
+        d.offset_raw = 61;
+        d.pages[4][7] = 24;
+        d.reset_offset_on_fan_command = true;
+    }
+    let _gate = f.hal.begin_write().unwrap();
+    let mut dtt = request(&f, false, true);
+    dtt.values.turbo_fan = None;
+    apply(&f.hal, &dtt).unwrap();
+    let state = f.device.0.lock().unwrap();
+    assert!(state.events.iter().any(|event| event == "MODE:131"));
+    assert!(state.events.iter().any(|event| event == "FAN_MODE:8"));
+    assert_eq!((state.fan_mode, state.offset_raw), (FAN_MODE_NOISELESS, 61));
+    assert_eq!(state.pages[4][9], 1);
+    assert!(
+        !state
+            .events
+            .iter()
+            .any(|event| event.starts_with("PAGE4:9:"))
+    );
+}
+
+#[test]
+fn failed_post_dtt_fan_repair_compensates_command_preferences_and_policy() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.bios[20] |= 1;
+        d.pages[4][9] = 1;
+        d.fan_mode = FAN_MODE_NOISELESS;
+        d.fan_readbacks_on_preset = [0x02; 64].into();
+        d.fail_fan_mode = true;
+    }
+    let _gate = f.hal.begin_write().unwrap();
+    let mut dtt = request(&f, false, true);
+    dtt.values.turbo_fan = None;
+    let failure = apply(&f.hal, &dtt).unwrap_err().to_string();
+    assert!(failure.contains("已恢复写入前状态"), "{failure}");
+    let state = f.device.0.lock().unwrap();
+    assert!(state.events.iter().any(|event| event == "FAN_MODE_FAILURE"));
+    let commands: Vec<_> = state
+        .events
+        .iter()
+        .filter(|event| event.starts_with("MODE:"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(commands, ["MODE:131", "MODE:3"]);
+    assert_eq!(
+        (state.pages[1][32], state.pages[4][9], state.fan_mode),
+        (0, 1, FAN_MODE_NOISELESS)
+    );
+    assert!(
+        !state
+            .events
+            .iter()
+            .any(|event| event.starts_with("PAGE4:8:") || event.starts_with("PAGE4:9:"))
+    );
+}
+
+#[test]
+fn profile_turbo_uses_the_automatic_handoff_from_noiseless_without_owning_the_preference() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.bios[20] |= 1;
+        d.pages[4][9] = 1;
+        d.fan_mode = FAN_MODE_NOISELESS;
+        d.offset_raw = 61;
+        d.pages[4][7] = 30;
+        d.reset_offset_on_fan_command = true;
+    }
+    let _gate = f.hal.begin_write().unwrap();
+    let target = Values {
+        turbo_fan: Some(true),
+        dtt: Some(false),
+    };
+    let plan = Plan::prepare(&f.hal, &target, None).unwrap();
+    assert_eq!(plan.target_fan_mode(), Some(FAN_MODE_AUTO));
+    plan.execute(&f.hal, true, &mut Change::default()).unwrap();
+    let state = f.device.0.lock().unwrap();
+    assert_eq!((state.fan_mode, state.pages[4][9]), (FAN_MODE_AUTO, 1));
+    assert_eq!(state.offset_raw, 61);
+    assert_eq!(state.pages[4][7], 30);
+    assert!(
+        !state
+            .events
+            .iter()
+            .any(|event| event.starts_with("PAGE4:9:"))
+    );
+}
+
+#[test]
+fn dtt_preserves_the_live_custom_table_and_offset_without_owning_other_preset_slots() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    let original = {
+        let mut d = f.device.0.lock().unwrap();
+        d.bios[21] |= 1;
+        d.fan_mode = FAN_MODE_CUSTOM;
+        d.pages[4][5] = FAN_MODE_CUSTOM;
+        d.pages[4][73] = FAN_MODE_CUSTOM;
+        d.pages[4][7] = 30;
+        d.pages[4][77] = 30;
+        d.offset_raw = 76;
+        d.on_preset = Some(|d| {
+            d.fan_curves[0][10] ^= 1;
+            d.offset_raw = 0;
+            d.pages[4][71] = 5;
+            d.pages[4][75] = 55;
+        });
+        d.fan_curves
+    };
+    let _gate = f.hal.begin_write().unwrap();
+    let mut dtt = request(&f, false, true);
+    dtt.values.turbo_fan = None;
+    apply(&f.hal, &dtt).unwrap();
+    let d = f.device.0.lock().unwrap();
+    assert_eq!(d.fan_mode, FAN_MODE_CUSTOM);
+    assert_eq!(d.fan_curves, original);
+    assert_eq!(d.offset_raw, 76);
+    assert_eq!((d.pages[4][71], d.pages[4][75]), (5, 55));
+}
+
+#[test]
+fn compensation_after_a_dtt_command_retains_other_preset_slots() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.bios[21] |= 1;
+        d.fan_readbacks_on_preset = [0x10; 64].into();
+        d.fail_fan_mode = true;
+        d.on_preset = Some(|d| {
+            d.pages[4][71] = 5;
+            d.pages[4][75] = 55;
+        });
+    }
+    let _gate = f.hal.begin_write().unwrap();
+    let mut dtt = request(&f, false, true);
+    dtt.values.turbo_fan = None;
+    let failure = apply(&f.hal, &dtt).unwrap_err().to_string();
+    assert!(failure.contains("已恢复写入前状态"), "{failure}");
+    let d = f.device.0.lock().unwrap();
+    assert_eq!((d.pages[4][71], d.pages[4][75]), (5, 55));
+    assert_eq!(d.pages[1][32], 0);
+}
+
+#[test]
+fn later_fan_and_full_preset_capture_each_new_saved_field_when_they_first_own_it() {
+    let f = setup();
+    reviewed_entertainment(&f);
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.bios[20] |= 1;
+        d.bios[21] |= 1;
+        d.pages[4][4] = 5;
+        d.pages[4][9] = 1;
+        d.fan_mode = FAN_MODE_NOISELESS;
+    }
+    let _gate = f.hal.begin_write().unwrap();
+    let mut dtt = request(&f, false, true);
+    dtt.values.turbo_fan = None;
+    apply(&f.hal, &dtt).unwrap();
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.pages[4][5] = 5;
+        d.pages[4][73] = 5;
+    }
+    let mut turbo = request(&f, true, true);
+    turbo.values.dtt = None;
+    apply(&f.hal, &turbo).unwrap();
+    {
+        let mut d = f.device.0.lock().unwrap();
+        assert_eq!((d.pages[4][5], d.pages[4][73]), (0, 0));
+        d.pages[4][72] = 1;
+        d.pages[4][76] = 55;
+    }
+    super::super::super::checkpoint(&f.hal, 0)
+        .unwrap()
+        .execute(&f.hal)
+        .unwrap();
+    let baseline = f.hal.recovery().unwrap().oem_mode.clone().unwrap();
+    {
+        let mut d = f.device.0.lock().unwrap();
+        d.pages[4][72] = 0;
+        d.pages[4][76] = 20;
+    }
+    super::super::super::workflow::restore_snapshot(&f.hal, &baseline).unwrap();
+    let d = f.device.0.lock().unwrap();
+    assert_eq!((d.pages[1][1], d.pages[1][32]), (3, 0));
+    assert_eq!((d.pages[4][5], d.pages[4][73]), (5, 5));
+    assert_eq!((d.pages[4][72], d.pages[4][76]), (1, 55));
 }

@@ -13,7 +13,25 @@ pub(crate) fn preview_authorization(
     context: &links::Context<'_>,
     settings: &ProfileSettings,
 ) -> Result<Option<powerctl::mode::profile::ApprovalPreview>> {
-    checkpoint_mode(context, settings, None)?
+    Ok(background(context, settings)?.0)
+}
+
+pub(super) fn background(
+    context: &links::Context<'_>,
+    settings: &ProfileSettings,
+) -> Result<(
+    Option<powerctl::mode::profile::ApprovalPreview>,
+    Option<OffsetReview>,
+)> {
+    let mode = checkpoint_mode(context, settings, None)?;
+    let offset = if settings.fan_offset_pct.is_some() {
+        let options =
+            apply::options_preflight(context.hal, settings, mode.as_ref().map(|p| &p.core))?;
+        OffsetReview::prepare(context.hal, settings, mode.as_ref(), options.as_ref())?
+    } else {
+        None
+    };
+    let approval = mode
         .map(|plan| {
             powerctl::mode::profile::authorization(
                 context,
@@ -22,7 +40,8 @@ pub(crate) fn preview_authorization(
                 settings.gpu.is_some() || settings.fan_software_curves.is_some(),
             )
         })
-        .transpose()
+        .transpose()?;
+    Ok((approval, offset))
 }
 
 pub(super) fn checkpoint_mode(

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyOemPerformanceOptions, CUSTOM_FAN_MODE, readFanProfile,
   readOemPerformanceOptions, saveCustomFanCurves, setFanMode, setFanOffset,
-  type FanCurveChanges, type FanProfile, type OemPerformanceChange, type OemPerformanceOptions, type OpResult } from "../../api/client";
+  type FanCurveChanges, type FanModeRequest, type FanProfile, type OemPerformanceChange, type OemPerformanceOptions, type OpResult } from "../../api/client";
 import { useOemConflict } from "../OemConflictHost";
 import { errText } from "./format";
 
@@ -81,31 +81,26 @@ export function useCoolingControl(active: boolean, revision: number, onSettled: 
       if (source !== "curve") onSettled(source);
     }
   };
-  const runFan = async (action: () => Promise<OpResult>) => {
-    await run("fan", async () => {
-      if (JSON.stringify(await readFanProfile()) !== JSON.stringify(profile)) throw new Error("风扇设置已变化，请重新调整");
-      return action();
-    });
-  };
   return { profile, readValid, canEditCurves, fanError: fan.error, options, actionError, writing, busy: writing || reading, retry,
     apply: (expected: string, change: OemPerformanceChange) => run("options", () => applyOemPerformanceOptions(expected, change)),
     saveCurves: (expected: string, changes: FanCurveChanges, reportError: (message: string) => void) =>
       run("curve", () => saveCustomFanCurves(expected, changes), reportError),
-    ...fanActions(profile, runFan),
+    ...fanActions(profile, action => run("fan", action)),
   };
 }
 
-function fanActions(profile: FanProfile | null, run: (action: () => Promise<OpResult>) => Promise<void>) {
+function fanActions(profile: FanProfile | null, run: (action: () => Promise<OpResult>) => Promise<boolean>) {
   return {
-    setMode(mode: number) {
+    setMode(request: FanModeRequest) {
+      const { mode } = request;
       const custom = mode === CUSTOM_FAN_MODE;
       if (!profile?.availableModes.includes(mode) || custom && (!profile.custom || profile.customBlockedReason)) return;
-      if (profile.software || mode !== profile.selectedMode || custom && profile.custom?.pending) return run(() => setFanMode(mode));
+      return run(() => setFanMode(request));
     },
-    setOffset(offset: number, allowModeChange: boolean) {
-      if (profile?.offsetBlockedReason === null && profile.offsetPct !== null && offset !== profile.offsetPct) {
+    async setOffset(offset: number) {
+      if (profile?.offsetBlockedReason === null && profile.offsetPct !== null && (offset !== profile.offsetPct || profile.offsetNeedsSave)) {
         const expected = { mode: profile.currentMode, slot: profile.offsetSlot, offsetPct: profile.offsetPct };
-        return run(() => setFanOffset(expected, offset, allowModeChange));
+        await run(() => setFanOffset(expected, offset));
       }
     },
   };

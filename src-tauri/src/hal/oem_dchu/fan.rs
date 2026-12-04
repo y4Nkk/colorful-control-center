@@ -99,6 +99,22 @@ impl Dchu {
         decode_oem_fan_mode(self.read_fan_mode_bits()?).map_err(anyhow::Error::msg)
     }
 
+    pub(crate) fn observe_fan_policy(&self, mode: u8, flexible_auto: bool) -> Result<bool> {
+        let expected = oem_fan_mode_bits(mode).context("风扇档位无效")?;
+        let mut readback = ModeReadback::new();
+        self.fan_mode_unconfirmed.store(true, Ordering::Relaxed);
+        let last = readback.poll_after_command(self, expected, true)?;
+        let stable = readback
+            .samples
+            .iter()
+            .rev()
+            .nth(1)
+            .is_some_and(|(_, bits)| *bits == last)
+            && (last == expected || flexible_auto && last == AUTO_FIRMWARE_BITS);
+        self.fan_mode_unconfirmed.store(!stable, Ordering::Relaxed);
+        Ok(stable)
+    }
+
     pub(crate) fn wait_preset_fan_mode(&self) -> Result<()> {
         let mut readback = ModeReadback::new();
         loop {

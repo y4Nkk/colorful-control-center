@@ -1,6 +1,8 @@
 use super::*;
 use crate::fanctl::custom::{Curves, Store};
 use ccc_core::fan::{OemCurvePoints, oem_page4_offsets};
+#[path = "fan_transaction_tests/rpm_presets.rs"]
+mod rpm_presets;
 
 fn cpu_points() -> OemCurvePoints {
     OemCurvePoints {
@@ -357,7 +359,7 @@ fn panel_preset_and_profile_activate_existing_rpm_stop_level_as_is() {
     assert_eq!(state.policy_tables[&40], response);
 }
 
-fn install_rpm_tables(f: &Fixture) -> [u8; 256] {
+pub(super) fn install_rpm_tables(f: &Fixture) -> [u8; 256] {
     let mut table = [0; 112];
     table[10..12].copy_from_slice(&5000u16.to_be_bytes());
     let points = std::array::from_fn(|i| ccc_core::rpm::RpmPoint {

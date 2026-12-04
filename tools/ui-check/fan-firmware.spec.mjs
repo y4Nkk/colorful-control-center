@@ -63,50 +63,181 @@ test("选择自动后保留固件静音回读，偏移提交绑定实际档位",
   await openWorkspace(page, "性能与散热");
   const cooling = page.getByRole("region", { name: "散热控制", exact: true });
   const offset = cooling.getByRole("slider", { name: "加速偏移", exact: true });
-  await expect(offset).toHaveAccessibleDescription("调高偏移时会核对实际转速。");
   const auto = cooling.getByRole("radio", { name: "自动", exact: true });
   await auto.click();
   await expect(auto).toBeChecked();
   await expect(cooling.getByRole("status", { name: "当前控制" })).toHaveText("固件当前报告静音档");
   await offset.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_mode", args: { mode: 0 } },
-    { command: "set_fan_offset", args: { expected: { mode: 2, slot: null, offsetPct: 20 }, pct: 21, allowModeChange: false } },
+    { command: "set_fan_mode", args: { request: { mode: 0, expectedRevision: expect.any(String), customRevision: null } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 2, slot: null, offsetPct: 20 }, pct: 21 } } },
   ]);
 });
 
-test("寂静档限速时，取消或仅尝试寂静不会提交切档，经确认可在自动档提速", async ({ page }) => {
+test("寂静档偏移直接提交，写入失败后可按回读值重试", async ({ page }) => {
   await page.evaluate(() => {
     const data = window.__uiFixture;
     data.fan.availableModes.push(8);
     data.fan.currentMode = 8;
     data.fan.offsetPct = 20;
-    data.quietOffsetLimited = true;
+    data.fanWriteFault = "set_fan_offset";
   });
   await openWorkspace(page, "性能与散热");
   const cooling = page.getByRole("region", { name: "散热控制", exact: true });
   const offset = cooling.getByRole("slider", { name: "加速偏移", exact: true });
   const quiet = cooling.getByRole("radio", { name: "寂静模式", exact: true });
-  const dialog = page.getByRole("dialog", { name: "确认寂静档提速", exact: true });
   await offset.press("ArrowRight");
-  await expect(dialog).toContainText("21%");
-  await dialog.getByRole("button", { name: "取消", exact: true }).click();
-  expect(await fanWrites(page)).toEqual([]);
+  await expect(cooling.getByRole("alert")).toContainText("隔离风扇写入失败");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(offset).toHaveValue("20");
-
-  await offset.press("ArrowRight");
-  await dialog.getByRole("button", { name: "仅尝试寂静档", exact: true }).click();
-  await expect(cooling.getByRole("alert")).toContainText("已恢复写入前状态");
   await expect(quiet).toBeChecked();
-  await expect(offset).toHaveValue("20");
+  await expect(offset).toBeEnabled();
+  await page.evaluate(() => { window.__uiFixture.fanWriteFault = null; });
   await offset.press("ArrowRight");
-  await dialog.getByRole("button", { name: "允许切档提速", exact: true }).click();
-  await expect(cooling.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
   await expect(offset).toHaveValue("21");
   await expect(cooling.getByRole("alert")).toHaveCount(0);
-  const expected = { mode: 8, slot: null, offsetPct: 20 };
-  expect(await fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { expected, pct: 21, allowModeChange: false } },
-    { command: "set_fan_offset", args: { expected, pct: 21, allowModeChange: true } },
-  ]);
+  await expect(quiet).toBeChecked();
+  const write = { command: "set_fan_offset", args: { request: { expected: { mode: 8, slot: null, offsetPct: 20 }, pct: 21 } } };
+  expect(await fanWrites(page)).toEqual([write, write]);
+});
+
+test("调整偏移忽略曲线草稿变更，当前偏移与保存槽不同时可直接补存", async ({ page }) => {
+  await page.evaluate(() => {
+    const f = window.__uiFixture;
+    f.fan.offsetPct = 20;
+    f.fanRemembersOffset = true;
+    f.fanSavedOffset = 20;
+    f.fanSavedOffsets = { 2: 60, 3: 70 };
+  });
+  await openWorkspace(page, "性能与散热");
+  const panel = page.getByRole("region", { name: "散热控制", exact: true });
+  const save = panel.getByRole("button", { name: "保存当前偏移", exact: true });
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(await page.evaluate(() => window.__uiFixture.fanSavedOffsets)).toEqual({ 2: 20, 3: 70 });
+  const slider = panel.getByRole("slider", { name: "加速偏移", exact: true });
+  await page.evaluate(() => { window.__uiFixture.customFanCurves = {
+    kind: "twoPoint", curves: { cpu: { t2: 65, d2Pct: 40, t3: 85, d3Pct: 80 } }
+  }; });
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("21");
+  const expected = { mode: 0, slot: 2, offsetPct: 20 };
+  await expect.poll(() => fanWrites(page)).toEqual([20, 21].map(pct => ({ command: "set_fan_offset", args: { request: { expected, pct } } })));
+  expect(await page.evaluate(() => [window.__uiFixture.fan.currentMode, window.__uiFixture.fanSavedOffsets,
+    window.__uiFixture.customFanCurves.curves.cpu.t2])).toEqual([0, { 2: 21, 3: 70 }, 65]);
+});
+
+test("激活自定义只应用所见草稿，拒绝提交间隙的更新及缺少来源的旧请求", async ({ page }) => {
+  await page.evaluate(() => { window.__uiFixture.customFanCurves = {
+    kind: "twoPoint", curves: { cpu: { t2: 65, d2Pct: 40, t3: 85, d3Pct: 80 } }
+  }; });
+  await openWorkspace(page, "性能与散热");
+  const panel = page.getByRole("region", { name: "散热控制", exact: true });
+  const custom = panel.getByRole("radio", { name: "自定义", exact: true });
+  await expect(custom).toBeEnabled();
+  const shown = await page.evaluate(async () => {
+    const ipc = window.__TAURI_INTERNALS__;
+    const { modeRevision, custom } = await ipc.invoke("read_fan_profile");
+    const invoke = ipc.invoke;
+    ipc.invoke = (cmd, args, ...rest) => {
+      if (cmd === "set_fan_mode") window.__uiFixture.customFanCurves.curves.cpu.t2 = 70;
+      return invoke(cmd, args, ...rest);
+    };
+    return { mode: 6, expectedRevision: modeRevision, customRevision: custom.revision };
+  });
+  await custom.click();
+  await expect(panel.getByRole("alert")).toContainText("曲线配置已变化");
+  expect(await fanWrites(page)).toEqual([{ command: "set_fan_mode", args: { request: shown } }]);
+  expect(await page.evaluate(() => [window.__uiFixture.fan.currentMode, window.__uiFixture.fan.fans[0].t2])).toEqual([0, 60]);
+  await expect(page.evaluate(() => window.__TAURI_INTERNALS__.invoke("set_fan_mode", { mode: 6 }))).rejects.toThrow();
+  await custom.click();
+  await expect(custom).toBeChecked();
+  expect(await page.evaluate(() => window.__uiFixture.fan.fans[0].t2)).toBe(70);
+});
+
+test("确认停止软件曲线后同配置会话已重启时，保留新会话", async ({ page }) => {
+  await page.evaluate(() => { window.__uiFixture.fan.software = {
+    cpu: { points: [{ tempC: 50, dutyPct: 30 }, { tempC: 95, dutyPct: 100 }], hysteresisC: 2, rampPctPerS: 20 }
+  }; });
+  await openWorkspace(page, "性能与散热");
+  const panel = page.getByRole("region", { name: "散热控制", exact: true });
+  await panel.getByRole("radio", { name: "全速", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "确认散热策略", exact: true });
+  await expect(confirm).toContainText("会停止当前的软件风扇曲线");
+  await page.evaluate(() => {
+    const f = window.__uiFixture;
+    f.fan.software = structuredClone(f.fan.software);
+  });
+  await confirm.getByRole("button", { name: "确认应用" }).click();
+  await expect(panel.getByRole("alert")).toContainText("风扇控制来源已变化");
+  expect(await page.evaluate(() => [window.__uiFixture.fan.currentMode, window.__uiFixture.fan.software?.cpu.hysteresisC])).toEqual([0, 2]);
+});
+
+test("读取十级 RPM 表失败只封闭编辑和自定义，基本档位仍可切换", async ({ page }) => {
+  await page.evaluate(() => {
+    window.__uiFixture.fanKind = "rpmTable";
+    window.__uiFixture.fan.curveReadError = "读取十级 RPM 曲线失败：隔离回读错误";
+  });
+  await openWorkspace(page, "性能与散热");
+  const panel = page.getByRole("region", { name: "散热控制", exact: true });
+  await expect(panel.getByRole("alert")).toContainText("读取十级 RPM 曲线失败");
+  await expect(editCurve(page)).toBeDisabled();
+  await expect(panel.getByRole("radio", { name: "自定义", exact: true })).toBeDisabled();
+  const full = panel.getByRole("radio", { name: "全速", exact: true });
+  await full.click();
+  await expect(full).toBeChecked();
+  const auto = panel.getByRole("radio", { name: "自动", exact: true });
+  await auto.click();
+  await expect(auto).toBeChecked();
+});
+
+test("首次读取风扇失败仍可单独保存娱乐档的性能偏好", async ({ page }) => {
+  await page.evaluate(() => {
+    const f = window.__uiFixture;
+    f.performanceOptions.currentMode = 3;
+    f.entertainmentOptions = false;
+    const ipc = window.__TAURI_INTERNALS__;
+    const invoke = ipc.invoke;
+    ipc.invoke = (cmd, args, ...rest) => cmd === "read_fan_profile"
+      ? Promise.reject(new Error("隔离风扇读数不可用")) : invoke(cmd, args, ...rest);
+  });
+  await openWorkspace(page, "性能与散热");
+  const panel = page.getByRole("region", { name: "散热控制", exact: true });
+  await expect(panel.getByRole("alert")).toContainText("隔离风扇读数不可用");
+  await panel.getByRole("switch", { name: "风扇加速", exact: true }).check();
+  expect(await page.evaluate(() => [window.__uiFixture.fan.currentMode, window.__uiFixture.performanceOptions.current.turboFan])).toEqual([0, true]);
+  expect(await fanWrites(page)).toEqual([]);
+});
+
+test("已在自定义档且 CPU 转速相同可补记该预设，保留先前应用过的 GPU 曲线", async ({ page }) => {
+  await page.evaluate(() => {
+    const f = window.__uiFixture;
+    f.fanKind = "rpmTable";
+    f.fan.currentMode = 6;
+    const cpu = Array.from({ length: 10 }, (_, i) => ({ tempC: 45 + i * 5, rpmPct: i === 9 ? 100 : 20 + i * 8 }));
+    const gpu = cpu.map(point => ({ ...point }));
+    gpu[0].rpmPct = 25;
+    f.fan.rpmFans = [{ id: "cpu", maximumRpm: 5000, points: cpu }, { id: "gpu1", maximumRpm: 5000, points: gpu }];
+    f.customFanCurves = { kind: "rpmTable", curves: { cpu: structuredClone(cpu) } };
+    f.appliedRpmCurves = { 2: { gpu1: structuredClone(gpu) } };
+  });
+  await openWorkspace(page, "性能与散热");
+  const panel = page.getByRole("region", { name: "散热控制", exact: true });
+  const custom = panel.getByRole("radio", { name: "自定义", exact: true });
+  await expect(custom).toBeChecked();
+  await custom.click();
+  await expect.poll(() => page.evaluate(() => Object.keys(window.__uiFixture.appliedRpmCurves[2]).sort())).toEqual(["cpu", "gpu1"]);
+  await panel.getByRole("radio", { name: "自动", exact: true }).click();
+  await expect(panel.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
+  const reads = await page.evaluate(() => {
+    window.__uiFixture.fan.rpmFans[1].points[0].rpmPct = 22;
+    const previous = window.__uiFixture.calls.filter(call => call.command === "read_fan_profile").length;
+    window.__uiEmit("hardware-controls-changed", null);
+    return previous;
+  });
+  await expect.poll(() => page.evaluate(() => window.__uiFixture.calls.filter(call => call.command === "read_fan_profile").length))
+    .toBeGreaterThan(reads);
+  await custom.click();
+  await expect(custom).toBeChecked();
+  expect(await page.evaluate(() => window.__uiFixture.fan.rpmFans.map(fan => fan.points[0].rpmPct))).toEqual([20, 25]);
 });

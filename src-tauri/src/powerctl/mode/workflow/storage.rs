@@ -37,7 +37,8 @@ pub(crate) struct RecoveryPreview {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct StoredModeSnapshot {
     core: StoredCore,
-    fan: crate::fanctl::StoredCheckpoint,
+    #[serde(deserialize_with = "Option::deserialize")]
+    fan: Option<crate::fanctl::StoredCheckpoint>,
     system: Option<system::StoredSnapshot>,
     #[serde(deserialize_with = "Option::deserialize")]
     energy: Option<super::super::energy::State>,
@@ -60,7 +61,7 @@ impl Snapshot {
                 preferences: self.core.preferences,
                 ac_mode: self.core.ac_mode,
             },
-            fan: self.fan.stored(),
+            fan: self.fan.as_ref().map(crate::fanctl::FanCheckpoint::stored),
             system: self.system.as_ref().map(system::Snapshot::stored),
             energy: self.energy,
         }
@@ -94,8 +95,13 @@ impl StoredModeSnapshot {
         } else {
             self.core.command == expected
         };
+        let owns_preset_fan = self
+            .fan
+            .as_ref()
+            .is_some_and(crate::fanctl::StoredCheckpoint::covers_preset);
         if !ccc_core::oem_events::is_power_mode(self.core.mode)
-            || self.core.ac_mode.is_some() && self.energy.is_none()
+            || self.energy.is_some() != owns_preset_fan
+            || (self.core.ac_mode.is_some() || self.system.is_some()) && self.energy.is_none()
             || self.core.preferences.iter().any(|value| *value > 1)
             || !valid_command
         {
@@ -108,7 +114,11 @@ impl StoredModeSnapshot {
                 preferences: self.core.preferences,
                 ac_mode: self.core.ac_mode,
             },
-            fan: self.fan.restore()?,
+            fan: self
+                .fan
+                .as_ref()
+                .map(crate::fanctl::StoredCheckpoint::restore)
+                .transpose()?,
             system: self
                 .system
                 .as_ref()
@@ -121,6 +131,14 @@ impl StoredModeSnapshot {
     pub(crate) fn recovery_preview(&self, current: &Self) -> Result<RecoveryPreview> {
         let initial = self.restore()?;
         let current = current.restore()?;
+        let initial_fan = initial
+            .fan
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("初始检查点缺少风扇状态"))?;
+        let current_fan = current
+            .fan
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("当前检查点缺少风扇状态"))?;
         Ok(RecoveryPreview {
             current_mode: current.core.mode,
             initial_mode: initial.core.mode,
@@ -130,15 +148,15 @@ impl StoredModeSnapshot {
             initial_turbo: initial.core.preferences[0] != 0,
             current_dtt: current.core.preferences[1] != 0,
             initial_dtt: initial.core.preferences[1] != 0,
-            current_fan: current.fan.stored(),
-            initial_fan: initial.fan.stored(),
-            current_fan_mode: current.fan.mode(),
-            initial_fan_mode: initial.fan.mode(),
-            current_fan_offset: current.fan.offset(),
-            initial_fan_offset: initial.fan.offset(),
-            current_software_fan: current.fan.software_curves().is_some(),
-            initial_software_fan: initial.fan.software_curves().is_some(),
-            fan_saved_settings_changed: initial.fan.saved_settings_differ(&current.fan),
+            current_fan: current_fan.stored(),
+            initial_fan: initial_fan.stored(),
+            current_fan_mode: current_fan.mode(),
+            initial_fan_mode: initial_fan.mode(),
+            current_fan_offset: current_fan.offset(),
+            initial_fan_offset: initial_fan.offset(),
+            current_software_fan: current_fan.software_curves().is_some(),
+            initial_software_fan: initial_fan.software_curves().is_some(),
+            fan_saved_settings_changed: initial_fan.saved_settings_differ(current_fan),
             current_system: current.system.as_ref().map(system::Snapshot::summary),
             initial_system: initial.system.as_ref().map(system::Snapshot::summary),
             plan_changes: Vec::new(),
@@ -206,6 +224,32 @@ mod tests {
         unowned["energy"] = serde_json::Value::Null;
         assert!(
             serde_json::from_value::<StoredModeSnapshot>(unowned)
+                .unwrap()
+                .restore()
+                .is_err()
+        );
+        let mut option_with_preset_fan = data.clone();
+        option_with_preset_fan["energy"] = serde_json::Value::Null;
+        option_with_preset_fan["system"] = serde_json::Value::Null;
+        assert!(
+            serde_json::from_value::<StoredModeSnapshot>(option_with_preset_fan)
+                .unwrap()
+                .restore()
+                .is_err()
+        );
+        let mut preset_with_option_fan = data.clone();
+        preset_with_option_fan["fan"]["optionWritesMode"] = false.into();
+        preset_with_option_fan["fan"]["fields"] = serde_json::json!([{"offset":5,"data":[0]}]);
+        assert!(
+            serde_json::from_value::<StoredModeSnapshot>(preset_with_option_fan)
+                .unwrap()
+                .restore()
+                .is_err()
+        );
+        let mut preset_without_fan = data.clone();
+        preset_without_fan["fan"] = serde_json::Value::Null;
+        assert!(
+            serde_json::from_value::<StoredModeSnapshot>(preset_without_fan)
                 .unwrap()
                 .restore()
                 .is_err()

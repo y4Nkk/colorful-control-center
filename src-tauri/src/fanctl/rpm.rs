@@ -1,6 +1,8 @@
 //! 十级 RPM 控制：全量预读、只写目标表、固件回读及原始字节恢复。
+mod applied;
 #[cfg(test)]
 mod tests;
+pub(crate) use applied::{AppliedCurves, RECORD_NAME, revision};
 mod transaction;
 use super::{FAN_MODE_CUSTOM, require_custom_mode};
 use crate::hal::{Hal, oem_dchu::Dchu};
@@ -15,6 +17,13 @@ use std::collections::BTreeMap;
 
 pub type Curves = BTreeMap<String, [RpmPoint; LEVELS]>;
 
+pub(super) fn preset_curves(hal: &Hal, mode: u8) -> Result<Option<Curves>> {
+    let capable = hal.with_dchu(|io| Ok(supported(&io.read_bios_capabilities(0, 21)?)))?;
+    capable
+        .then(|| AppliedCurves::load(hal)?.for_mode(mode))
+        .transpose()
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RpmFan {
@@ -26,7 +35,6 @@ pub struct RpmFan {
 #[derive(Clone)]
 pub struct Snapshot {
     pub pairs: Vec<Pair>,
-    saved: Vec<Patch>,
     mode: u8,
     power_mode: u8,
     bitmap: u8,
@@ -96,17 +104,8 @@ fn capture(io: &impl RpmIo) -> Result<Snapshot> {
         }
         pairs.push(pair);
     }
-    let saved = crate::fanctl::saved::mode(io, mode)?
-        .iter()
-        .map(|field| {
-            io.read(4, field.offset, field.data.len())
-                .map(|data| Patch::new(field.offset, data))
-                .map_err(|e| anyhow!(e))
-        })
-        .collect::<Result<Vec<_>>>()?;
     Ok(Snapshot {
         pairs,
-        saved,
         mode,
         power_mode,
         bitmap,
@@ -192,17 +191,36 @@ fn write_curves(hal: &Hal, wanted: &Curves, select_custom: bool) -> Result<()> {
         anyhow::ensure!(super::software::read(hal)?.is_none(), "软件风扇正在接管");
         require_custom_mode(before.mode)?;
     }
-    let targets = prepare(&before, wanted)?;
-    commit(hal, before, targets, select_custom)
-}
-
-fn commit(hal: &Hal, before: Snapshot, targets: Vec<Pair>, select_custom: bool) -> Result<()> {
-    let current_mode = hal.with_dchu(|io| io.read_fan_mode())?;
-    anyhow::ensure!(current_mode == before.mode, "EC 风扇档位已变化，请重新读取");
+    prepare(&before, wanted)?;
+    let original = AppliedCurves::load(hal)?;
+    let mut record = original.clone();
+    record.update(before.power_mode, wanted)?;
+    let software = super::software::read(hal)?;
     if select_custom {
         super::software::stop_safely(hal)?;
     }
-    hal.with_dchu(|io| transaction::apply(io, &before, &targets, select_custom))
+    let result = hal.with_dchu(|io| {
+        anyhow::ensure!(
+            io.read_fan_mode()? == before.mode,
+            "EC 风扇档位已变化，请重新读取"
+        );
+        transaction::apply(io, &before, wanted, select_custom, || {
+            if record != original {
+                record.restore(hal)?;
+            }
+            Ok(())
+        })
+    });
+    if let (Err(error), Some(curves)) = (&result, software)
+        && let Err(recovery) = super::software::apply(hal, &curves)
+    {
+        bail!("{error:#}；恢复软件风扇会话失败：{recovery:#}");
+    }
+    result
+}
+
+pub(super) fn replay(io: &Dchu, mode: u8, curves: &Curves) -> Result<()> {
+    transaction::replay(io, mode, curves, &mut Vec::new())
 }
 
 pub fn restore_pairs(io: &Dchu, pairs: &[Pair]) -> Result<()> {

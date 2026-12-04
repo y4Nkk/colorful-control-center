@@ -16,6 +16,7 @@ pub use application::{Application, apply_preview};
 #[cfg(test)]
 pub(crate) use apply::apply_reviewed;
 pub(crate) use apply::review::{ManualPreview, preview_manual};
+pub(crate) use apply::fan_offset::OffsetReview;
 pub(crate) use devices::Devices;
 use listing::Listing;
 pub(crate) use preview::preview_authorization;

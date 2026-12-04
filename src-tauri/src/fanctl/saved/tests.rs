@@ -18,10 +18,10 @@ fn mode_and_offset_share_oem_slots_and_full_speed_is_not_remembered() {
     let io = Memory(RefCell::new(pages));
     for (power_mode, mode_at, offset_at) in [(0, 70, 74), (1, 71, 75), (2, 72, 76), (3, 73, 77)] {
         io.0.borrow_mut()[1][1] = power_mode;
-        let fields = mode(&io, 1).unwrap();
+        let fields = mode_at_slot(slot(&io).unwrap(), 1);
         assert_eq!(fields, [Patch::new(5, [1]), Patch::new(mode_at, [0])]);
         assert_eq!(
-            mode(&io, 6).unwrap(),
+            mode_at_slot(slot(&io).unwrap(), 6),
             [Patch::new(5, [6]), Patch::new(mode_at, [6])]
         );
         assert_eq!(
@@ -33,7 +33,7 @@ fn mode_and_offset_share_oem_slots_and_full_speed_is_not_remembered() {
 #[test]
 fn no_capability_changes_no_slots_and_unknown_mode_never_selects_a_slot() {
     let io = Memory(RefCell::new([[0; 256]; 8]));
-    assert_eq!(mode(&io, 0).unwrap(), [Patch::new(5, [0])]);
+    assert_eq!(mode_at_slot(slot(&io).unwrap(), 0), [Patch::new(5, [0])]);
     assert!(capture_slots(&io).unwrap().is_empty());
     io.0.borrow_mut()[7][0] = 1;
     io.0.borrow_mut()[7][20] = 0x10;
@@ -69,6 +69,6 @@ fn fields_and_memory_slot_roll_back_together_on_partial_write_failure() {
         inner: Memory(RefCell::new(pages)),
         failed: std::cell::Cell::new(false),
     };
-    assert!(ccc_core::settings::apply(&io, 4, &mode(&io, 6).unwrap(), None).is_err());
+    assert!(ccc_core::settings::apply(&io, 4, &mode_at_slot(slot(&io).unwrap(), 6), None).is_err());
     assert_eq!(*io.inner.0.borrow(), pages);
 }

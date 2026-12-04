@@ -53,6 +53,9 @@ fn entertainment_saves_preferences_without_sending_the_mode_or_fan_command() {
         assert_eq!(s.pages[4][7..10], [20, 1, 1]);
         assert_eq!(s.pages[4][72], FAN_MODE_NOISELESS);
     }
+    let baseline = f.hal.recovery().unwrap().oem_mode.clone().unwrap().stored();
+    let stored = serde_json::to_value(baseline).unwrap();
+    assert!(stored["fan"].is_null() && stored["system"].is_null());
     let modes = super::super::read(&f.hal).unwrap();
     let performance = modes
         .targets
@@ -67,6 +70,8 @@ fn entertainment_saves_preferences_without_sending_the_mode_or_fan_command() {
 
 #[path = "workflow_tests/entertainment.rs"]
 mod entertainment;
+#[path = "workflow_tests/software.rs"]
+mod software;
 
 #[test]
 fn performance_noiseless_compensates_failure_and_restores_fan_and_turbo() {
@@ -271,7 +276,10 @@ fn hot_performance_selection_applies_remembered_noiseless_mode_and_offset() {
         .into_iter()
         .find(|target| target.mode == 2)
         .unwrap();
-    assert_eq!(target.fan, ModePolicy::explicit(FAN_MODE_NOISELESS, FAN_MODE_NOISELESS, Some(20)));
+    assert_eq!(
+        target.fan,
+        ModePolicy::explicit(FAN_MODE_NOISELESS, FAN_MODE_NOISELESS, Some(20))
+    );
     super::super::apply_preview(&f.hal, &target).unwrap();
     assert!(!f.hal.fan_guard_armed().unwrap());
     let state = f.device.0.lock().unwrap();
@@ -393,4 +401,49 @@ fn revoked_after_ac_preference_save_restores_it_before_sending_any_target_mode()
     assert_eq!(data.pages[1][1], 2);
     assert!(!data.events.iter().any(|event| event == "MODE:3"));
     assert!(f.hal.recovery().unwrap().oem_mode.is_some());
+}
+
+#[test]
+fn independent_dtt_succeeds_with_unavailable_windows_plan_and_owns_no_windows_snapshot() {
+    let mut f = setup();
+    f.device.0.lock().unwrap().bios[11] |= 2;
+    f.hal.system_power = std::sync::Arc::new(crate::hal::power_plan::UnavailablePower);
+    let _gate = f.hal.begin_write().unwrap();
+    let mut dtt = request(&f, false, true);
+    dtt.values.turbo_fan = None;
+    apply(&f.hal, &dtt).unwrap();
+    assert!(read(&f.hal).unwrap().dtt_active);
+    let baseline = f.hal.recovery().unwrap().oem_mode.clone().unwrap().stored();
+    let stored = serde_json::to_value(baseline).unwrap();
+    assert!(stored["system"].is_null() && stored["energy"].is_null());
+    assert!(stored["fan"].is_object());
+}
+
+#[test]
+fn deferred_preferences_ignore_unreadable_fan_and_driver_even_if_they_change_after_preview() {
+    let mut f = setup();
+    f.device.0.lock().unwrap().pages[1][1] = 3;
+    let request = request(&f, true, true);
+    f.hal.set_test_dtt_driver(std::sync::Arc::new(|| {
+        panic!("保存选项不应枚举动态调校驱动")
+    }));
+    let _gate = f.hal.begin_write().unwrap();
+    f.device.0.lock().unwrap().fan_mode = u8::MAX;
+    apply(&f.hal, &request).unwrap();
+    let source = f.hal.recovery().unwrap().oem_mode.clone().unwrap();
+    let initial = serde_json::to_value(source.stored()).unwrap();
+    assert!(initial["fan"].is_null() && initial["system"].is_null());
+    assert_eq!(
+        f.device.0.lock().unwrap().events,
+        ["PAGE4:8:[1]", "PAGE1:32:[1]"]
+    );
+    super::super::workflow::restore_snapshot(&f.hal, &source).unwrap();
+    let state = f.device.0.lock().unwrap();
+    assert_eq!((state.pages[4][8], state.pages[1][32]), (0, 0));
+    assert!(
+        state
+            .events
+            .iter()
+            .all(|event| event.starts_with("PAGE4:8:") || event.starts_with("PAGE1:32:"))
+    );
 }

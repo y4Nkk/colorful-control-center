@@ -95,8 +95,11 @@ fn independent_flag_combinations_pack_source_bits_without_cpu_boost_alias() {
         let io = Memory::new();
         let p = preview(&io, Some(true)).unwrap();
         let (target, _) = p.target(&io.request(Some(turbo), Some(dtt))).unwrap();
-        write_target(&io, target).unwrap();
-        assert_eq!(*io.commands.borrow(), [command]);
+        write_target(&io, p.core, target, &mut Change::default()).unwrap();
+        assert_eq!(
+            *io.commands.borrow(),
+            if command == 2 { vec![] } else { vec![command] }
+        );
         assert_eq!(
             capture(&io, false).unwrap().preferences,
             [u8::from(turbo), u8::from(dtt)]
@@ -241,7 +244,7 @@ fn shared_mode_snapshot_restores_preferences_after_a_later_mode_change() {
         .unwrap()
         .target(&io.request(Some(true), Some(true)))
         .unwrap();
-    write_target(&io, next).unwrap();
+    write_target(&io, before, next, &mut Change::default()).unwrap();
     io.pages.borrow_mut()[1][1] = 3;
     recover(&io, before).unwrap();
     assert_eq!(capture(&io, false).unwrap().preferences, [0, 0]);
@@ -260,7 +263,7 @@ fn save_and_command_failures_can_restore_both_original_flags() {
             1 => io.fail_at.set(Some((1, 32))),
             _ => io.fail_command.set(true),
         }
-        assert!(write_target(&io, next).is_err());
+        assert!(write_target(&io, before, next, &mut Change::default()).is_err());
         recover(&io, before).unwrap();
         assert_eq!(capture(&io, false).unwrap().preferences, [0, 0]);
         assert_eq!(io.commands.borrow().last(), Some(&2));

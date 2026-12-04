@@ -206,6 +206,7 @@ pub(crate) async fn apply_profile(
     expected_display: Option<crate::display::profile::Review>,
     expected_gpu_power: Option<crate::gpu_power::profile::Review>,
     expected_graphics_mode: Option<crate::graphics_mode::profile::Review>,
+    expected_fan_offset: Option<crate::profiles::OffsetReview>,
 ) -> Result<Application, String> {
     crate::shutdown::blocking(move || {
         crate::profiles::apply_preview(
@@ -217,6 +218,7 @@ pub(crate) async fn apply_profile(
             expected_display.as_ref(),
             expected_gpu_power.as_ref(),
             expected_graphics_mode.as_ref(),
+            expected_fan_offset.as_ref(),
         )
         .map_err(|e| format!("{e:#}"))
     })

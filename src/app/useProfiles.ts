@@ -80,7 +80,7 @@ export function useProfiles(active: boolean, requested?: ProfileRequest | null) 
     if (review.blocked || pending || detail.loading || detail.selection !== selection) return;
     const result = await runProfileApplication(() => builtin
       ? applyBuiltinProfile(builtin, file, review.modeTarget, review.displayReview)
-      : applyProfile(file, review.modeTarget, review.displayReview, review.gpuPowerReview, review.graphicsModeReview));
+      : applyProfile(file, review));
     conflict.review([result.pending?.error, ...result.steps.filter(step => !step.ok).map(step => step.message)], retry);
     presentApplication(result, setError);
   });

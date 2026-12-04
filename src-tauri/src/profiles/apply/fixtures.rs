@@ -60,9 +60,11 @@ pub struct State {
     pub fan_command: Option<u8>,
     pub fan_readbacks: std::collections::VecDeque<u8>,
     pub fan_readbacks_on_preset: std::collections::VecDeque<u8>,
+    pub on_preset: Option<fn(&mut State)>,
     pub fan_readbacks_on_commands: std::collections::VecDeque<std::collections::VecDeque<u8>>,
     pub fan_mode: u8,
     pub offset_raw: u8,
+    pub reset_offset_on_fan_command: bool,
     pub fan_curves: [[u8; 14]; 3],
     pub ignored_fan_writes: usize,
     pub fail_curve_commands: usize,
@@ -237,9 +239,11 @@ impl Device {
             fan_command: None,
             fan_readbacks: Default::default(),
             fan_readbacks_on_preset: Default::default(),
+            on_preset: None,
             fan_readbacks_on_commands: Default::default(),
             fan_mode: 0,
             offset_raw: 0,
+            reset_offset_on_fan_command: false,
             fan_curves: device_io::FACTORY_CURVES,
             ignored_fan_writes: 0,
             fail_curve_commands: 0,
@@ -283,6 +287,7 @@ impl Fixture {
             gpu_environment.clone(),
         )));
         let keymap_dir = tempfile::tempdir().unwrap();
+        hal.applied_rpm_path = Some(keymap_dir.path().join(crate::fanctl::rpm::RECORD_NAME));
         let keymap = crate::keymap::Controller::new(keymap_dir.path().join("keymap-recovery.json"));
         let gpu_power = crate::gpu_power::Controller::with_environment(gpu_environment.clone());
         let microphone_io = microphone_fixture::Memory::new(device.clone());

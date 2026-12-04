@@ -9,8 +9,12 @@ mod display_tests;
 mod energy_tests;
 #[path = "fan_mode_confirmation_tests.rs"]
 mod fan_mode_confirmation_tests;
+#[path = "fan_offset_tests.rs"]
+mod fan_offset_tests;
 #[path = "fan_transaction_tests.rs"]
 mod fan_transaction_tests;
+#[path = "fan_manual_source_tests.rs"]
+mod fan_manual_source_tests;
 #[path = "fixtures.rs"]
 pub(in crate::profiles) mod fixtures;
 #[path = "gpu_fixture.rs"]

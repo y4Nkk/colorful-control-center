@@ -53,7 +53,7 @@ async function reviewTarget(target: ProfileTarget, refresh: BuiltinRefreshChoice
   }
   const file = await loadProfile(target.name);
   const review = await previewProfileApplication(file.settings).catch((error): ManualProfilePreview => ({
-    before: null, modeTarget: null, displayReview: null, gpuPowerReview: null, graphicsModeReview: null, blocked: String(error),
+    before: null, modeTarget: null, fanOffsetReview: null, displayReview: null, gpuPowerReview: null, graphicsModeReview: null, blocked: String(error),
   }));
   return { file, review, builtin: null };
 }

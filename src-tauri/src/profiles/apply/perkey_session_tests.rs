@@ -201,6 +201,7 @@ fn file_changed_while_preparing_rejects_manual_confirmation_without_writes() {
         &expected.settings,
         ModeReview::Confirmed {
             permission: None,
+            offset: None,
             mode: None,
             source: Some((&crate::profiles::application::Source::Saved(dir.path().into()), &expected)),
             display: None,

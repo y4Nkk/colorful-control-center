@@ -2,17 +2,16 @@ import { useId } from "react";
 import { Switch } from "../Switch";
 import { PERFORMANCE_OPTION_LABELS, type OemPerformanceOptions } from "../../api/client";
 import type { CoolingChoice } from "./cooling-choice";
-import { choiceDisabled, optionChoice } from "./cooling-choice";
+import { optionChoice } from "./cooling-choice";
 
 const { turboFan, dtt } = PERFORMANCE_OPTION_LABELS;
 
-export function CoolingOptions({ options, busy, disabled, custom, software, onChoice }: {
-  options: OemPerformanceOptions; busy: boolean; disabled: boolean; custom: boolean; software: boolean;
+export function CoolingOptions({ options, busy, disallowed, custom, software, onChoice }: {
+  options: OemPerformanceOptions; busy: boolean; disallowed: (choice: CoolingChoice) => boolean; custom: boolean; software: boolean;
   onChoice: (choice: CoolingChoice) => void;
 }) {
   const { current, appliesInCurrentMode: applies, dttDriverAvailable: driver, currentMode } = options;
   const editable = currentMode === 2 || currentMode === 3;
-  const disallowed = (choice: CoolingChoice) => choiceDisabled(options, choice, custom, software);
   const choices = (["turboFan", "dtt"] as const).map(key => {
     const saved = current[key];
     const active = key === "turboFan" ? options.turboActive : options.dttActive;
@@ -27,10 +26,10 @@ export function CoolingOptions({ options, busy, disabled, custom, software, onCh
   return <div className="ccc-cooling-options" role="group" aria-label="预设选项">
     <div className="ccc-cooling-option-list">
       {choices.map(({ key, saved, choice, status }) => <CoolingOption key={key} label={PERFORMANCE_OPTION_LABELS[key]}
-        status={status} checked={saved === true} disabled={disabled || disallowed(choice)}
+        status={status} checked={saved === true} disabled={disallowed(choice)}
         busy={busy} onChange={() => onChoice(choice)} />)}
       {quiet && quietChoice && <CoolingOption label="娱乐档寂静偏好"
-        checked={quiet.enabled} disabled={disabled || disallowed(quietChoice)} busy={busy}
+        checked={quiet.enabled} disabled={disallowed(quietChoice)} busy={busy}
         onChange={() => onChoice(quietChoice)} />}
     </div>
     {!editable && <p className="ccc-control-caption">在娱乐或性能模式下可修改{turboFan}和{dtt}。</p>}
@@ -42,7 +41,7 @@ export function CoolingOptions({ options, busy, disabled, custom, software, onCh
     </p>}
     {applies && currentMode === 2 && custom && current.turboFan !== null &&
       <p className="ccc-control-caption">退出自定义固件风扇曲线后可修改{turboFan}。</p>}
-    {software && (applies || quiet) && <p className="ccc-control-caption">在「风扇模式」选择「自动」后，可应用这些选项。</p>}
+    {software && (applies || quiet) && <p className="ccc-control-caption">在「风扇模式」选择「自动」后，可更改需要切换风扇档位的选项。</p>}
     {options.blockedReason && <p className="ccc-control-caption">{options.blockedReason}</p>}
   </div>;
 }

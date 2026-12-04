@@ -68,6 +68,7 @@ impl Harness {
                 display,
                 Some(&self.review),
                 None,
+                None,
             )
             .unwrap()
     }
@@ -93,7 +94,7 @@ fn manual_application_requires_complete_gpu_review_before_authorization() {
     let h = Harness::new();
     let result = h
         .application
-        .begin(h.runtime(), &h.file, None, None, None, None)
+        .begin(h.runtime(), &h.file, None, None, None, None, None)
         .unwrap();
     assert!(!result.targets_applied);
     assert!(
@@ -210,7 +211,7 @@ fn startup_uses_same_gpu_pipeline_and_preserves_its_execution_result() {
     runtime.permission = Some(crate::profiles::application::Permission::new(|| Ok(())));
     let report = h
         .application
-        .begin(runtime, &h.file, None, None, Some(&h.review), None)
+        .begin(runtime, &h.file, None, None, Some(&h.review), None, None)
         .unwrap();
     assert!(report.origin == crate::profiles::application::Origin::Startup);
     assert!(

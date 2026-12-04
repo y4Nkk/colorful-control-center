@@ -26,6 +26,7 @@ impl ProfileGroup {
                 s.oem_power_mode.is_some()
                     || s.performance_options.is_some()
                     || fan_target(s).is_some()
+                    || s.fan_offset_pct.is_some()
                     || s.runtime_cpu.is_some()
                     || s.pl1_w.is_some()
                     || s.pl2_w.is_some()

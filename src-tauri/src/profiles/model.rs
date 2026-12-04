@@ -14,6 +14,8 @@ pub struct ProfileSettings {
     pub oem_power_mode: Option<u8>,
     pub performance_options: Option<powerctl::mode::boost::Values>,
     pub fan_mode: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fan_offset_pct: Option<u8>,
     pub fan_software_curves: Option<ccc_core::software_fan::Curves>,
     pub fan_rpm_curves: Option<fanctl::rpm::Curves>,
     pub fan_curves: Option<BTreeMap<String, fanctl::CurvePoints>>,
@@ -209,6 +211,22 @@ pub(super) fn fan_target(settings: &ProfileSettings) -> Option<powerctl::mode::b
 }
 
 fn validate_curves(settings: &ProfileSettings) -> Result<()> {
+    if let Some(pct) = settings.fan_offset_pct {
+        if pct > 100 {
+            bail!("风扇加速偏移范围为 0–100%");
+        }
+        let final_mode = settings.fan_mode.or_else(|| {
+            (settings.fan_curves.is_some() || settings.fan_rpm_curves.is_some())
+                .then_some(fanctl::FAN_MODE_CUSTOM)
+        });
+        if settings.fan_software_curves.is_some()
+            || final_mode.is_some_and(|mode| {
+                !matches!(mode, fanctl::FAN_MODE_AUTO | fanctl::FAN_MODE_NOISELESS)
+            })
+        {
+            bail!("风扇加速偏移只能与自动或寂静风扇模式组合");
+        }
+    }
     if let Some(curves) = &settings.fan_software_curves {
         if settings.fan_mode.is_some()
             || settings.fan_curves.is_some()
@@ -261,16 +279,28 @@ pub fn capture_fan(
     for_comparison: bool,
 ) -> Result<()> {
     settings.fan_mode = None;
+    settings.fan_offset_pct = None;
     settings.fan_curves = None;
     settings.fan_rpm_curves = None;
     settings.fan_software_curves.clone_from(&fan.software);
+    if !for_comparison
+        && fan.software.is_none()
+        && fan.selected_mode == fanctl::FAN_MODE_CUSTOM
+        && let Some(reason) = &fan.curve_read_error
+    {
+        bail!("{reason}");
+    }
     let writable = fan.available_modes.contains(&fan.selected_mode)
         && (fan.current_mode != fanctl::FAN_MODE_CUSTOM || fan.custom_blocked_reason.is_none());
     if fan.software.is_some() || !for_comparison && !writable {
         return Ok(());
     }
     settings.fan_mode = Some(fan.selected_mode);
+    if fan.offset_blocked_reason.is_none() {
+        settings.fan_offset_pct = fan.offset_pct;
+    }
     if !fan.custom_supported
+        || fan.curve_read_error.is_some()
         || !for_comparison
             && (fan.selected_mode != fanctl::FAN_MODE_CUSTOM || fan.custom_blocked_reason.is_some())
     {
@@ -328,6 +358,8 @@ mod tests {
             fan_count: 2,
             custom_supported: true,
             custom_blocked_reason: None,
+            curve_read_error: None,
+            offset_needs_save: false,
             offset_raw: Some(0),
             current_mode: 8,
             selected_mode: 8,
@@ -416,6 +448,8 @@ mod tests {
             available_modes: vec![0, 1, 6],
             fan_count: 1,
             custom_blocked_reason: None,
+            curve_read_error: None,
+            offset_needs_save: false,
             offset_raw: None,
             current_mode: 0,
             selected_mode: 0,

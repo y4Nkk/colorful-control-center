@@ -57,10 +57,6 @@ pub(crate) fn remembered_mode(
         *bytes.first().ok_or_else(|| anyhow!("风扇模式记忆槽为空"))?,
     ))
 }
-pub(crate) fn mode(io: &impl SettingsAccess, mode: u8) -> Result<Vec<Patch>> {
-    Ok(mode_at_slot(slot(io)?, mode))
-}
-
 pub(super) fn mode_at_slot(slot: Option<usize>, mode: u8) -> Vec<Patch> {
     let mut fields = vec![Patch::new(MODE_OFFSET, [mode])];
     if let Some(slot) = slot {

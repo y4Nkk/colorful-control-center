@@ -51,8 +51,8 @@ export function modePreviewTarget(data, mode, values = data.performanceOptions.c
 export function applyModeFan(data, target) {
   const { fan } = target;
   if (fan.control === "explicit") {
-    data.fan.currentMode = fan.mode;
     if (fan.offsetPct !== null) data.fan.offsetPct = fan.offsetPct;
+    data.fan.currentMode = fan.mode;
   }
   data.fan.software = null;
   if (target.mode === 2 && data.performanceFanMode !== null) data.performanceFanMode = fan.savedMode === 1 ? 0 : fan.savedMode;

@@ -1,6 +1,6 @@
 //! 风扇控制命令层（薄委托 → fanctl；写入语义与钳位见 fanctl 模块头注释）。
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::fanctl;
@@ -11,6 +11,13 @@ use crate::hal::Hal;
 pub struct OpResult {
     pub ok: bool,
     pub message: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FanOffsetRequest {
+    expected: fanctl::OffsetSource,
+    pct: u32,
 }
 
 async fn with_fan_lock<T: Send + 'static>(
@@ -63,9 +70,12 @@ pub(crate) async fn save_custom_fan_curves(
 }
 
 #[tauri::command]
-pub(crate) async fn set_fan_mode(app: AppHandle, mode: u8) -> Result<OpResult, String> {
+pub(crate) async fn set_fan_mode(
+    app: AppHandle,
+    request: fanctl::custom::ModeRequest,
+) -> Result<OpResult, String> {
     with_fan_lock(app, move |hal, store| {
-        write_result("切换风扇模式", store.select_mode(hal, mode))
+        write_result("切换风扇模式", store.select_manual_mode(hal, &request))
     })
     .await
 }
@@ -73,15 +83,57 @@ pub(crate) async fn set_fan_mode(app: AppHandle, mode: u8) -> Result<OpResult, S
 #[tauri::command]
 pub(crate) async fn set_fan_offset(
     app: AppHandle,
-    expected: fanctl::OffsetSource,
-    pct: u32,
-    allow_mode_change: bool,
+    request: FanOffsetRequest,
 ) -> Result<OpResult, String> {
     with_fan_lock(app, move |hal, _| {
         write_result(
             "调整加速偏移",
-            fanctl::set_manual_offset(hal, expected, pct, allow_mode_change),
+            fanctl::set_manual_offset(hal, request.expected, request.pct),
         )
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FanOffsetRequest;
+    use crate::fanctl::custom::ModeRequest;
+    use serde_json::json;
+
+    #[test]
+    fn fan_mode_requires_its_displayed_source_and_curve_binding() {
+        for invalid in [
+            json!({ "mode": 6 }),
+            json!({ "mode": 0, "expectedRevision": "a" }),
+            json!({ "mode": 6, "expectedRevision": "a", "customRevision": "b", "force": true }),
+        ] {
+            assert!(serde_json::from_value::<ModeRequest>(invalid).is_err());
+        }
+        for (mode, curve) in [(0, None), (6, Some("curve"))] {
+            let request =
+                json!({ "mode": mode, "expectedRevision": "source", "customRevision": curve });
+            assert!(serde_json::from_value::<ModeRequest>(request).is_ok());
+        }
+    }
+
+    #[test]
+    fn fan_offset_requires_a_target_and_rejects_obsolete_switch_permission() {
+        let expected = json!({ "mode": 8, "slot": 2, "offsetPct": 30 });
+        let request =
+            serde_json::from_value::<FanOffsetRequest>(json!({ "expected": expected, "pct": 50 }))
+                .unwrap();
+        assert_eq!(
+            (request.expected.mode, request.expected.slot, request.pct),
+            (8, Some(2), 50)
+        );
+        assert!(
+            serde_json::from_value::<FanOffsetRequest>(
+                json!({ "expected": expected, "pct": 50, "allowModeChange": true }),
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<FanOffsetRequest>(json!({ "expected": expected })).is_err()
+        );
+    }
 }

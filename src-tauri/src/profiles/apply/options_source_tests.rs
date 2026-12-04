@@ -79,7 +79,7 @@ fn option_noop_never_queries_unavailable_power_plan_or_creates_initial_state() {
 }
 
 #[test]
-fn changed_context_cannot_be_captured_as_an_old_initial_restore_state() {
+fn windows_plan_is_reviewed_and_remembered_only_by_a_complete_preset() {
     for mode in [false, true] {
         let f = setup();
         super::super::mode_tests::enable_policy(&f);
@@ -91,15 +91,26 @@ fn changed_context_cannot_be_captured_as_an_old_initial_restore_state() {
                     .unwrap();
             f.device.0.lock().unwrap().active_plan = crate::hal::power_plan::SCHEMES[1];
             assert!(plan.execute(&f.hal).is_err());
+            assert!(f.device.0.lock().unwrap().events.is_empty());
+            assert!(f.hal.recovery().unwrap().oem_mode.is_none());
         } else {
             let plan = boost::Plan::prepare(&f.hal, &values(false, true), None).unwrap();
             f.device.0.lock().unwrap().active_plan = crate::hal::power_plan::SCHEMES[1];
+            plan.execute(&f.hal, false, &mut boost::Change::default())
+                .unwrap();
+            let state = f.device.0.lock().unwrap();
+            assert_eq!(state.active_plan, crate::hal::power_plan::SCHEMES[1]);
+            assert!(state.events.iter().any(|event| event == "MODE:130"));
             assert!(
-                plan.execute(&f.hal, false, &mut boost::Change::default())
-                    .is_err()
+                !state
+                    .events
+                    .iter()
+                    .any(|event| event.starts_with("ASPM:") || event.starts_with("PLAN:"))
             );
+            let before = f.hal.recovery().unwrap().oem_mode.clone().unwrap();
+            let stored = serde_json::to_value(before.stored()).unwrap();
+            assert!(stored["system"].is_null());
         }
-        assert!(f.device.0.lock().unwrap().events.is_empty());
     }
 }
 
@@ -164,4 +175,44 @@ fn active_turbo_conflict_is_mode_dependent_and_zero_write_for_software_curves() 
     let error = crate::profiles::preview_mode(&context, &settings).unwrap_err();
     assert!(error.to_string().contains("风扇加速不能与"));
     assert!(f.device.0.lock().unwrap().events.is_empty());
+}
+
+#[test]
+fn independent_options_can_execute_and_restore_while_calibration_owns_the_windows_plan() {
+    use crate::battery::calibration::{
+        Baseline,
+        store::{FileStore, Record, Store},
+    };
+    let mut f = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("battery-calibration.json");
+    let baseline: Baseline = serde_json::from_value(json!({
+        "stopThreshold":80, "powerScheme":"381b4222-f694-41f0-9685-ff5bb260df2e",
+        "charge":{"current":{"enabled":false,"start":95,"stop":100},"startValues":[95],"stopValues":[100]},
+        "energy":null
+    })).unwrap();
+    FileStore(path.clone())
+        .save(&Record::prepared("1234567890abcdef1234567890abcdef".into(), baseline).unwrap())
+        .unwrap();
+    let initial_record = std::fs::read(&path).unwrap();
+    f.hal.bind_calibration_record(path.clone());
+    let _gate = f.hal.begin_write().unwrap();
+    assert!(f.hal.ensure_mode_change_allowed().is_err());
+    assert!(boost::read(&f.hal).unwrap().blocked_reason.is_none());
+    let plan = boost::Plan::prepare(&f.hal, &values(false, true), None).unwrap();
+    let mut change = boost::Change::default();
+    plan.execute(&f.hal, true, &mut change).unwrap();
+    assert!(boost::read(&f.hal).unwrap().dtt_active);
+    plan.rollback(&f.hal, &mut change, true).unwrap();
+    assert!(!boost::read(&f.hal).unwrap().dtt_active && !change.dirty());
+    assert_eq!(std::fs::read(path).unwrap(), initial_record);
+    assert!(
+        !f.device
+            .0
+            .lock()
+            .unwrap()
+            .events
+            .iter()
+            .any(|event| event.starts_with("PLAN:") || event.starts_with("ASPM:"))
+    );
 }

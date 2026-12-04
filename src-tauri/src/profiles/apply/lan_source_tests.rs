@@ -144,6 +144,7 @@ fn profile_file_changed_during_authorization_is_rejected_before_outputs() {
             &settings,
             ModeReview::Confirmed {
                 permission: None,
+                offset: None,
                 mode: None,
                 source: Some((&crate::profiles::application::Source::Saved(directory.path().into()), &file)),
                 display: None,

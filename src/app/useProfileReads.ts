@@ -6,7 +6,7 @@ export interface ProfileSelection { file: ProfileFile; modeTarget: OemModeTarget
 export async function loadBackgroundProfile(name: string): Promise<ProfileSelection> {
   const file = await loadProfile(name);
   const [mode, display, gpuPower, graphicsMode] = await Promise.allSettled([
-    file.settings.oemPowerMode == null ? Promise.resolve(null) : previewProfileAuthorization(file.settings),
+    file.settings.oemPowerMode == null && file.settings.fanOffsetPct == null ? Promise.resolve(null) : previewProfileAuthorization(file.settings),
     file.settings.display == null ? Promise.resolve(null) : previewProfileDisplay(file.settings),
     file.settings.gpuPower == null ? Promise.resolve(null) : previewProfileGpuPower(file.settings),
     file.settings.graphicsMode == null ? Promise.resolve(null) : previewProfileGraphicsMode(file.settings),

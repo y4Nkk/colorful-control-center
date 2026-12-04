@@ -3,6 +3,8 @@ use super::*;
 #[allow(dead_code)]
 mod fixtures;
 use fixtures::Fixture;
+#[path = "linked_tests/fan_state.rs"]
+mod fan_state;
 #[path = "../links/plan_tests.rs"]
 mod plan_tests;
 
@@ -154,18 +156,21 @@ fn explicit_preset_waits_for_a_known_mode_then_confirms_its_exact_target() {
         let mut state = f.device.0.lock().unwrap();
         state.fan_mode = 2;
         state.pages[4][73] = 0;
+        state.pages[4][77] = 45;
         state.fan_readbacks_on_preset = [0x80, 0x08].into();
         state.fan_readbacks_on_commands = [[0x80, 0x02].into()].into();
     }
     let _gate = f.hal.begin_write().unwrap();
     checkpoint(&f.hal, 3).unwrap().execute(&f.hal).unwrap();
-    assert!(position(&f, "MODE:3") < position(&f, "FAN_MODE:0"));
+    assert!(position(&f, "MODE:3") < position(&f, "PAGE4:7:[45]"));
+    assert!(position(&f, "PAGE4:7:[45]") < position(&f, "FAN_MODE:0"));
     assert!(position(&f, "FAN_MODE:0") < position(&f, "PAGE4:5:"));
     let state = f.device.0.lock().unwrap();
     assert_eq!(
         (state.pages[1][1], state.fan_mode, state.pages[4][5]),
         (3, 0, 0)
     );
+    assert_eq!((state.offset_raw, state.pages[4][7]), (115, 45));
     assert!(state.fan_readbacks.is_empty());
 }
 
@@ -176,16 +181,45 @@ fn an_explicit_preset_cannot_save_two_early_matches_that_revert_to_silent() {
         let mut state = f.device.0.lock().unwrap();
         state.fan_mode = 2;
         state.pages[4][5] = 8;
+        state.pages[4][7] = 24;
         state.pages[4][73] = 0;
+        state.pages[4][77] = 45;
+        state.offset_raw = 61;
         state.ignored_fan_writes = 1;
         state.fan_readbacks_on_commands = [[0x02, 0x02].into()].into();
     }
     let _gate = f.hal.begin_write().unwrap();
     let error = checkpoint(&f.hal, 3).unwrap().execute(&f.hal).unwrap_err();
     assert!(error.to_string().contains("已恢复写入前状态"), "{error}");
+    assert!(position(&f, "PAGE4:7:[45]") < position(&f, "FAN_MODE:0"));
     let state = f.device.0.lock().unwrap();
     assert!(!state.events.iter().any(|e| e == "PAGE4:5:[0]"));
     assert_eq!((state.fan_mode, state.pages[4][5]), (2, 8));
+    assert_eq!((state.offset_raw, state.pages[4][7]), (61, 24));
+}
+
+#[test]
+fn preset_restores_the_snapshot_when_the_fan_mode_command_clears_the_offset() {
+    let f = setup();
+    {
+        let mut state = f.device.0.lock().unwrap();
+        state.fan_mode = 2;
+        state.pages[4][5] = 2;
+        state.pages[4][7] = 24;
+        state.pages[4][77] = 45;
+        state.offset_raw = 61;
+        state.reset_offset_on_fan_command = true;
+    }
+    let _gate = f.hal.begin_write().unwrap();
+    let error = checkpoint(&f.hal, 3).unwrap().execute(&f.hal).unwrap_err();
+    assert!(error.to_string().contains("偏移回读为 0，目标为 115"));
+    assert!(error.to_string().contains("已恢复写入前状态"));
+    let state = f.device.0.lock().unwrap();
+    assert_eq!((state.pages[1][1], state.fan_mode), (2, 2));
+    assert_eq!(
+        (state.offset_raw, state.pages[4][7], state.pages[4][77]),
+        (61, 24, 45)
+    );
 }
 
 #[test]

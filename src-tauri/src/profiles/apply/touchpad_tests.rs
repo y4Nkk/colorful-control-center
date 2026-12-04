@@ -154,6 +154,7 @@ fn manual_and_startup_apply_same_file_with_independent_preference() {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
         assert!(

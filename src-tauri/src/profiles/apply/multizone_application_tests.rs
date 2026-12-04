@@ -52,6 +52,7 @@ fn manual_and_startup_apply_the_same_multizone_target() {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
         assert!(
@@ -100,6 +101,7 @@ fn changed_preview_file_is_rejected_before_any_multizone_output() {
             None,
             None,
             None,
+            None,
         )
         .unwrap();
     assert!(!report.targets_applied);
@@ -127,6 +129,7 @@ fn display_confirmation_and_capability_recheck_precede_multizone_output() {
                 &file,
                 None,
                 Some(&display),
+                None,
                 None,
                 None,
             )

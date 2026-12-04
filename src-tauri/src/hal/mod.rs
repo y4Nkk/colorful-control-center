@@ -95,6 +95,7 @@ pub struct Recovery {
 }
 
 pub struct Hal {
+    pub(crate) applied_rpm_path: Option<std::path::PathBuf>,
     calibration_record: Option<std::path::PathBuf>,
     automatic_mode_record: Option<std::path::PathBuf>,
     windows_rules_record: Option<std::path::PathBuf>,
@@ -144,6 +145,7 @@ impl Hal {
             .map_err(|e| log::warn!("[hal] DCHU: {e:#}"))
             .ok();
         Self {
+            applied_rpm_path: None,
             calibration_record: None,
             automatic_mode_record: None,
             windows_rules_record: None,
@@ -239,6 +241,7 @@ impl Hal {
         guard: Option<crate::watchdog::Watchdog>,
     ) -> Self {
         Self {
+            applied_rpm_path: None,
             calibration_record: None,
             automatic_mode_record: None,
             windows_rules_record: None,

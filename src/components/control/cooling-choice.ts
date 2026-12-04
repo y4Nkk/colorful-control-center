@@ -24,12 +24,12 @@ export function optionChoice(options: OemPerformanceOptions, key: Option, enable
   };
 }
 
-export function choiceDisabled(options: OemPerformanceOptions, choice: CoolingChoice, custom: boolean, software: boolean) {
+export function choiceDisabled(options: OemPerformanceOptions, choice: CoolingChoice, custom: boolean, fanUnavailable: boolean) {
   const { values, quietFan } = choice.change;
   const applies = options.appliesInCurrentMode;
   if (options.blockedReason || options.currentMode !== 2 && options.currentMode !== 3) return true;
   if (values.turboFan !== null && options.current.turboFan === null || values.dtt !== null && options.current.dtt === null) return true;
-  if (software && (applies || quietFan !== null)) return true;
+  if (fanUnavailable && choice.fanTarget !== null) return true;
   if (custom && options.currentMode === 2 && choice.fanTarget === "auto" && quietFan === null) return true;
   if (!applies || options.dttDriverAvailable === true || !(values.dtt ?? options.dttActive)) return false;
   return values.dtt !== null && (values.dtt !== options.current.dtt || values.dtt !== options.dttActive) ||

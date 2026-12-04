@@ -218,6 +218,7 @@ fn changed_file_and_failed_candidate_reject_before_any_target_writes() {
             &expected.settings,
             ModeReview::Confirmed {
                 permission: None,
+                offset: None,
                 mode: None,
                 source: Some((&crate::profiles::application::Source::Saved(dir.path().into()), &expected)),
                 display: None,

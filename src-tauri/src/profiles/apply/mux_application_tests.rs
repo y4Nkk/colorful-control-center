@@ -59,7 +59,7 @@ impl Harness {
         mux: Option<&graphics_mode::profile::Review>,
     ) -> Application {
         self.application
-            .begin(self.runtime(startup), &self.file, None, display, None, mux)
+            .begin(self.runtime(startup), &self.file, None, display, None, mux, None)
             .unwrap()
     }
     fn display(&mut self) -> crate::display::profile::Review {

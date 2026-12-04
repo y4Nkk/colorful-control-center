@@ -11,7 +11,9 @@ fn points() -> [RpmPoint; LEVELS] {
 struct Memory {
     pages: RefCell<[[u8; 256]; 8]>,
     info: [u8; 256],
+    mode: Cell<Option<u8>>,
     pairs: RefCell<Vec<Pair>>,
+    on_mode_command: RefCell<Option<Vec<Pair>>>,
     writes: RefCell<Vec<u8>>,
     modes: RefCell<Vec<u8>>,
     corrupt_once: Cell<bool>,
@@ -46,7 +48,9 @@ impl Memory {
         Self {
             pages: RefCell::new(pages),
             info,
+            mode: Cell::new(None),
             pairs: RefCell::new(pairs),
+            on_mode_command: RefCell::new(None),
             writes: RefCell::new(vec![]),
             modes: RefCell::new(vec![]),
             corrupt_once: Cell::new(false),
@@ -72,10 +76,18 @@ impl SettingsAccess for Memory {
 
 impl RpmIo for Memory {
     fn fan_info(&self) -> Result<[u8; 256]> {
-        Ok(self.info)
+        let mut info = self.info;
+        if let Some(mode) = self.mode.get() {
+            info[14] = ccc_core::fan::oem_fan_mode_bits(mode).unwrap();
+        }
+        Ok(info)
     }
     fn set_mode(&self, mode: u8) -> Result<()> {
         self.modes.borrow_mut().push(mode);
+        self.mode.set(Some(mode));
+        if let Some(pairs) = self.on_mode_command.borrow_mut().take() {
+            *self.pairs.borrow_mut() = pairs;
+        }
         Ok(())
     }
     fn restore_mode(&self, mode: u8) -> Result<()> {
@@ -142,9 +154,9 @@ fn rejects_missing_fan_and_invalid_curve_before_entering_custom_mode() {
 fn changes_only_the_requested_fan_and_preserves_other_pair() {
     let io = Memory::new();
     let before = capture(&io).unwrap();
-    let targets = prepare(&before, &BTreeMap::from([("cpu".into(), points())])).unwrap();
-    assert_eq!(targets.len(), 1);
-    transaction::apply(&io, &before, &targets, true).unwrap();
+    let wanted = BTreeMap::from([("cpu".into(), points())]);
+    assert_eq!(prepare(&before, &wanted).unwrap().len(), 1);
+    transaction::apply(&io, &before, &wanted, true, || Ok(())).unwrap();
     assert_eq!(*io.writes.borrow(), [41]);
     assert_eq!(*io.modes.borrow(), [6]);
     assert_eq!(io.pairs.borrow()[0].tables[1], before.pairs[0].tables[1]);
@@ -157,9 +169,9 @@ fn changes_only_the_requested_fan_and_preserves_other_pair() {
 fn silent_rejection_restores_exact_raw_bytes_and_mode() {
     let io = Memory::new();
     let before = capture(&io).unwrap();
-    let targets = prepare(&before, &BTreeMap::from([("cpu".into(), points())])).unwrap();
+    let wanted = BTreeMap::from([("cpu".into(), points())]);
     io.corrupt_once.set(true);
-    let error = transaction::apply(&io, &before, &targets, true)
+    let error = transaction::apply(&io, &before, &wanted, true, || Ok(()))
         .unwrap_err()
         .to_string();
     assert!(error.contains("回读不一致") && error.contains("已恢复"));
@@ -172,13 +184,9 @@ fn silent_rejection_restores_exact_raw_bytes_and_mode() {
 fn second_pair_partial_failure_restores_both_pairs() {
     let io = Memory::new();
     let before = capture(&io).unwrap();
-    let targets = prepare(
-        &before,
-        &BTreeMap::from([("cpu".into(), points()), ("sys".into(), points())]),
-    )
-    .unwrap();
+    let wanted = BTreeMap::from([("cpu".into(), points()), ("sys".into(), points())]);
     io.fail_once.set(Some(43));
-    assert!(transaction::apply(&io, &before, &targets, true).is_err());
+    assert!(transaction::apply(&io, &before, &wanted, true, || Ok(())).is_err());
     assert_eq!(*io.pairs.borrow(), before.pairs);
     assert_eq!(*io.writes.borrow(), [41, 43, 41, 43]);
 }
@@ -187,10 +195,10 @@ fn second_pair_partial_failure_restores_both_pairs() {
 fn settings_failure_restores_written_pair_and_reports_recovery_failure() {
     let io = Memory::new();
     let before = capture(&io).unwrap();
-    let targets = prepare(&before, &BTreeMap::from([("cpu".into(), points())])).unwrap();
+    let wanted = BTreeMap::from([("cpu".into(), points())]);
     io.fail_save.set(true);
     assert!(
-        transaction::apply(&io, &before, &targets, true)
+        transaction::apply(&io, &before, &wanted, true, || Ok(()))
             .unwrap_err()
             .to_string()
             .contains("已恢复")
@@ -198,7 +206,7 @@ fn settings_failure_restores_written_pair_and_reports_recovery_failure() {
     assert_eq!(*io.pairs.borrow(), before.pairs);
     io.corrupt_once.set(true);
     io.fail_after.set(io.writes.borrow().len() + 1);
-    let error = transaction::apply(&io, &before, &targets, true)
+    let error = transaction::apply(&io, &before, &wanted, true, || Ok(()))
         .unwrap_err()
         .to_string();
     assert!(error.contains("恢复失败") && error.contains("模拟恢复传输失败"));
@@ -208,16 +216,46 @@ fn settings_failure_restores_written_pair_and_reports_recovery_failure() {
 fn curve_edit_requires_custom_mode_and_never_writes_mode_or_saved_slot() {
     let mut io = Memory::new();
     let before = capture(&io).unwrap();
-    let targets = prepare(&before, &BTreeMap::from([("cpu".into(), points())])).unwrap();
-    assert!(transaction::apply(&io, &before, &targets, false).is_err());
+    let wanted = BTreeMap::from([("cpu".into(), points())]);
+    assert!(transaction::apply(&io, &before, &wanted, false, || Ok(())).is_err());
     assert!(io.writes.borrow().is_empty());
     io.info[14] = ccc_core::fan::oem_fan_mode_bits(FAN_MODE_CUSTOM).unwrap();
     let before = capture(&io).unwrap();
     io.corrupt_once.set(true);
-    assert!(transaction::apply(&io, &before, &targets, false).is_err());
+    assert!(transaction::apply(&io, &before, &wanted, false, || Ok(())).is_err());
     assert_eq!(*io.pairs.borrow(), before.pairs);
-    transaction::apply(&io, &before, &targets, false).unwrap();
+    transaction::apply(&io, &before, &wanted, false, || Ok(())).unwrap();
     assert_eq!(*io.writes.borrow(), [41, 41, 41]);
     assert!(io.modes.borrow().is_empty());
     assert_eq!(io.pages.borrow()[4][5], 0);
+}
+
+#[test]
+fn entering_custom_merges_edited_points_into_the_post_command_tables() {
+    let io = Memory::new();
+    let before = capture(&io).unwrap();
+    let mut loaded = before.pairs.clone();
+    loaded[0].tables[0][18] = 0x79;
+    loaded[0].tables[1][82] = 0x63;
+    loaded[1].tables[0][18] = 0x58;
+    *io.on_mode_command.borrow_mut() = Some(loaded.clone());
+    let wanted = BTreeMap::from([("cpu".into(), points())]);
+    transaction::apply(&io, &before, &wanted, true, || Ok(())).unwrap();
+    let after = io.pairs.borrow();
+    assert_eq!(after[0].tables[0][18], 0x79);
+    assert_eq!(after[0].tables[1], loaded[0].tables[1]);
+    assert_eq!(after[1], loaded[1]);
+}
+
+#[test]
+fn failure_to_record_verified_curves_restores_original_hardware_and_slot() {
+    let io = Memory::new();
+    let before = capture(&io).unwrap();
+    let wanted = BTreeMap::from([("cpu".into(), points())]);
+    let error =
+        transaction::apply(&io, &before, &wanted, true, || bail!("模拟记录保存失败")).unwrap_err();
+    assert!(error.to_string().contains("已恢复"));
+    assert_eq!(*io.pairs.borrow(), before.pairs);
+    assert_eq!(io.mode.get(), Some(before.mode));
+    assert_eq!((io.pages.borrow()[4][5], io.pages.borrow()[4][72]), (0, 0));
 }

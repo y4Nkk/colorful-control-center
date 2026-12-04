@@ -1,182 +1,189 @@
-use super::{
-    FAN_MODE_AUTO, FAN_MODE_FIRMWARE_SILENT, FAN_MODE_FULL_SPEED, FAN_MODE_NOISELESS, FanProfile,
-    OffsetSource, boost, checkpoint, ensure_manual_allowed, read_profile, saved,
-};
-use crate::{
-    hal::{Hal, oem_dchu::Dchu},
-    powerctl::mode::current_mode,
-};
+use super::{FanProfile, OffsetSource, checkpoint, firmware_guard, saved};
+use crate::hal::{Hal, oem_dchu::Dchu};
 use anyhow::{Context, Result, bail, ensure};
 use ccc_core::{
-    fan::{decode_oem_fan_mode, oem_duty_byte},
-    fan_sensors::{FanReading, FanReadings, fan_channels},
+    fan::{oem_duty_byte, oem_duty_percent},
+    msr::with_recovery,
     settings,
 };
 
-const OUTPUT_SAMPLES: usize = 20;
-
-pub(crate) fn set_manual_offset(
-    hal: &Hal,
-    expected: OffsetSource,
-    pct: u32,
-    allow_mode_change: bool,
-) -> Result<()> {
-    ensure!(pct <= 100, "风扇偏移范围 0–100%");
-    let current = read_profile(hal)?;
-    if let Some(reason) = &current.offset_blocked_reason {
-        bail!("{reason}");
-    }
-    ensure!(
-        current.current_mode == expected.mode,
-        "风扇档位已变化，请重新调整"
-    );
-    ensure!(
-        current.offset_slot == expected.slot,
-        "风扇偏移记忆槽已变化，请重新调整"
-    );
-    ensure!(
-        current.offset_pct == Some(expected.offset_pct),
-        "风扇偏移已变化，请重新调整"
-    );
-    let pct = pct as u8;
-    let raise_quiet = current.current_mode == FAN_MODE_NOISELESS && pct > expected.offset_pct;
-    ensure!(
-        !allow_mode_change || raise_quiet,
-        "当前风扇状态不适用寂静提速，请重新调整"
-    );
-    if pct == expected.offset_pct {
-        return Ok(());
-    }
-    let before = checkpoint::capture(hal, &current, false)?;
-    ensure!(
-        before.offset() == current.offset_pct,
-        "风扇偏移已变化，请重新调整"
-    );
-    checkpoint::transact(hal, &before, |io| {
-        if raise_quiet {
-            raise_quiet_offset(io, hal.reviewed_dsdt, &current, pct, allow_mode_change)
-        } else {
-            write_offset_target(io, hal.reviewed_dsdt, current.offset_slot, pct)
-        }
-    })
-}
-
-pub(crate) fn apply_preset_offset(hal: &Hal, pct: u8) -> Result<()> {
-    ensure_manual_allowed(hal)?;
-    ensure!(pct <= 100, "风扇偏移范围 0–100%");
-    hal.with_dchu(|io| {
-        let slot = saved::slot(io)?.context("当前固件未声明分模式风扇偏移记忆")?;
-        write_offset_target(io, hal.reviewed_dsdt, Some(slot), pct)
-    })
-}
-
-fn write_offset_target(io: &Dchu, reviewed_dsdt: bool, slot: Option<usize>, pct: u8) -> Result<()> {
-    io.set_fan_offset_verified(reviewed_dsdt, oem_duty_byte(f64::from(pct)))?;
-    settings::write_verified(io, 4, &saved::offset(slot, pct), None).map_err(anyhow::Error::msg)
-}
-
-fn raise_quiet_offset(
+pub(super) fn read_state(
     io: &Dchu,
-    reviewed_dsdt: bool,
-    current: &FanProfile,
-    pct: u8,
-    allow_mode_change: bool,
+    reviewed: bool,
+    caps: &[u8],
+    profile: &mut FanProfile,
 ) -> Result<()> {
-    let preset = current_mode(io)?;
-    let before = FanOutput::read(io, FAN_MODE_NOISELESS, reviewed_dsdt)?;
-    let raw = oem_duty_byte(f64::from(pct));
-    for mode in [FAN_MODE_NOISELESS, FAN_MODE_AUTO, FAN_MODE_FULL_SPEED] {
-        ensure!(current_mode(io)? == preset, "电源预设已变化，请重新调整");
-        if mode != FAN_MODE_NOISELESS {
-            if !allow_mode_change || !current.available_modes.contains(&mode) {
-                continue;
-            }
-            super::firmware_guard::ensure_idle(io)?;
-            boost::ensure_fan_allowed_on(io, boost::FanTarget::Firmware(mode))?;
-            io.set_fan_policy_verified(mode, reviewed_dsdt, false)?;
-        }
-        io.set_fan_offset_verified(reviewed_dsdt, raw)?;
-        if !before.confirm_increase(io, mode, reviewed_dsdt)? {
-            continue;
-        }
-        ensure!(
-            current_mode(io)? == preset && saved::slot(io)? == current.offset_slot,
-            "电源预设或风扇记忆槽已变化，请重新调整"
-        );
-        ensure!(
-            io.read_fan_offset(reviewed_dsdt)? == raw,
-            "提速确认期间风扇偏移已变化"
-        );
-        let mut patches = saved::offset(current.offset_slot, pct);
-        if mode != FAN_MODE_NOISELESS {
-            patches.extend(saved::mode_at_slot(current.offset_slot, mode));
-        }
-        return settings::write_verified(io, 4, &patches, None).map_err(anyhow::Error::msg);
+    let raw = io
+        .read_fan_offset(reviewed)
+        .context("无法确认 EC 即时风扇偏移")?;
+    let pct = oem_duty_percent(raw);
+    profile.offset_raw = Some(raw);
+    profile.offset_pct = Some(pct);
+    if saved::keeps_mode(caps) {
+        profile.offset_slot = Some(saved::mode_slot(crate::powerctl::mode::current_mode(io)?)?);
     }
-    bail!(if allow_mode_change {
-        "已允许的固件档位均未确认风扇提速"
-    } else {
-        "寂静模式下未确认风扇提速"
-    });
+    let target = saved::offset(profile.offset_slot, pct);
+    profile.offset_needs_save = read_fields(io, &target)? != target;
+    Ok(())
 }
 
-struct FanOutput {
-    channels: u8,
-    fans: [FanReading; 4],
+fn read_fields(io: &Dchu, fields: &[settings::Patch]) -> Result<Vec<settings::Patch>> {
+    fields
+        .iter()
+        .map(|field| {
+            let value = io
+                .read_settings(4, field.offset as i32, field.data.len())
+                .context("读取已保存的风扇偏移")?;
+            Ok(settings::Patch::new(field.offset, value))
+        })
+        .collect()
 }
 
-impl FanOutput {
-    fn read(io: &Dchu, mode: u8, reviewed_dsdt: bool) -> Result<Self> {
-        let info = io.read_fan_info()?;
-        let reported = decode_oem_fan_mode(info[14]).map_err(anyhow::Error::msg)?;
-        ensure!(
-            reported == mode
-                || reviewed_dsdt && mode == FAN_MODE_AUTO && reported == FAN_MODE_FIRMWARE_SILENT,
-            "提速确认期间风扇档位已变化"
-        );
-        let channels = fan_channels(&info).context("无法确认风扇通道")?;
-        let readings =
-            FanReadings::decode(&io.read_package(12)?, channels).context("无法读取实际风扇转速")?;
-        Ok(Self {
-            channels,
-            fans: [readings.cpu, readings.gpu1, readings.gpu2, readings.sys],
+#[derive(Clone, PartialEq)]
+pub(crate) struct OffsetCheckpoint {
+    mode: u8,
+    slot: Option<usize>,
+    raw: u8,
+    fields: Vec<settings::Patch>,
+}
+
+impl OffsetCheckpoint {
+    pub(crate) fn capture(hal: &Hal) -> Result<Self> {
+        super::ensure_manual_allowed(hal)?;
+        let mut current = super::read_firmware_profile(hal)?;
+        current.software = super::software::read(hal)?;
+        super::update_offset_availability(&mut current);
+        if let Some(reason) = current.offset_blocked_reason {
+            bail!("{reason}");
+        }
+        let before = Self {
+            mode: current.current_mode,
+            slot: current.offset_slot,
+            raw: current.offset_raw.context("未读取 EC 即时风扇偏移")?,
+            fields: Vec::new(),
+        };
+        hal.with_dchu(|io| {
+            before.check_owner(io)?;
+            ensure!(
+                io.read_fan_offset(hal.reviewed_dsdt)? == before.raw,
+                "风扇偏移已变化，请重新调整"
+            );
+            let fields = read_fields(io, &saved::offset(before.slot, 0))?;
+            Ok(Self { fields, ..before })
         })
     }
 
-    fn confirm_increase(&self, io: &Dchu, mode: u8, reviewed_dsdt: bool) -> Result<bool> {
-        let mut previous_increase = false;
-        for _ in 0..OUTPUT_SAMPLES {
-            let current = Self::read(io, mode, reviewed_dsdt)?;
-            ensure!(
-                self.channels == current.channels,
-                "提速确认期间风扇通道已变化"
-            );
-            let increased = self.increased(&current);
-            if increased && previous_increase {
-                return Ok(true);
-            }
-            previous_increase = increased;
-            #[cfg(not(test))]
-            std::thread::sleep(std::time::Duration::from_millis(150));
+    pub(crate) fn source(&self) -> OffsetSource {
+        OffsetSource {
+            mode: self.mode,
+            slot: self.slot,
+            offset_pct: oem_duty_percent(self.raw),
         }
-        Ok(false)
     }
 
-    fn increased(&self, current: &Self) -> bool {
-        let mut increased = false;
-        for (before, after) in self.fans.iter().zip(&current.fans) {
-            let Some((rpm, duty)) = before.rpm.zip(before.duty_pct) else {
-                continue;
-            };
-            let Some((actual_rpm, actual_duty)) = after.rpm.zip(after.duty_pct) else {
-                return false;
-            };
-            let tolerance = (rpm * 0.02).max(80.0);
-            if actual_rpm < rpm - tolerance || actual_duty < duty {
-                return false;
-            }
-            increased |= actual_rpm >= rpm + tolerance && actual_duty > duty;
-        }
-        increased
+    pub(crate) fn raw(&self) -> u8 {
+        self.raw
     }
+
+    fn check_owner(&self, io: &Dchu) -> Result<()> {
+        firmware_guard::ensure_idle(io)?;
+        ensure!(
+            io.read_fan_mode()? == self.mode,
+            "风扇档位已变化，请重新调整"
+        );
+        ensure!(
+            saved::slot(io)? == self.slot,
+            "风扇偏移记忆槽已变化，请重新调整"
+        );
+        Ok(())
+    }
+
+    fn recover(&self, io: &Dchu, reviewed: bool) -> Result<()> {
+        self.check_owner(io)?;
+        let errors = checkpoint::restore_settings_and_offset(
+            io,
+            reviewed,
+            &self.fields,
+            Some(self.raw),
+            || self.check_owner(io),
+        );
+        ensure!(errors.is_empty(), "{}", errors.join("；"));
+        Ok(())
+    }
+
+    pub(crate) fn restore(&self, hal: &Hal) -> Result<()> {
+        super::ensure_manual_allowed(hal)?;
+        ensure!(
+            super::software::read(hal)?.is_none(),
+            "软件接管期间无法恢复偏移"
+        );
+        hal.with_dchu(|io| self.recover(io, hal.reviewed_dsdt))
+    }
+
+    pub(crate) fn apply(&self, hal: &Hal, pct: u8) -> Result<()> {
+        ensure!(pct <= 100, "风扇偏移范围 0–100%");
+        let source = self.source();
+        let target = saved::offset(source.slot, pct);
+        hal.with_dchu(|io| {
+            self.check_owner(io)?;
+            let reviewed = hal.reviewed_dsdt;
+            ensure!(
+                io.read_fan_offset(reviewed)? == self.raw
+                    && read_fields(io, &target)? == self.fields,
+                "风扇偏移已变化，请重新调整"
+            );
+            let attempt = (|| -> Result<()> {
+                let raw = if pct != source.offset_pct {
+                    write_offset_target(io, reviewed, pct, &target, || self.check_owner(io))?
+                } else {
+                    if self.fields != target {
+                        settings::write_verified(io, 4, &target, None)
+                            .map_err(anyhow::Error::msg)?;
+                    }
+                    self.raw
+                };
+                self.check_owner(io)?;
+                ensure!(
+                    io.read_fan_offset(reviewed)? == raw && read_fields(io, &target)? == target,
+                    "提交后的风扇偏移回读与目标不一致"
+                );
+                Ok(())
+            })();
+            if let Err(error) = attempt {
+                let recovery = self.recover(io, reviewed).map_err(|e| format!("{e:#}"));
+                bail!(with_recovery(format!("{error:#}"), recovery));
+            }
+            Ok(())
+        })
+    }
+}
+
+pub(crate) fn set_manual_offset(hal: &Hal, expected: OffsetSource, pct: u32) -> Result<()> {
+    ensure!(pct <= 100, "风扇偏移范围 0–100%");
+    let before = OffsetCheckpoint::capture(hal)?;
+    let source = before.source();
+    ensure!(source.mode == expected.mode, "风扇档位已变化，请重新调整");
+    ensure!(
+        source.slot == expected.slot,
+        "风扇偏移记忆槽已变化，请重新调整"
+    );
+    ensure!(
+        source.offset_pct == expected.offset_pct,
+        "风扇偏移已变化，请重新调整"
+    );
+    before.apply(hal, pct as u8)
+}
+
+pub(super) fn write_offset_target(
+    io: &Dchu,
+    reviewed_dsdt: bool,
+    pct: u8,
+    patches: &[settings::Patch],
+    check: impl Fn() -> Result<()>,
+) -> Result<u8> {
+    let raw = oem_duty_byte(f64::from(pct));
+    io.set_fan_offset_verified(reviewed_dsdt, raw)?;
+    check()?;
+    settings::write_verified(io, 4, patches, None).map_err(anyhow::Error::msg)?;
+    Ok(raw)
 }

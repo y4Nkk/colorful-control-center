@@ -9,7 +9,7 @@ pub(crate) use storage::{RecoveryPreview, StoredModeSnapshot};
 #[derive(Clone, PartialEq)]
 pub struct Snapshot {
     pub(super) core: CoreSnapshot,
-    pub(super) fan: fanctl::FanCheckpoint,
+    pub(super) fan: Option<fanctl::FanCheckpoint>,
     system: Option<system::Snapshot>,
     pub(super) energy: Option<energy::State>,
     pub(super) links: Option<links::Initial>,
@@ -26,14 +26,7 @@ pub struct Plan {
 #[derive(Clone, Copy)]
 enum Entry {
     Selection,
-    Supply {
-        activate_plan: bool,
-    },
-    Options {
-        target: CoreSnapshot,
-        fan: Option<fanctl::ModePolicy>,
-        remember_quiet: bool,
-    },
+    Supply { activate_plan: bool },
 }
 impl Entry {
     fn remembers_ac(self) -> bool {
@@ -66,51 +59,17 @@ pub(crate) fn checkpoint_for_profile(
 pub(crate) fn checkpoint_for_supply(hal: &Hal, wanted: u8, activate_plan: bool) -> Result<Plan> {
     prepare(hal, wanted, None, Entry::Supply { activate_plan })
 }
-pub(super) fn checkpoint_options(
-    hal: &Hal,
-    target: CoreSnapshot,
-    fan: Option<u8>,
-    remember_quiet: bool,
-) -> Result<Plan> {
-    let fan = fan.map(|mode| {
-        let saved = if target.mode == 3 && mode == fanctl::FAN_MODE_NOISELESS {
-            fanctl::FAN_MODE_AUTO
-        } else {
-            mode
-        };
-        fanctl::ModePolicy::explicit(mode, saved, None)
-    });
-    prepare(
-        hal,
-        target.mode,
-        None,
-        Entry::Options {
-            target,
-            fan,
-            remember_quiet,
-        },
-    )
-}
 fn prepare(hal: &Hal, wanted: u8, options: Option<&boost::Values>, entry: Entry) -> Result<Plan> {
     hal.ensure_mode_change_allowed()?;
     fanctl::ensure_manual_allowed(hal)?;
     let (core, target, preferences, energy) = configured(hal, wanted, options, entry)?;
-    if target.dtt
-        && (!matches!(entry, Entry::Options { .. })
-            || preferences != core.preferences
-            || target.command() != core.command)
-    {
+    if target.dtt {
         boost::require_driver(hal)?;
     }
     let options_revision = options.map(|_| boost::revision(hal)).transpose()?;
-    if !matches!(entry, Entry::Options { fan: None, .. }) {
-        validate_fan_policy(hal, target.fan, target.turbo)?;
-    }
-    let fan = fan_checkpoint(hal, core.mode, entry)?;
-    if !matches!(entry, Entry::Options { .. })
-        && target.fan.offset_pct().is_some()
-        && fan.offset().is_none()
-    {
+    validate_fan_policy(hal, target.fan, target.turbo)?;
+    let fan = fanctl::checkpoint(hal, true).context("读取切换前的风扇状态")?;
+    if target.fan.offset_pct().is_some() && fan.offset().is_none() {
         bail!("无法确认切换前的 EC 风扇偏移");
     }
     let system = system::capture(hal.system_power.as_ref(), &target)?;
@@ -118,7 +77,7 @@ fn prepare(hal: &Hal, wanted: u8, options: Option<&boost::Values>, entry: Entry)
         target,
         before: Snapshot {
             core,
-            fan,
+            fan: Some(fan),
             system,
             energy,
             links: None,
@@ -131,11 +90,11 @@ fn prepare(hal: &Hal, wanted: u8, options: Option<&boost::Values>, entry: Entry)
     })
 }
 
-fn validate_fan_policy(hal: &Hal, fan: fanctl::ModePolicy, turbo: bool) -> Result<()> {
+pub(super) fn validate_fan_policy(hal: &Hal, fan: fanctl::ModePolicy, turbo: bool) -> Result<()> {
     fan.validate()?;
     fan.validate_turbo(turbo)?;
     if let Some(mode) = fan.mode() {
-        let profile = fanctl::read_profile(hal).context("预检明确风扇档位")?;
+        let profile = fanctl::read_firmware_profile(hal).context("预检明确风扇档位")?;
         if !profile.available_modes.contains(&mode) {
             bail!("原厂预设风扇档位未被当前固件声明支持");
         }
@@ -146,60 +105,46 @@ fn validate_fan_policy(hal: &Hal, fan: fanctl::ModePolicy, turbo: bool) -> Resul
     Ok(())
 }
 
-fn fan_checkpoint(hal: &Hal, mode: u8, entry: Entry) -> Result<fanctl::FanCheckpoint> {
-    let mut checkpoint = fanctl::checkpoint(hal, true).context("读取切换前的风扇状态")?;
-    if mode == 3
-        && matches!(
-            entry,
-            Entry::Options {
-                fan: Some(_),
-                remember_quiet: true,
-                ..
-            }
-        )
-    {
-        let quiet = hal.with_dchu(|io| {
-            let caps = io.read_bios_capabilities(0, 22)?;
-            fanctl::supports_noiseless(&caps)
-                .then(|| fanctl::saved::entertainment_quiet(io))
-                .transpose()
-        })?;
-        if let Some(enabled) = quiet {
-            checkpoint.remember_entertainment_quiet(enabled);
-        }
-    }
-    Ok(checkpoint)
-}
-
-impl Plan {
-    pub(super) fn option_fan(&self) -> Option<fanctl::ModePolicy> {
-        match self.entry {
-            Entry::Options { fan, .. } => fan,
-            _ => None,
+impl Snapshot {
+    pub(super) fn options(core: CoreSnapshot, fan: Option<fanctl::FanCheckpoint>) -> Self {
+        Self {
+            core,
+            fan,
+            system: None,
+            energy: None,
+            links: None,
         }
     }
 
-    pub(super) fn remember(&self, hal: &Hal) -> Result<()> {
+    pub(super) fn remember(&self, hal: &Hal) -> Result<Option<Self>> {
         let mut recovery = hal.recovery()?;
-        let initial = recovery.oem_mode.get_or_insert_with(|| self.before.clone());
+        let previous = recovery.oem_mode.clone();
+        let initial = recovery.oem_mode.get_or_insert_with(|| self.clone());
         if initial.core.ac_mode.is_none() {
-            initial.core.ac_mode = self.before.core.ac_mode;
+            initial.core.ac_mode = self.core.ac_mode;
         }
         if initial.energy.is_none() {
-            initial.energy = self.before.energy;
+            initial.energy = self.energy;
         }
-        if let Some(enabled) = self.before.fan.entertainment_quiet() {
-            initial.fan.remember_entertainment_quiet(enabled);
+        if let Some(fan) = &self.fan {
+            if let Some(initial_fan) = &mut initial.fan {
+                initial_fan.remember_missing(fan);
+            } else {
+                initial.fan = Some(fan.clone());
+            }
         }
-        if let Some(before) = &self.before.system {
+        if let Some(before) = &self.system {
             if let Some(system) = &mut initial.system {
                 system.merge(before);
             } else {
                 initial.system = Some(before.clone());
             }
         }
-        Ok(())
+        Ok(previous)
     }
+}
+
+impl Plan {
     pub(super) fn review(&self, hal: &Hal) -> Result<()> {
         let (core, target, preferences, energy) =
             configured(hal, self.target.mode, self.options.as_ref(), self.entry)?;
@@ -215,19 +160,13 @@ impl Plan {
                 bail!("性能选项或驱动已变化，请重新预览");
             }
         }
-        if self.target.dtt
-            && (!matches!(self.entry, Entry::Options { .. })
-                || preferences != core.preferences
-                || target.command() != core.command)
-        {
+        if self.target.dtt {
             boost::require_driver(hal)?;
         }
-        if fan_checkpoint(hal, core.mode, self.entry)? != self.before.fan {
+        if Some(fanctl::checkpoint(hal, true)?) != self.before.fan {
             bail!("模式恢复所需的风扇状态已变化，请重新预览");
         }
-        if !matches!(self.entry, Entry::Options { fan: None, .. }) {
-            validate_fan_policy(hal, self.target.fan, self.target.turbo)?;
-        }
+        validate_fan_policy(hal, self.target.fan, self.target.turbo)?;
         system::review(hal.system_power.as_ref(), &self.before.system, &self.target)
     }
     #[cfg(test)]
@@ -263,8 +202,7 @@ impl Plan {
         fanctl::ensure_manual_allowed(hal)?;
         self.review(hal)?;
         permit()?;
-        let previous_baseline = hal.recovery()?.oem_mode.clone();
-        self.remember(hal)?;
+        let previous_baseline = self.before.remember(hal)?;
         let mut progress = Progress::default();
         let result = self.execute_stages(hal, permit, after_mode, after_energy, &mut progress);
         self.attempted.set(progress.wrote);
@@ -301,7 +239,12 @@ impl Plan {
         progress: &mut Progress,
     ) -> Result<()> {
         permit()?;
-        progress.wrote = self.before.fan.software_curves().is_some();
+        progress.wrote = self
+            .before
+            .fan
+            .as_ref()
+            .and_then(fanctl::FanCheckpoint::software_curves)
+            .is_some();
         fanctl::software::stop_safely(hal)?;
         let automatic_handoff = if self.target.turbo {
             permit()?;
@@ -329,12 +272,7 @@ impl Plan {
             permit,
         )?;
         permit()?;
-        fanctl::apply_preset_policy(hal, self.target.fan, automatic_handoff)?;
-        if let Some(offset) = self.target.fan.offset_pct() {
-            permit()?;
-            fanctl::apply_preset_offset(hal, offset).context("应用预设风扇加速偏移")?;
-        }
-        Ok(())
+        fanctl::apply_preset_policy(hal, self.target.mode, self.target.fan, automatic_handoff)
     }
     pub fn restore(&self, hal: &Hal) -> Result<()> {
         recover_snapshot(hal, &self.before)
@@ -357,37 +295,17 @@ fn configured(
     options: Option<&boost::Values>,
     entry: Entry,
 ) -> Result<(CoreSnapshot, Target, [u8; 2], Option<energy::State>)> {
-    hal.with_dchu(|io| {
+    let (core, mut target, preferences, energy) = hal.with_dchu(|io| {
         let core = capture(io, entry.remembers_ac())?;
-        let energy = if matches!(entry, Entry::Options { .. }) {
-            None
-        } else {
-            Some(energy::read(io, hal.reviewed_dsdt)?)
-        };
-        let (preferences, selected_options, fan) = match entry {
-            Entry::Options { target, fan, .. } => {
-                if core.mode != target.mode {
-                    bail!("当前模式已变化，请重新预览");
-                }
-                let bits = [
-                    u8::from(target.command & 0x40 != 0),
-                    u8::from(target.command & 0x80 != 0),
-                ];
-                (target.preferences, bits, fan)
-            }
-            _ => {
-                let preferences = boost::profile_preferences(io, core.preferences, options)?;
-                (preferences, preferences, None)
-            }
-        };
+        let energy = energy::read(io, hal.reviewed_dsdt)?;
+        let preferences = boost::profile_preferences(io, core.preferences, options)?;
         let mut target =
-            policy::target_for(io, wanted, entry.activates_plan(), energy, selected_options)?;
+            policy::target_for(io, wanted, entry.activates_plan(), energy, preferences)?;
         target.ac_mode = entry.remembers_ac().then_some(wanted);
-        if let Some(fan) = fan {
-            target.fan = fan;
-        }
-        Ok((core, target, preferences, energy))
-    })
+        Ok((core, target, preferences, Some(energy)))
+    })?;
+    target.fan = target.fan.bind_rpm(hal, wanted)?;
+    Ok((core, target, preferences, energy))
 }
 
 pub(super) fn restore_snapshot(hal: &Hal, before: &Snapshot) -> Result<()> {
@@ -395,6 +313,9 @@ pub(super) fn restore_snapshot(hal: &Hal, before: &Snapshot) -> Result<()> {
     recover_snapshot(hal, before)
 }
 fn recover_snapshot(hal: &Hal, before: &Snapshot) -> Result<()> {
+    if before.energy.is_none() {
+        return boost::restore_options_snapshot(hal, before);
+    }
     hal.ensure_mode_change_allowed()?;
     fanctl::ensure_manual_allowed(hal)?;
     let current_energy = energy::review_restore(hal, before.energy);
@@ -413,7 +334,14 @@ fn recover_snapshot(hal: &Hal, before: &Snapshot) -> Result<()> {
             "Windows 电源策略",
             system::restore(hal.system_power.as_ref(), &before.system),
         ),
-        ("关联风扇", fanctl::restore_checkpoint(hal, &before.fan)),
+        (
+            "关联风扇",
+            before
+                .fan
+                .as_ref()
+                .context("缺少原厂模式的风扇快照")
+                .and_then(|fan| fanctl::restore_checkpoint(hal, fan)),
+        ),
     ] {
         if let Err(error) = result {
             errors.push(format!("{name}：{error:#}"));

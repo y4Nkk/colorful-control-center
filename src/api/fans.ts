@@ -14,6 +14,7 @@ export interface StoredFanCheckpoint {
   curveTable: [number[] | null, number[] | null, number[] | null] | null;
   rpmPairs: { query: number; tables: [number[], number[]] }[] | null;
   fields: { offset: number; data: number[] }[];
+  optionWritesMode?: boolean;
   mode: number;
   offsetRaw: number | null;
 }
@@ -38,6 +39,8 @@ export interface FanPointSet extends CurvePoints {
 }
 
 export interface FanProfile {
+  modeRevision: string | null;
+  modeError: string | null;
   software: SoftwareCurves | null;
   curveKind: "twoPoint" | "rpmTable";
   rpmFans: RpmFan[];
@@ -45,11 +48,13 @@ export interface FanProfile {
   fanCount: number;
   customSupported: boolean;
   customBlockedReason: string | null;
+  curveReadError: string | null;
   custom: { revision: string; saved: FanCurveChanges | null; pending: boolean } | null;
   customError: string | null;
   currentMode: number;
   selectedMode: number;
   offsetPct: number | null;
+  offsetNeedsSave: boolean;
   offsetSlot: number | null;
   offsetBlockedReason: string | null;
   fans: FanPointSet[];
@@ -82,7 +87,8 @@ export function fanModeLabel(id: number) {
 export const readFanProfile = (): Promise<FanProfile> => invoke("read_fan_profile");
 export const saveCustomFanCurves = (expectedRevision: string, changes: FanCurveChanges): Promise<OpResult> =>
   invoke("save_custom_fan_curves", { expectedRevision, changes });
-export const setFanMode = (mode: number): Promise<OpResult> => invoke("set_fan_mode", { mode });
+export interface FanModeRequest { mode: number; expectedRevision: string; customRevision: string | null }
+export const setFanMode = (request: FanModeRequest): Promise<OpResult> => invoke("set_fan_mode", { request });
 export const setFanOffset = (expected: { mode: number; slot: number | null; offsetPct: number },
-  pct: number, allowModeChange: boolean): Promise<OpResult> =>
-  invoke("set_fan_offset", { expected, pct, allowModeChange });
+  pct: number): Promise<OpResult> =>
+  invoke("set_fan_offset", { request: { expected, pct } });

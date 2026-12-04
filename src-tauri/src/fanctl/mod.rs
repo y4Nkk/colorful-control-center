@@ -17,13 +17,16 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use ccc_core::{
-    fan::{OemCurvePoints, oem_duty_percent, oem_fan_mode_bits},
+    fan::{OemCurvePoints, oem_fan_mode_bits},
     settings,
 };
 pub(crate) use checkpoint::StoredCheckpoint;
 pub use checkpoint::{FanCheckpoint, checkpoint, restore_checkpoint};
+pub(crate) use checkpoint::{
+    checkpoint_for_options, preserve_after_mode_command, preserve_option_values,
+};
 use firmware_guard::ensure_software_control_allowed;
-pub(crate) use offset::{apply_preset_offset, set_manual_offset};
+pub(crate) use offset::{OffsetCheckpoint, set_manual_offset};
 pub(crate) use policy::ModePolicy;
 pub use profile::{CurveKind, CurvePoints, FanProfile};
 pub(crate) use profile::{OffsetSource, supports_noiseless};
@@ -71,6 +74,14 @@ pub(crate) fn read_firmware_profile(hal: &Hal) -> Result<FanProfile> {
     hal.with_dchu(|io| {
         let caps = io.read_bios_capabilities(0, 256)?;
         let mut profile = profile::decode(&io.read_fan_info()?, &caps)?;
+        if !profile.available_modes.contains(&FAN_MODE_MAXQ)
+            && io
+                .read_settings(4, 4, 1)
+                .is_ok_and(|initial| initial == [FAN_MODE_MAXQ])
+        {
+            profile.available_modes.push(FAN_MODE_MAXQ);
+            profile.available_modes.sort_unstable();
+        }
         profile.selected_mode = selected_firmware_mode(io, profile.current_mode, hal.reviewed_dsdt);
         if profile.custom_supported
             && profile.curve_kind == CurveKind::TwoPoint
@@ -78,19 +89,10 @@ pub(crate) fn read_firmware_profile(hal: &Hal) -> Result<FanProfile> {
         {
             profile.custom_blocked_reason = Some("当前固件未确认两点曲线的原始回读通道。".into());
         }
-        if saved::keeps_mode(&caps) {
-            let mode = crate::powerctl::mode::current_mode(io)?;
-            profile.offset_slot = Some(saved::mode_slot(mode)?);
-        }
         profile.offset_blocked_reason = match offset_supported(io, &caps) {
-            Ok(true) => match io.read_fan_offset(hal.reviewed_dsdt) {
-                Ok(raw) => {
-                    profile.offset_raw = Some(raw);
-                    profile.offset_pct = Some(oem_duty_percent(raw));
-                    None
-                }
-                Err(error) => Some(format!("无法确认 EC 即时风扇偏移：{error:#}")),
-            },
+            Ok(true) => offset::read_state(io, hal.reviewed_dsdt, &caps, &mut profile)
+                .err()
+                .map(|error| format!("{error:#}")),
             Ok(false) => Some("此机型不支持风扇加速偏移。".into()),
             Err(error) => Some(format!("风扇偏移能力未知：{error:#}")),
         };
@@ -101,7 +103,14 @@ pub(crate) fn read_firmware_profile(hal: &Hal) -> Result<FanProfile> {
 pub fn read_profile(hal: &Hal) -> Result<FanProfile> {
     let mut profile = read_firmware_profile(hal)?;
     if profile.curve_kind == CurveKind::RpmTable && profile.custom_supported {
-        profile.rpm_fans = rpm::read(hal)?;
+        match rpm::read(hal) {
+            Ok(fans) => profile.rpm_fans = fans,
+            Err(error) => {
+                let reason = format!("读取十级 RPM 曲线失败：{error:#}");
+                profile.curve_read_error = Some(reason.clone());
+                profile.custom_blocked_reason = Some(reason);
+            }
+        }
     }
     profile.safety_status = hal.safety_status();
     profile.software_supported = hal.software_fan_supported()
@@ -118,6 +127,11 @@ pub fn read_profile(hal: &Hal) -> Result<FanProfile> {
                 .err()
                 .map(|error| format!("{error:#}"));
     }
+    update_offset_availability(&mut profile);
+    Ok(profile)
+}
+
+fn update_offset_availability(profile: &mut FanProfile) {
     if profile.offset_blocked_reason.is_none() {
         profile.offset_blocked_reason = if let Some(reason) = &profile.blocked_reason {
             Some(reason.clone())
@@ -131,7 +145,6 @@ pub fn read_profile(hal: &Hal) -> Result<FanProfile> {
             None
         };
     }
-    Ok(profile)
 }
 
 pub fn validate_mode(mode: u8) -> Result<()> {
@@ -184,6 +197,7 @@ pub(super) fn require_custom_mode(mode: u8) -> Result<()> {
 
 fn write_curve(hal: &Hal, points: [Option<OemCurvePoints>; 3], activate: bool) -> Result<()> {
     ensure_manual_allowed(hal)?;
+    let power_mode = hal.with_dchu(|io| crate::powerctl::mode::current_mode(io))?;
     boost::ensure_fan_allowed(hal, FanTarget::Firmware(FAN_MODE_CUSTOM))?;
     let current = read_profile(hal)?;
     if !activate {
@@ -199,51 +213,79 @@ fn write_curve(hal: &Hal, points: [Option<OemCurvePoints>; 3], activate: bool) -
     let table = profile::edit_table(before.curve_table()?, &updates);
     let mut patches = profile::page_patches(&updates);
     if !activate {
-        return checkpoint::edit_curve_table(hal, &before, &table, &patches);
+        return checkpoint::edit_curve_table(hal, power_mode, &before, &table, &patches);
     }
-    patches.extend(hal.with_dchu(|io| saved::mode(io, FAN_MODE_CUSTOM))?);
-    checkpoint::transact(hal, &before, |io| {
+    patches.extend(saved::mode_at_slot(
+        hal.with_dchu(|io| preset_slot(io, power_mode))?,
+        FAN_MODE_CUSTOM,
+    ));
+    checkpoint::transact(hal, power_mode, &before, |io| {
         io.write_fan_curve_table(hal.reviewed_dsdt, &table)?;
+        ensure_preset(io, power_mode)?;
         io.set_fan_mode_verified(FAN_MODE_CUSTOM)?;
         ensure!(
             io.read_fan_curve_table(hal.reviewed_dsdt)? == table,
             "切换自定义档后曲线回读与目标不一致"
         );
+        ensure_preset(io, power_mode)?;
         settings::apply(io, 4, &patches, None).map_err(anyhow::Error::msg)?;
-        Ok(())
+        ensure_preset(io, power_mode)
     })
 }
 
 pub fn set_mode(hal: &Hal, mode: u8) -> Result<u8> {
+    let power_mode = hal.with_dchu(|io| crate::powerctl::mode::current_mode(io))?;
+    set_mode_from(hal, mode, power_mode, &read_firmware_profile(hal)?)
+}
+
+pub(super) fn set_mode_from(
+    hal: &Hal,
+    mode: u8,
+    power_mode: u8,
+    current: &FanProfile,
+) -> Result<u8> {
     ensure_manual_allowed(hal)?;
-    let saved = if mode == FAN_MODE_NOISELESS
-        && hal.with_dchu(|io| crate::powerctl::mode::current_mode(io))? == 3
-    {
+    hal.with_dchu(|io| ensure_preset(io, power_mode))?;
+    let saved = if mode == FAN_MODE_NOISELESS && power_mode == 3 {
         FAN_MODE_AUTO
     } else {
         mode
     };
     let policy = ModePolicy::explicit(mode, saved, None);
     policy.validate()?;
-    let current = read_profile(hal)?;
     boost::ensure_fan_allowed(hal, FanTarget::Firmware(mode))?;
     ensure!(
         current.available_modes.contains(&mode),
         "固件未声明支持此风扇模式"
     );
-    if mode == FAN_MODE_CUSTOM {
-        validate_custom_table(hal, &current)?;
-    }
-    let before = checkpoint::capture(hal, &current, false)?;
-    checkpoint::transact(hal, &before, |io| {
-        write_mode_policy(io, hal.reviewed_dsdt, policy, false)
-            .with_context(|| format!("写入前 EC 风扇档位 {}", before.mode()))
+    let curves = if mode == FAN_MODE_CUSTOM {
+        validate_custom_table(hal, current)?;
+        rpm::preset_curves(hal, power_mode)?
+    } else {
+        None
+    };
+    let before = checkpoint::capture(hal, current, mode == FAN_MODE_CUSTOM)?;
+    checkpoint::transact(hal, power_mode, &before, |io| {
+        write_mode_policy(
+            io,
+            hal.reviewed_dsdt,
+            power_mode,
+            policy,
+            false,
+            curves.as_ref(),
+        )
+        .with_context(|| format!("写入前 EC 风扇档位 {}", before.mode()))?;
+        if mode == FAN_MODE_CUSTOM && current.curve_kind == CurveKind::TwoPoint {
+            io.write_fan_curve_table(hal.reviewed_dsdt, &before.curve_table()?)?;
+        }
+        ensure_preset(io, power_mode)
     })?;
     Ok(mode)
 }
 
 pub(crate) fn apply_preset_policy(
     hal: &Hal,
+    power_mode: u8,
     policy: ModePolicy,
     automatic_handoff: bool,
 ) -> Result<()> {
@@ -252,27 +294,68 @@ pub(crate) fn apply_preset_policy(
     if let Some(mode) = policy.mode() {
         boost::ensure_fan_allowed(hal, FanTarget::Firmware(mode))?;
     }
+    let curves = policy.reviewed_curves(hal, power_mode)?;
     hal.with_dchu(|io| {
+        ensure_preset(io, power_mode)?;
         if policy.mode().is_some() {
             io.wait_preset_fan_mode()
                 .context("读取预设切换后的即时风扇档位")?;
         }
-        write_mode_policy(io, hal.reviewed_dsdt, policy, automatic_handoff)
+        let reviewed_dsdt = hal.reviewed_dsdt;
+        let offset_raw = policy
+            .offset_pct()
+            .map(|pct| {
+                let slot =
+                    preset_slot(io, power_mode)?.context("当前固件未声明分模式风扇偏移记忆")?;
+                offset::write_offset_target(
+                    io,
+                    reviewed_dsdt,
+                    pct,
+                    &saved::offset(Some(slot), pct),
+                    || ensure_preset(io, power_mode),
+                )
+                .context("应用预设风扇加速偏移")
+            })
+            .transpose()?;
+        write_mode_policy(
+            io,
+            reviewed_dsdt,
+            power_mode,
+            policy,
+            automatic_handoff,
+            curves.as_ref(),
+        )?;
+        if let Some(expected) = offset_raw {
+            let actual = io
+                .read_fan_offset(reviewed_dsdt)
+                .context("读取切档后的风扇偏移")?;
+            ensure!(
+                actual == expected,
+                "切换风扇档位后偏移回读为 {actual}，目标为 {expected}"
+            );
+        }
+        ensure_preset(io, power_mode)
     })
 }
 
 fn write_mode_policy(
     io: &Dchu,
     reviewed_dsdt: bool,
+    power_mode: u8,
     policy: ModePolicy,
     automatic_handoff: bool,
+    curves: Option<&rpm::Curves>,
 ) -> Result<()> {
+    ensure_preset(io, power_mode)?;
     let patches = if let Some(mode) = policy.mode() {
-        let patches = saved::mode(io, policy.saved_mode())?;
+        let patches = saved::mode_at_slot(preset_slot(io, power_mode)?, policy.saved_mode());
         let known_automatic =
             reviewed_dsdt && mode == FAN_MODE_AUTO && (automatic_handoff || saved::automatic(io));
         io.set_fan_policy_verified(mode, reviewed_dsdt, known_automatic)
             .context("确认目标风扇策略")?;
+        if let Some(curves) = curves {
+            rpm::replay(io, power_mode, curves).context("恢复目标预设的 RPM 曲线")?;
+        }
         patches
     } else {
         vec![settings::Patch::new(
@@ -280,9 +363,26 @@ fn write_mode_policy(
             [policy.saved_mode()],
         )]
     };
+    ensure_preset(io, power_mode)?;
     settings::write_verified(io, 4, &patches, None)
         .map_err(anyhow::Error::msg)
-        .context("保存风扇档位")
+        .context("保存风扇档位")?;
+    ensure_preset(io, power_mode)
+}
+
+fn ensure_preset(io: &Dchu, expected: u8) -> Result<()> {
+    ensure!(
+        crate::powerctl::mode::current_mode(io)? == expected,
+        "电源预设已变化，请重新读取后再应用风扇设置"
+    );
+    Ok(())
+}
+
+fn preset_slot(io: &Dchu, expected: u8) -> Result<Option<usize>> {
+    ensure_preset(io, expected)?;
+    saved::keeps_mode(&io.read_bios_capabilities(0, 22)?)
+        .then(|| saved::mode_slot(expected))
+        .transpose()
 }
 
 pub(crate) fn handoff_for_turbo(hal: &Hal, attempted: &mut bool) -> Result<bool> {

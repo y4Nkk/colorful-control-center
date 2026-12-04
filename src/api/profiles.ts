@@ -22,6 +22,7 @@ export interface ProfileSettings {
   oemPowerMode: number | null;
   performanceOptions: OemPerformanceValues | null;
   fanMode: number | null;
+  fanOffsetPct?: number | null;
   fanSoftwareCurves: SoftwareCurves | null;
   fanRpmCurves: Record<string, RpmPoint[]> | null;
   fanCurves: Record<string, CurvePoints> | null;
@@ -71,6 +72,8 @@ export interface ProfileMeta {
 export interface ManualProfilePreview {
   before: ProfileSettings | null;
   modeTarget: OemModeTarget | null;
+  fanOffsetReview: { firmwareMode: number; selectedMode: number; slot: number | null; raw: number; pct: number;
+    needsSave: boolean; softwareRunning: boolean; targetSlot: number | null; targetMode: number | null } | null;
   displayReview: ProfileDisplayReview | null;
   gpuPowerReview: ProfileGpuPowerReview | null;
   graphicsModeReview: ProfileGraphicsModeReview | null;
@@ -108,7 +111,9 @@ export const previewProfileAuthorization = (settings: ProfileSettings): Promise<
 export const previewProfileDisplay = (settings: ProfileSettings): Promise<ProfileDisplayReview | null> => invoke("preview_profile_display", { settings });
 export const previewProfileGpuPower = (settings: ProfileSettings): Promise<ProfileGpuPowerReview | null> => invoke("preview_profile_gpu_power", { settings });
 export const previewProfileGraphicsMode = (settings: ProfileSettings): Promise<ProfileGraphicsModeReview | null> => invoke("preview_profile_graphics_mode", { settings });
-export const applyProfile = (expected: ProfileFile, expectedMode: OemModeTarget | null, expectedDisplay: ProfileDisplayReview | null, expectedGpuPower: ProfileGpuPowerReview | null, expectedGraphicsMode: ProfileGraphicsModeReview | null): Promise<ProfileApplication> => invoke("apply_profile", { expected, expectedMode, expectedDisplay, expectedGpuPower, expectedGraphicsMode });
+export const applyProfile = (expected: ProfileFile, review: ManualProfilePreview): Promise<ProfileApplication> =>
+  invoke("apply_profile", { expected, expectedMode: review.modeTarget, expectedDisplay: review.displayReview,
+    expectedGpuPower: review.gpuPowerReview, expectedGraphicsMode: review.graphicsModeReview, expectedFanOffset: review.fanOffsetReview });
 export const readProfileApplication = (): Promise<ProfileApplication | null> => invoke("read_profile_application");
 export const keepProfileDisplay = (id: number): Promise<ProfileApplication> => invoke("keep_profile_display", { id });
 export const cancelProfileApplication = (id: number): Promise<ProfileApplication> => invoke("cancel_profile_application", { id });

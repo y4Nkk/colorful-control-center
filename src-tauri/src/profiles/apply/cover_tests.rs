@@ -175,6 +175,7 @@ fn manual_and_startup_use_the_same_cover_file_target() {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
         assert!(

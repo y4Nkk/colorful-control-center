@@ -86,6 +86,7 @@ impl Harness {
                 Some(&self.review),
                 None,
                 None,
+                None,
             )
             .unwrap()
     }
@@ -282,7 +283,7 @@ fn missing_or_stale_display_preview_prevents_all_outputs() {
     let h = Harness::new();
     let report = h
         .application
-        .begin(h.runtime(), &h.file, None, None, None, None)
+        .begin(h.runtime(), &h.file, None, None, None, None, None)
         .unwrap();
     assert!(report.steps.iter().any(|step| !step.ok));
     h.f.display.io.0.lock().unwrap().displays[1]
@@ -300,7 +301,7 @@ fn competing_application_and_wrong_confirmation_do_not_consume_current_trial() {
     let id = h.begin().id;
     assert!(
         h.application
-            .begin(h.runtime(), &h.file, None, Some(&h.review), None, None)
+            .begin(h.runtime(), &h.file, None, Some(&h.review), None, None, None)
             .is_err()
     );
     assert!(

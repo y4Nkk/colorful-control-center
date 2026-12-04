@@ -86,7 +86,7 @@ export interface OemModeTarget {
 }
 export type OemModeFanPolicy =
   | { control: "firmware"; savedMode: number }
-  | { control: "explicit"; mode: number; savedMode: number; offsetPct: number | null };
+  | { control: "explicit"; mode: number; savedMode: number; offsetPct: number | null; rpmRevision?: number[] };
 export type OemModeGpuReview = { status: "ready"; value: OemModeGpuTarget } | { status: "unavailable"; value: string };
 export interface OemModeGpuTarget { nodeSupported: boolean; node: GpuPowerDevice | null; action: OemModeGpuAction | null; onAc: boolean | null; clocks: GpuModeSelection; stages: import("./devices").GpuPowerStages | null }
 export interface OemModeCycleProfile {

@@ -29,6 +29,7 @@ fn builtin_source_rechecks_power_after_display_trial_and_restores_on_disconnect(
                     source: &source,
                     file: &h.file,
                     mode: None,
+                    offset: None,
                     display: Some(&h.review),
                     gpu_power: None,
                     graphics_mode: None,
@@ -83,7 +84,7 @@ fn background_system_permission_is_checked_before_display_trial() {
         ));
         let result = h
             .application
-            .begin(runtime, &h.file, None, Some(&h.review), None, None);
+            .begin(runtime, &h.file, None, Some(&h.review), None, None, None);
         let report = result.unwrap();
         assert!(!report.targets_applied && report.pending.is_none());
         assert!(
@@ -111,7 +112,7 @@ fn ordinary_background_profile_does_not_require_system_permission() {
     ));
     let report = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     assert!(report.pending.is_some());
     h.no_other_writes();
@@ -147,7 +148,7 @@ fn automatic_origin_requires_permission_and_manual_origin_cannot_inherit_one() {
         runtime.origin = origin;
         assert!(
             h.application
-                .begin(runtime, &h.file, None, Some(&h.review), None, None)
+                .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
                 .is_err()
         );
     }
@@ -157,7 +158,7 @@ fn automatic_origin_requires_permission_and_manual_origin_cannot_inherit_one() {
         runtime.permission = Some(Permission::new(|| Ok(())));
         assert!(
             h.application
-                .begin(runtime, &h.file, None, Some(&h.review), None, None)
+                .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
                 .is_err()
         );
     }
@@ -174,7 +175,7 @@ fn revoked_before_begin_has_no_display_or_other_output() {
     runtime.permission = Some(permission(&enabled));
     assert!(
         h.application
-            .begin(runtime, &h.file, None, Some(&h.review), None, None)
+            .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
             .is_err()
     );
     assert!(h.f.display.io.0.lock().unwrap().writes.is_empty());
@@ -196,7 +197,7 @@ fn manual_keep_cannot_discard_automatic_permission_and_recovery_is_allowed() {
     runtime.permission = Some(permission(&enabled));
     let report = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     enabled.store(false, Ordering::SeqCst);
     let report = h
@@ -225,7 +226,7 @@ fn revoked_while_waiting_for_system_authorization_has_no_remaining_output() {
     runtime.permission = Some(permission(&enabled));
     let report = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     let grant = enabled.clone();
     *h.f.lan.io.on_authorize.lock().unwrap() =
@@ -262,7 +263,7 @@ fn revocation_after_a_device_transaction_rolls_it_back_without_blocking_recovery
     }));
     let report = h
         .application
-        .begin(runtime, &h.file, None, Some(&h.review), None, None)
+        .begin(runtime, &h.file, None, Some(&h.review), None, None, None)
         .unwrap();
     let report = h
         .application

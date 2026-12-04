@@ -3,7 +3,7 @@ import { ProfileTouchpadPreview } from "./ProfileTouchpadPreview";
 import { ProfileMicrophonePreview } from "./ProfileMicrophonePreview";
 import { ProfileGraphicsModePreview } from "./ProfileGraphicsModePreview";
 import type { ProfileSettings, OemModeTarget, ProfileDisplayReview, ProfileGraphicsModeReview, ProfileGpuPowerReview } from "../../api/client";
-import { OEM_POWER_MODES, offsetUnitsToMv } from "../../api/client";
+import { fanModeLabel, OEM_POWER_MODES, offsetUnitsToMv } from "../../api/client";
 import { OemModeEffects } from "../control/OemModeEffects";
 import { ProfileDevicePreview } from "./ProfileDevicePreview";
 import { ProfileDisplayPreview } from "./ProfileDisplayPreview";
@@ -33,6 +33,10 @@ export function ProfilePreview({ settings, modeTarget, displayReview, gpuPowerRe
       {settings.oemPowerMode != null && <span className="ccc-control-caption">电源模式：{OEM_POWER_MODES[settings.oemPowerMode]}</span>}
       {modeTarget && <OemModeEffects target={modeTarget} />}
       {settings.oemPowerMode != null && <span className="ccc-rule-heading ccc-control-caption">原厂模式 <Icon name="arrow-right" size={16} /> 独立参数</span>}
+      {(settings.fanMode != null || settings.fanOffsetPct != null) && <FactList compact layout="tiles" facts={[
+        ...(settings.fanMode == null ? [] : [{ label: "风扇模式", value: fanModeLabel(settings.fanMode) }]),
+        ...(settings.fanOffsetPct == null ? [] : [{ label: "风扇加速偏移", value: `${settings.fanOffsetPct}%` }]),
+      ]} />}
       <ProfileCurves settings={settings} />
       <ValueCards label="立即应用 · CPU" values={runtime} />
       <ValueCards label="保存设置 · CPU" values={saved} />

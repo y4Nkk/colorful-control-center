@@ -278,7 +278,7 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   await expectNoFanWrites(page);
   await page.mouse.up();
   await expect.poll(() => fanWrites(page)).toEqual([{ command: "set_fan_offset",
-    args: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target, allowModeChange: false } }]);
+    args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target } } }]);
   await expect(slider).toHaveValue(String(target));
   await expect(slider).toBeEnabled();
 
@@ -290,11 +290,11 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   await page.keyboard.up("ArrowRight");
   await expect.poll(() => fanWrites(page)).toHaveLength(2);
   expect((await fanWrites(page)).at(-1)).toEqual({ command: "set_fan_offset",
-    args: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2, allowModeChange: false } });
+    args: { request: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2 } } });
   await expect(slider).toHaveValue(String(target + 2));
 });
 
-test("寂静档确认提速后可仅应用偏移", async ({ page }) => {
+test("寂静档在松开方向键时提交偏移，滑杆沿用档位与能力门控", async ({ page }) => {
   await page.evaluate(() => {
     const { fan } = window.__uiFixture;
     fan.availableModes.push(5, 8);
@@ -312,15 +312,14 @@ test("寂静档确认提速后可仅应用偏移", async ({ page }) => {
   await expect(fan).not.toContainText(modeOnly);
   await expect(slider).toHaveValue("50");
 
-  const quietWrite = { command: "set_fan_mode", args: { mode: 8 } };
+  const quietWrite = { command: "set_fan_mode", args: { request: { mode: 8, expectedRevision: expect.any(String), customRevision: null } } };
   await slider.focus();
   await page.keyboard.down("ArrowRight");
   await expect(slider).toHaveValue("51");
   expect(await fanWrites(page)).toEqual([quietWrite]);
   await page.keyboard.up("ArrowRight");
-  await page.getByRole("dialog", { name: "确认寂静档提速", exact: true }).getByRole("button", { name: "仅尝试寂静档" }).click();
   const writes = [quietWrite, { command: "set_fan_offset",
-    args: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51, allowModeChange: false } }];
+    args: { request: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51 } } }];
   await expect.poll(() => fanWrites(page)).toEqual(writes);
   await expect(slider).toBeEnabled();
   await expect(slider).toHaveValue("51");
@@ -364,9 +363,8 @@ test("娱乐档寂静覆盖显示有效档位，保存偏移时绑定娱乐记�
   const slider = fan.getByRole("slider", { name: "加速偏移", exact: true });
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
-  await page.getByRole("dialog", { name: "确认寂静档提速", exact: true }).getByRole("button", { name: "仅尝试寂静档" }).click();
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21, allowModeChange: false } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21 } } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("radio", { name: "寂静模式", exact: true })).toBeChecked();
@@ -395,8 +393,8 @@ test("偏移提交遇到电源档切换时回读原值，重新调整使用新�
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21, allowModeChange: false } },
-    { command: "set_fan_offset", args: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21, allowModeChange: false } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21 } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21 } } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("alert")).toHaveCount(0);
@@ -449,7 +447,8 @@ test("应用软件曲线档案后，可在散热控制切回自动", async ({ pa
   await expect(panel.getByRole("radio", { name: "自动", exact: true })).toBeChecked();
   await expect(current).toHaveCount(0);
   await expect(offset).toBeEnabled();
-  expect(await fanWrites(page)).toEqual([{ command: "set_fan_mode", args: { mode: 0 } }]);
+  expect(await fanWrites(page)).toEqual([{ command: "set_fan_mode",
+    args: { request: { mode: 0, expectedRevision: expect.any(String), customRevision: null } } }]);
   expect(await page.evaluate(() => window.__uiFixture.profile.settings.fanSoftwareCurves.cpu.hysteresisC)).toBe(4);
 });
 

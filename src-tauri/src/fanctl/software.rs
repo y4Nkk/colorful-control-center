@@ -5,9 +5,14 @@ use crate::{
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use ccc_core::software_fan::{self, Controller, Curves};
-use std::{collections::BTreeMap, time::Instant};
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Instant,
+};
 
 pub struct Session {
+    id: u64,
     controller: Controller,
     updated: Instant,
     gpu_required: bool,
@@ -38,6 +43,7 @@ fn temperature(sample: &HardwareSnapshot, gpu_required: bool) -> Result<f64> {
 
 impl Session {
     fn new(curves: Curves, sample: &HardwareSnapshot) -> Result<Self> {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
         let gpu_required =
             curves.contains_key("gpu1") || sample.nvidia.as_ref().and_then(|g| g.temp_c).is_some();
         temperature(sample, gpu_required)?;
@@ -51,6 +57,7 @@ impl Session {
             }
         }
         Ok(Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             controller: Controller::new(curves, &initial).map_err(|e| anyhow!(e))?,
             updated: Instant::now(),
             gpu_required,
@@ -119,7 +126,7 @@ fn has_progress(hal: &Hal) -> Result<bool> {
         .is_some())
 }
 
-pub fn read(hal: &Hal) -> Result<Option<Curves>> {
+fn read_session<T>(hal: &Hal, value: impl FnOnce(&Session) -> T) -> Result<Option<T>> {
     if !has_progress(hal)? {
         return Ok(None);
     }
@@ -128,7 +135,15 @@ pub fn read(hal: &Hal) -> Result<Option<Curves>> {
         .lock()
         .map_err(|_| anyhow!("软件曲线状态异常"))?
         .as_ref()
-        .map(|s| s.controller.curves.clone()))
+        .map(value))
+}
+
+pub fn read(hal: &Hal) -> Result<Option<Curves>> {
+    read_session(hal, |session| session.controller.curves.clone())
+}
+
+pub(super) fn session_id(hal: &Hal) -> Result<Option<u64>> {
+    read_session(hal, |session| session.id)
 }
 
 pub(crate) fn read_for_handoff(hal: &Hal) -> Result<Option<Curves>> {

@@ -25,6 +25,8 @@ pub(crate) enum Curves {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Configuration {
     pub(crate) revision: String,
+    #[serde(skip)]
+    local: Option<Curves>,
     pub(crate) saved: Option<Curves>,
     pub(crate) pending: bool,
 }
@@ -34,8 +36,34 @@ pub(crate) struct Configuration {
 pub(crate) struct View {
     #[serde(flatten)]
     firmware: FanProfile,
+    pub(crate) mode_revision: Option<String>,
+    mode_error: Option<String>,
     pub(crate) custom: Option<Configuration>,
     custom_error: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ModeRequest {
+    pub(crate) mode: u8,
+    pub(crate) expected_revision: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub(crate) custom_revision: Option<String>,
+}
+
+fn current_preset(hal: &Hal) -> Result<u8> {
+    hal.with_dchu(|io| crate::powerctl::mode::current_mode(io))
+        .context("读取风扇档位对应的电源预设")
+}
+
+fn mode_revision(hal: &Hal, profile: &FanProfile, power_mode: u8) -> Result<String> {
+    let source = serde_json::to_vec(&(
+        profile.current_mode,
+        profile.selected_mode,
+        power_mode,
+        super::software::session_id(hal)?,
+    ))?;
+    Ok(format!("{:x}", Sha256::digest(source)))
 }
 
 pub(crate) struct Store(pub(crate) PathBuf);
@@ -51,11 +79,33 @@ impl Store {
         }
     }
 
-    fn configuration(&self, profile: &FanProfile) -> Result<Configuration> {
-        let saved = self.load()?;
-        let pending = saved
-            .as_ref()
-            .is_some_and(|value| value.differs_from(profile));
+    fn configuration(
+        &self,
+        hal: &Hal,
+        profile: &FanProfile,
+        preset: Option<u8>,
+    ) -> Result<Configuration> {
+        if let Some(error) = &profile.curve_read_error {
+            anyhow::bail!("{error}");
+        }
+        let local = self.load()?;
+        let applied = if profile.curve_kind == CurveKind::RpmTable {
+            let preset = preset.context("读取当前预设的 RPM 曲线目标失败")?;
+            rpm::preset_curves(hal, preset)?.filter(|curves| !curves.is_empty())
+        } else {
+            None
+        };
+        let needs_record = matches!(&local, Some(Curves::RpmTable { curves })
+            if curves.iter().any(|(id, points)| applied.as_ref().and_then(|values| values.get(id)) != Some(points)));
+        let applied = applied.map(|curves| Curves::RpmTable { curves });
+        let saved = match local.clone() {
+            Some(draft) => Some(draft.merge(applied)),
+            None => applied,
+        };
+        let pending = needs_record
+            || saved
+                .as_ref()
+                .is_some_and(|value| value.differs_from(profile));
         let anchors: Vec<_> = profile
             .fans
             .iter()
@@ -66,10 +116,13 @@ impl Store {
             &profile.fans,
             anchors,
             &profile.rpm_fans,
+            &local,
             &saved,
+            needs_record,
         ))?;
         Ok(Configuration {
             revision: format!("{:x}", Sha256::digest(source)),
+            local,
             saved,
             pending,
         })
@@ -77,16 +130,26 @@ impl Store {
 
     pub(crate) fn read(&self, hal: &Hal) -> Result<View> {
         let firmware = super::read_profile(hal)?;
-        let (custom, custom_error) = if firmware.custom_supported {
-            match self.configuration(&firmware) {
-                Ok(configuration) => (Some(configuration), None),
+        let power_mode = current_preset(hal);
+        let preset = power_mode.as_ref().ok().copied();
+        let (mode_revision, mode_error) =
+            match power_mode.and_then(|mode| mode_revision(hal, &firmware, mode)) {
+                Ok(revision) => (Some(revision), None),
                 Err(error) => (None, Some(format!("{error:#}"))),
-            }
-        } else {
-            (None, None)
-        };
+            };
+        let (custom, custom_error) =
+            if firmware.custom_supported && firmware.curve_read_error.is_none() {
+                match self.configuration(hal, &firmware, preset) {
+                    Ok(configuration) => (Some(configuration), None),
+                    Err(error) => (None, Some(format!("{error:#}"))),
+                }
+            } else {
+                (None, None)
+            };
         Ok(View {
             firmware,
+            mode_revision,
+            mode_error,
             custom,
             custom_error,
         })
@@ -96,12 +159,15 @@ impl Store {
         let profile = super::read_profile(hal)?;
         ensure!(profile.custom_supported, "固件未声明支持自定义风扇表");
         ensure!(!changes.is_empty(), "没有修改的风扇曲线");
-        let current = self.configuration(&profile)?;
+        let preset = (profile.curve_kind == CurveKind::RpmTable)
+            .then(|| current_preset(hal))
+            .transpose()?;
+        let current = self.configuration(hal, &profile, preset)?;
         ensure!(
             current.revision == expected,
             "风扇曲线配置已变化，请重新打开编辑"
         );
-        let mut next = changes.merge(current.saved);
+        let mut next = changes.merge(current.local);
         next.validate(hal, &profile)?;
         let bytes = serde_json::to_vec_pretty(&next)?;
         fs::create_dir_all(self.0.parent().context("自定义风扇配置目录不可用")?)
@@ -110,31 +176,61 @@ impl Store {
     }
 
     pub(crate) fn select_mode(&self, hal: &Hal, mode: u8) -> Result<u8> {
-        if mode != FAN_MODE_CUSTOM {
-            return super::set_mode(hal, mode);
-        }
-        let Some(mut saved) = self.load()? else {
-            return super::set_mode(hal, mode);
+        self.select(hal, mode, None)
+    }
+
+    pub(crate) fn select_manual_mode(&self, hal: &Hal, request: &ModeRequest) -> Result<u8> {
+        ensure!(
+            request.custom_revision.is_some() == (request.mode == FAN_MODE_CUSTOM),
+            "自定义档位必须绑定所见曲线版本，其他档位仅绑定控制来源"
+        );
+        self.select(hal, request.mode, Some(request))
+    }
+
+    fn select(&self, hal: &Hal, mode: u8, expected: Option<&ModeRequest>) -> Result<u8> {
+        let power_mode = current_preset(hal)?;
+        let profile = if mode == FAN_MODE_CUSTOM {
+            super::read_profile(hal)?
+        } else {
+            super::read_firmware_profile(hal)?
         };
-        let profile = super::read_profile(hal)?;
+        if let Some(request) = expected {
+            ensure!(
+                mode_revision(hal, &profile, power_mode)? == request.expected_revision,
+                "风扇控制来源已变化，请重新选择档位"
+            );
+        }
+        if mode != FAN_MODE_CUSTOM {
+            return super::set_mode_from(hal, mode, power_mode, &profile);
+        }
+        let custom = self.configuration(hal, &profile, Some(power_mode))?;
+        if let Some(request) = expected {
+            ensure!(
+                request.custom_revision.as_deref() == Some(&custom.revision),
+                "风扇曲线配置已变化，请重新选择自定义档位"
+            );
+        }
+        // 有本地草稿时，写入与用户所见相同的全部目标通道。
+        let Some(mut saved) = custom.local.and(custom.saved) else {
+            return super::set_mode_from(hal, mode, power_mode, &profile);
+        };
         saved.validate(hal, &profile)?;
         let active = profile.software.is_none() && profile.current_mode == mode;
-        if !active || saved.differs_from(&profile) {
-            match saved {
-                Curves::TwoPoint { curves } => {
-                    let [cpu, gpu1, gpu2] = points(&curves);
-                    if active {
-                        super::edit_curve(hal, [cpu, gpu1, gpu2])?;
-                    } else {
-                        super::apply_curve(hal, cpu, gpu1, gpu2)?;
-                    }
+        let changed = saved.differs_from(&profile);
+        match saved {
+            Curves::TwoPoint { curves } => {
+                let [cpu, gpu1, gpu2] = points(&curves);
+                if !active {
+                    super::apply_curve(hal, cpu, gpu1, gpu2)?;
+                } else if changed {
+                    super::edit_curve(hal, [cpu, gpu1, gpu2])?;
                 }
-                Curves::RpmTable { curves } => {
-                    if active {
-                        rpm::edit(hal, &curves)?;
-                    } else {
-                        rpm::apply(hal, &curves)?;
-                    }
+            }
+            Curves::RpmTable { curves } => {
+                if active {
+                    rpm::edit(hal, &curves)?;
+                } else {
+                    rpm::apply(hal, &curves)?;
                 }
             }
         }

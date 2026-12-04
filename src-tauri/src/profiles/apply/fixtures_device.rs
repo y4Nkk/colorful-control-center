@@ -100,6 +100,9 @@ unsafe extern "system" fn set(command: i32, bytes: *const u8, length: i32) -> i3
         let mode = bytes[0];
         state.events.push(format!("MODE:{mode}"));
         state.fan_readbacks = std::mem::take(&mut state.fan_readbacks_on_preset);
+        if let Some(on_preset) = state.on_preset.take() {
+            on_preset(&mut state);
+        }
         state.power = ((1040 | 0x8000) << 32) | (720 | 0x8000);
         state.voltage = [-20, -21, 0];
         if state.fail_mode {
@@ -141,6 +144,9 @@ fn set_fan(state: &mut State, sub: u8, value: u8) -> i32 {
                 } else {
                     value
                 };
+                if std::mem::take(&mut state.reset_offset_on_fan_command) {
+                    state.offset_raw = 0;
+                }
             } else {
                 state.ignored_fan_writes -= 1;
             }

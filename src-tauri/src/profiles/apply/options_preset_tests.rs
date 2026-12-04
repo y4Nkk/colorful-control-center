@@ -69,7 +69,8 @@ fn firmware_only_fan_stays_visible_in_comparison_but_is_not_replayed() {
         let mut state = f.device.0.lock().unwrap();
         state.bios[20] = 1;
         state.pages[1][1] = 0;
-        state.fan_mode = 2;
+        state.pages[4][5] = fanctl::FAN_MODE_FIRMWARE_SILENT;
+        state.fan_mode = fanctl::FAN_MODE_FIRMWARE_SILENT;
     }
     let captured = crate::profiles::capture_current(
         &f.hal,

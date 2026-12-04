@@ -33,7 +33,7 @@ impl Target {
 }
 
 pub(super) fn target(io: &impl ModeIo, mode: u8, energy: energy::State) -> Result<Target> {
-    let mut target = target_for(io, mode, true, Some(energy), read_option_preferences(io)?)?;
+    let mut target = target_for(io, mode, true, energy, read_option_preferences(io)?)?;
     target.ac_mode = Some(mode);
     Ok(target)
 }
@@ -41,7 +41,7 @@ pub(super) fn target_for(
     io: &impl ModeIo,
     mode: u8,
     activate_plan: bool,
-    energy: Option<energy::State>,
+    energy: energy::State,
     selected_options: [u8; 2],
 ) -> Result<Target> {
     super::support::ensure(io)?;
@@ -55,11 +55,7 @@ pub(super) fn target_for(
     let [turbo_supported, dtt_supported] = super::boost::runtime_options(io, mode)?;
     let turbo = turbo_supported && selected_options[0] == 1;
     let fan = fan_policy(io, mode, &caps, turbo)?;
-    let (aspm, power_plan) = if energy.is_some() || turbo_supported || dtt_supported {
-        system_policy(io, mode, &caps, activate_plan)?
-    } else {
-        (None, None)
-    };
+    let (aspm, power_plan) = system_policy(io, mode, &caps, activate_plan)?;
     Ok(Target {
         mode,
         from_mode: None,
@@ -67,9 +63,7 @@ pub(super) fn target_for(
         revision: None,
         unavailable_reason: None,
         ac_mode: None,
-        energy: energy
-            .map(|state| super::energy::desired(mode, state))
-            .transpose()?,
+        energy: Some(super::energy::desired(mode, energy)?),
         turbo,
         dtt: dtt_supported && selected_options[1] == 1,
         fan,

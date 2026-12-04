@@ -20,7 +20,6 @@ fn software_process_switch_to_firmware_releases_guard_and_allows_hot_firmware_ch
             offset_pct: 0,
         },
         30,
-        false,
     )
     .unwrap();
     fanctl::set_mode(hal, 6).unwrap();
@@ -66,7 +65,6 @@ fn software_process_hot_firmware_curves_and_restore_need_no_guard() {
             offset_pct: 0,
         },
         20,
-        false,
     )
     .unwrap();
     let points = ccc_core::fan::OemCurvePoints {
