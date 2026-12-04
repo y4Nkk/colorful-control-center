@@ -37,14 +37,14 @@ async function drag(page, field, fraction, duringDrag) {
   await expect(field).toBeEnabled();
   await field.evaluate(input => input.scrollIntoView({ block: "center", behavior: "instant" }));
   const track = field.locator("..");
-  const [rail, thumb] = await Promise.all([
-    track.locator(".ccc-range-ticks").boundingBox(), track.locator(".ccc-range-thumb").boundingBox(),
-  ]);
+  const rail = await track.locator(".ccc-range-ticks").boundingBox();
+  const thumb = track.locator(".ccc-range-thumb");
+  const thumbBox = (await thumb.count()) > 0 ? await thumb.boundingBox() : null;
   expect(rail?.width).toBeGreaterThan(0);
-  expect(thumb?.width).toBeGreaterThan(0);
-  const y = thumb.y + thumb.height / 2;
+  const x = thumbBox ? thumbBox.x + thumbBox.width / 2 : rail.x - 3;
+  const y = rail.y + rail.height / 2;
   const edge = fraction === 0 ? -3 : fraction === 1 ? 3 : 0;
-  await page.mouse.move(thumb.x + thumb.width / 2, y);
+  await page.mouse.move(x, y);
   await page.mouse.down();
   try {
     await page.mouse.move(rail.x + rail.width * fraction + edge, y, { steps: 8 });
@@ -245,7 +245,12 @@ test("CPU 双滑块保持上下限顺序，拖动可选整机目标后须确认�
   await expect(pl2(page)).toHaveValue("35");
   await expect(pl1(page)).toHaveValue("35");
   await expect(average).toHaveValue("");
+  await expect(platform(page).locator(".ccc-range-thumb, .ccc-range-fill")).toHaveCount(0);
+  await drag(page, averageRail, 0);
+  await expect(average).toHaveValue("0.1");
+  await average.fill("");
   await drag(page, averageRail, 0.38);
+  await expect(platform(page).locator(".ccc-range-thumb")).toBeVisible();
   const watts = Number(await average.inputValue());
   expect(watts).toBeGreaterThan(0);
   const request = { cpu: { pl1W: 35, pl2W: 35 }, averageTargetW: watts, gpuLimitMw: null };
@@ -264,7 +269,7 @@ test("整机平均功耗目标在拖动时提示量程，松开或取消后收�
   const original = await hardware(page);
   await participate(page).check();
   const averageRail = slider(platform(page), "整机平均功耗目标");
-  const hint = "滑块刻度表示平均功耗目标的设定范围。适配器额定功率以铭牌为准，整机上限由固件决定。短时功耗可能超过目标。";
+  const hint = "滑块设定范围为 0.1–300 W，其他正瓦数可直接输入。适配器额定功率以铭牌为准，整机上限由固件决定。短时功耗可能超过目标。";
   const tooltip = page.getByRole("tooltip", { name: hint, exact: true });
   await expect(averageRail).toHaveAccessibleDescription(hint);
   await expect(tooltip).toHaveCount(0);

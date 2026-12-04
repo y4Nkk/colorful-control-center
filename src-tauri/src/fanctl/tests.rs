@@ -14,6 +14,8 @@ struct Wire {
     settings_writes: usize,
     fan_mode_bits: u8,
     offset_raw: u8,
+    fixed_tach: [Option<u16>; 2],
+    mode_tach: Option<(u8, [u16; 2])>,
     offset_save_failure: Option<i32>,
     offset_command_failure: Option<u8>,
 }
@@ -33,6 +35,8 @@ impl Default for Wire {
             settings_writes: 0,
             fan_mode_bits: 0x02,
             offset_raw: 0,
+            fixed_tach: [None; 2],
+            mode_tach: None,
             offset_save_failure: None,
             offset_command_failure: None,
         }
@@ -47,8 +51,26 @@ unsafe extern "system" fn buffer(command: i32, output: *mut u8) -> i32 {
         std::ptr::write_bytes(output, 0, 257);
     }
     if command == 12 {
+        let counters: [u16; 2] = wire(|w| {
+            if let Some((mode, counters)) = w.mode_tach
+                && mode == w.fan_mode_bits
+            {
+                return counters;
+            }
+            let pct = u32::from(ccc_core::fan::oem_duty_percent(w.offset_raw));
+            std::array::from_fn(|i| {
+                w.fixed_tach[i].unwrap_or(([60_000, 64_000][i] / (100 + 2 * pct)) as u16)
+            })
+        });
         unsafe {
             *output.add(1) = 1;
+            for (i, counter) in counters.into_iter().enumerate() {
+                std::ptr::copy_nonoverlapping(
+                    counter.to_be_bytes().as_ptr(),
+                    output.add(2 + i * 2),
+                    2,
+                );
+            }
             *output.add(16) = 127;
             *output.add(18) = 50;
             *output.add(19) = 127;
@@ -283,7 +305,10 @@ fn production_entrypoints_refuse_running_firmware_before_every_fan_or_mode_write
                 offset_pct: 0,
             },
             0,
-        ),
+            None,
+            || false,
+        )
+        .map(|_| ()),
         crate::fanctl::apply_curve(&hal, None, None, None),
         crate::fanctl::rpm::apply(&hal, &Default::default()),
         crate::fanctl::software::apply(&hal, &Default::default()),

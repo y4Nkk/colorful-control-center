@@ -100,7 +100,9 @@ unsafe extern "system" fn buffer(command: i32, out: *mut u8) -> i32 {
             p[18] = device.cpu;
             p[16] = 76;
             p[19] = 76;
-            p[2..4].copy_from_slice(&474u16.to_be_bytes());
+            let pct = u16::from(ccc_core::fan::oem_duty_percent(device.offset));
+            let counter = 47_400 / (100 + pct);
+            p[2..4].copy_from_slice(&counter.to_be_bytes());
         }
         13 => {
             p[12] = 2;

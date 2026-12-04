@@ -26,7 +26,7 @@ pub(crate) use checkpoint::{
     checkpoint_for_options, preserve_after_mode_command, preserve_option_values,
 };
 use firmware_guard::ensure_software_control_allowed;
-pub(crate) use offset::{OffsetCheckpoint, set_manual_offset};
+pub(crate) use offset::{OffsetCheckpoint, OffsetResult, set_manual_offset};
 pub(crate) use policy::ModePolicy;
 pub use profile::{CurveKind, CurvePoints, FanProfile};
 pub(crate) use profile::{OffsetSource, supports_noiseless};

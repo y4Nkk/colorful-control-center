@@ -1,5 +1,14 @@
 use super::{hal, wire};
 use crate::fanctl::{self, FAN_MODE_AUTO, FAN_MODE_NOISELESS, OffsetSource};
+mod response;
+
+fn adjust(
+    hal: &crate::hal::Hal,
+    expected: OffsetSource,
+    pct: u32,
+) -> anyhow::Result<fanctl::OffsetResult> {
+    fanctl::set_manual_offset(hal, expected, pct, None, || false)
+}
 
 fn source(mode: u8, slot: Option<usize>, offset_pct: u8) -> OffsetSource {
     OffsetSource {
@@ -69,7 +78,7 @@ fn noiseless_fan_offset_only_updates_the_offset_and_its_slot() {
     expected[77] = 50;
 
     let _gate = hal.begin_write().unwrap();
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(3), 20), 50).unwrap();
+    adjust(&hal, source(FAN_MODE_NOISELESS, Some(3), 20), 50).unwrap();
     let profile = fanctl::read_profile(&hal).unwrap();
     assert_eq!(
         (profile.current_mode, profile.offset_pct),
@@ -94,14 +103,14 @@ fn manual_offset_rechecks_mode_capability_and_software_before_any_write() {
         w.pages[4]
     });
     assert!(
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_AUTO, None, 0), 50)
+        adjust(&hal, source(FAN_MODE_AUTO, None, 0), 50)
             .unwrap_err()
             .to_string()
             .contains("档位已变化")
     );
     wire(|w| w.fan_mode_bits = 0x10);
     assert!(
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_AUTO, None, 0), 50)
+        adjust(&hal, source(FAN_MODE_AUTO, None, 0), 50)
             .unwrap_err()
             .to_string()
             .contains("仅自动或寂静")
@@ -111,7 +120,7 @@ fn manual_offset_rechecks_mode_capability_and_software_before_any_write() {
         w.pages[7][11] = 4;
     });
     assert!(
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, None, 0), 50)
+        adjust(&hal, source(FAN_MODE_NOISELESS, None, 0), 50)
             .unwrap_err()
             .to_string()
             .contains("机型不支持")
@@ -133,7 +142,7 @@ fn manual_offset_rechecks_mode_capability_and_software_before_any_write() {
     };
     fanctl::software::inject_test_session(&hal, [("cpu".into(), curve)].into()).unwrap();
     assert!(
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, None, 0), 50)
+        adjust(&hal, source(FAN_MODE_NOISELESS, None, 0), 50)
             .unwrap_err()
             .to_string()
             .contains("软件接管")
@@ -172,11 +181,11 @@ fn entertainment_quiet_uses_the_ec_mode_and_rejects_stale_auto() {
         FAN_MODE_NOISELESS
     );
     let stale = source(auto.current_mode, auto.offset_slot, 20);
-    let error = fanctl::set_manual_offset(&hal, stale, 50).unwrap_err();
+    let error = adjust(&hal, stale, 50).unwrap_err();
     assert!(error.to_string().contains("档位已变化"));
     wire(|w| assert!(w.writes.is_empty()));
 
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, None, 20), 50).unwrap();
+    adjust(&hal, source(FAN_MODE_NOISELESS, None, 20), 50).unwrap();
     wire(|w| {
         assert_eq!(w.writes, [(121, vec![128, 0, 0, 14])]);
         assert_eq!((w.pages[4][5], w.pages[4][7], w.pages[4][9]), (0, 50, 1));
@@ -205,15 +214,14 @@ fn stale_offset_slot_is_rejected_even_when_mode_and_offset_match() {
     assert_eq!(entertainment.offset_slot, Some(3));
     assert_eq!(performance.current_mode, entertainment.current_mode);
     assert_eq!(performance.offset_pct, entertainment.offset_pct);
-    let error =
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_AUTO, Some(2), 20), 50).unwrap_err();
+    let error = adjust(&hal, source(FAN_MODE_AUTO, Some(2), 20), 50).unwrap_err();
     assert!(error.to_string().contains("记忆槽已变化"));
     wire(|w| {
         assert!(w.writes.is_empty());
         assert_eq!(w.pages[4][7], 20);
         assert_eq!(&w.pages[4][76..78], &[20, 20]);
     });
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_AUTO, Some(3), 20), 50).unwrap();
+    adjust(&hal, source(FAN_MODE_AUTO, Some(3), 20), 50).unwrap();
     wire(|w| assert_eq!(&w.pages[4][76..78], &[20, 50]));
 }
 
@@ -231,13 +239,12 @@ fn partial_slot_save_failure_reissues_the_previous_offset() {
         w.pages[4][7] = 20;
         w.pages[4][76] = 20;
     });
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(2), 30), 40).unwrap();
+    adjust(&hal, source(FAN_MODE_NOISELESS, Some(2), 30), 40).unwrap();
     wire(|w| {
         w.writes.clear();
         w.offset_save_failure = Some(76);
     });
-    let error =
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(2), 40), 50).unwrap_err();
+    let error = adjust(&hal, source(FAN_MODE_NOISELESS, Some(2), 40), 50).unwrap_err();
     assert!(error.to_string().contains("已恢复"));
     wire(|w| {
         assert_eq!((w.pages[4][5], w.pages[4][7], w.pages[4][76]), (8, 40, 40));
@@ -258,7 +265,7 @@ fn offset_compensation_failure_is_reported_alongside_the_save_error() {
         w.offset_save_failure = Some(7);
         w.offset_command_failure = Some(77);
     });
-    let error = fanctl::set_manual_offset(&hal, source(FAN_MODE_AUTO, None, 30), 50).unwrap_err();
+    let error = adjust(&hal, source(FAN_MODE_AUTO, None, 30), 50).unwrap_err();
     let message = error.to_string();
     assert!(message.contains("offset=7"), "{message}");
     assert!(
@@ -293,7 +300,7 @@ fn entertainment_turbo_restores_auto_without_erasing_quiet_preference() {
     );
     let before = fanctl::checkpoint(&hal, false).unwrap();
     assert_eq!(before.mode(), FAN_MODE_AUTO);
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_AUTO, None, 20), 50).unwrap();
+    adjust(&hal, source(FAN_MODE_AUTO, None, 20), 50).unwrap();
     wire(|w| w.writes.clear());
     fanctl::restore_checkpoint(&hal, &before).unwrap();
     wire(|w| {
@@ -324,39 +331,52 @@ fn quiet_offset_rejects_a_stale_value_before_touching_firmware() {
     let hal = hal();
     performance_quiet();
     let _gate = hal.begin_write().unwrap();
-    let error =
-        fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(2), 10), 50).unwrap_err();
+    let error = adjust(&hal, source(FAN_MODE_NOISELESS, Some(2), 10), 50).unwrap_err();
     assert!(error.to_string().contains("偏移已变化"));
     wire(|w| assert!(w.writes.is_empty()));
 }
 
 #[test]
-fn quiet_offset_is_saved_while_fan_readings_stay_constant() {
-    let hal = hal();
-    let _gate = hal.begin_write().unwrap();
-    performance_quiet();
-    let before = hal.with_dchu(|io| io.read_package(12)).unwrap();
+fn unchanged_tach_restores_each_source_offset_in_both_adjustable_modes() {
+    use ccc_core::fan::{oem_duty_byte, oem_fan_mode_bits};
 
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(2), 20), 100).unwrap();
-    assert_eq!(hal.with_dchu(|io| io.read_package(12)).unwrap(), before);
-    wire(|w| {
-        assert_eq!(
-            (w.fan_mode_bits, w.offset_raw, w.pages[4][7], w.pages[4][76]),
-            (0x40, 255, 100, 100)
-        );
-    });
-
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(2), 100), 10).unwrap();
-    wire(|w| {
-        assert_eq!(
-            w.writes,
-            [(121, vec![255, 0, 0, 14]), (121, vec![26, 0, 0, 14])]
-        );
-        assert_eq!(
-            (w.fan_mode_bits, w.offset_raw, w.pages[4][7], w.pages[4][76]),
-            (0x40, 26, 10, 10)
-        );
-    });
+    for mode in [FAN_MODE_AUTO, FAN_MODE_NOISELESS] {
+        let bits = oem_fan_mode_bits(mode).unwrap();
+        for (from, saved, to) in [(0u8, 0, 30u8), (20, 20, 40), (37, 25, 61), (99, 99, 100)] {
+            let hal = hal();
+            performance_quiet();
+            let raw = oem_duty_byte(f64::from(from));
+            let target = oem_duty_byte(f64::from(to));
+            wire(|w| {
+                w.fan_mode_bits = bits;
+                w.pages[4][5] = mode;
+                w.pages[4][72] = mode;
+                w.offset_raw = raw;
+                w.pages[4][7] = saved;
+                w.pages[4][76] = saved;
+                w.fixed_tach = [Some(459); 2];
+            });
+            let _gate = hal.begin_write().unwrap();
+            let result = adjust(&hal, source(mode, Some(2), from), u32::from(to)).unwrap();
+            let fanctl::OffsetResult::Unreached {
+                message,
+                can_try_mode,
+            } = result
+            else {
+                panic!("档位 {mode} 的 {from}% → {to}% 未提速却报告成功");
+            };
+            assert!(message.contains("RPM") && message.contains("已恢复") && can_try_mode);
+            wire(|w| {
+                assert_eq!((w.fan_mode_bits, w.offset_raw), (bits, raw));
+                assert_eq!((w.pages[4][7], w.pages[4][76]), (saved, saved));
+                assert_eq!(w.settings_writes, 0);
+                assert_eq!(
+                    w.writes,
+                    [(121, vec![target, 0, 0, 14]), (121, vec![raw, 0, 0, 14])]
+                );
+            });
+        }
+    }
 }
 
 #[test]
@@ -370,7 +390,7 @@ fn same_percentage_repairs_only_saved_values_and_preserves_exact_ec_byte() {
     });
     let _gate = hal.begin_write().unwrap();
     assert!(fanctl::read_profile(&hal).unwrap().offset_needs_save);
-    fanctl::set_manual_offset(&hal, source(FAN_MODE_NOISELESS, Some(2), 30), 30).unwrap();
+    adjust(&hal, source(FAN_MODE_NOISELESS, Some(2), 30), 30).unwrap();
     assert!(!fanctl::read_profile(&hal).unwrap().offset_needs_save);
     wire(|w| {
         assert_eq!((w.offset_raw, w.pages[4][7], w.pages[4][76]), (77, 30, 30));

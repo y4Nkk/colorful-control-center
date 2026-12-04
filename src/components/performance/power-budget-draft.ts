@@ -5,12 +5,11 @@ import { allocationRange, lockAllocation, moveAllocation, type AllocationRange, 
 export interface BudgetDraft {
   cpu: BudgetCpuLimits | null;
   average: string | null;
-  averageScale: { min: number; max: number; initial: number } | null;
   gpu: { id: string; watts: string } | null;
   allocation: PowerAllocation | null;
 }
 
-export const emptyBudget: BudgetDraft = { cpu: null, average: "", averageScale: null, gpu: null, allocation: null };
+export const emptyBudget: BudgetDraft = { cpu: null, average: "", gpu: null, allocation: null };
 export const budgetModeName = (mode: number) => OEM_POWER_MODES[mode] ?? "未知模式";
 export const wattsFromMw = (value: number) => `${value / 1000} W`;
 
@@ -58,13 +57,9 @@ export function changeBudgetLimit(draft: BudgetDraft, range: AllocationRange | n
   return gpu ? { gpu: { ...gpu, watts: String(value / 1000) } } : null;
 }
 
-export function initialAverageScale(view: PowerBudgetView) {
-  const gpu = view.gpu;
-  const deviceW = (view.cpu?.pl2W ?? 0) + (gpu?.maxMw ?? gpu?.enforcedMw ?? 0) / 1000;
-  const measuredW = view.platform.kind === "measured" && !platformIssue(view) ? view.platform.watts : 0;
-  const upperW = Math.max(1, measuredW, Number.isFinite(deviceW) ? deviceW : 0);
-  const rounded = Math.ceil(upperW / 10) * 10;
-  return { min: 0.1, max: Number.isFinite(rounded) ? rounded : upperW, initial: measuredW || 0.1 };
+export function averageTargetWatts(text: string | null) {
+  const watts = Number(text);
+  return Number.isFinite(watts) && watts > 0 ? watts : null;
 }
 
 export function connectionIssue(view: PowerBudgetView) {
@@ -94,9 +89,9 @@ export function reviewDraft(view: PowerBudgetView | null, draft: BudgetDraft): D
     || !Number.isFinite(draft.cpu.pl1W) || !Number.isFinite(draft.cpu.pl2W)))
     return invalid(`CPU 上限须为 ${CPU_PL_MIN}–${CPU_PL_MAX} W，短时上限须大于或等于持续上限。`);
   if (draft.cpu && draft.average === null) return invalid("请输入有效的整机平均功耗目标。");
-  const averageTargetW = draft.cpu && draft.average !== "" ? Number(draft.average) : null;
-  if (averageTargetW !== null) {
-    if (!Number.isFinite(averageTargetW) || averageTargetW <= 0) return invalid("整机平均目标须大于 0 W。");
+  const averageTargetW = draft.cpu ? averageTargetWatts(draft.average) : null;
+  if (draft.cpu && draft.average !== "") {
+    if (averageTargetW === null) return invalid("整机平均目标须大于 0 W。");
     const issue = platformIssue(view);
     if (issue) return invalid(issue);
   }

@@ -68,11 +68,13 @@ export type FanCurveChanges =
   | { kind: "rpmTable"; curves: Partial<Record<FanId, RpmPoint[]>> };
 
 export const NOISELESS_FAN_LABEL = "寂静模式";
+export const FAN_MODE_AUTO = 0;
+export const FAN_MODE_FULL_SPEED = 1;
 export const FAN_MODE_NOISELESS = 8;
 export const CUSTOM_FAN_MODE = 6;
 export const FAN_MODES: ReadonlyArray<{ id: number; label: string }> = [
-  { id: 0, label: "自动" },
-  { id: 1, label: "全速" },
+  { id: FAN_MODE_AUTO, label: "自动" },
+  { id: FAN_MODE_FULL_SPEED, label: "全速" },
   { id: 5, label: "能效优先" },
   { id: CUSTOM_FAN_MODE, label: "自定义" },
   { id: FAN_MODE_NOISELESS, label: NOISELESS_FAN_LABEL },
@@ -89,6 +91,9 @@ export const saveCustomFanCurves = (expectedRevision: string, changes: FanCurveC
   invoke("save_custom_fan_curves", { expectedRevision, changes });
 export interface FanModeRequest { mode: number; expectedRevision: string; customRevision: string | null }
 export const setFanMode = (request: FanModeRequest): Promise<OpResult> => invoke("set_fan_mode", { request });
+export type FanOffsetResult =
+  | { kind: "applied"; message: string }
+  | { kind: "unreached"; message: string; canTryMode: boolean };
 export const setFanOffset = (expected: { mode: number; slot: number | null; offsetPct: number },
-  pct: number): Promise<OpResult> =>
-  invoke("set_fan_offset", { request: { expected, pct } });
+  pct: number, modeChange: FanModeRequest | null): Promise<FanOffsetResult> =>
+  invoke("set_fan_offset", { request: { expected, pct, modeChange } });

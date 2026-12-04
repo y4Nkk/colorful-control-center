@@ -5,6 +5,7 @@ interface SliderInput {
   min: number;
   max: number;
   step: number;
+  value: number | null;
   magnetInterval?: number;
   vertical?: boolean;
   disabled: boolean;
@@ -16,13 +17,28 @@ interface SliderInput {
 interface Drag {
   pointerId: number;
   grabOffset: number;
-  start: number;
-  value: number;
+  start: number | null;
+  value: number | null;
   lastPosition?: number;
   magnet?: number;
 }
 
+type Gesture = Drag | "keyboard" | null;
+
 const RANGE_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+
+function handleRangeKey(event: KeyboardEvent<HTMLInputElement>, gesture: Gesture, { disabled, value, min, max, onChange }: SliderInput) {
+  if (!RANGE_KEYS.has(event.key)) return false;
+  if (disabled || (gesture && gesture !== "keyboard")) {
+    event.preventDefault();
+    return false;
+  }
+  if (value === null) {
+    event.preventDefault();
+    onChange(event.key === "End" ? max : min);
+  }
+  return true;
+}
 
 function sampleDrag(drag: Drag, positionPx: number, start: number, length: number, { min, max, step, magnetInterval }: SliderInput) {
   const pixelsPerUnit = length / (max - min);
@@ -34,19 +50,19 @@ function sampleDrag(drag: Drag, positionPx: number, start: number, length: numbe
   return Math.max(min, Math.min(max, Number(value.toPrecision(15))));
 }
 
-function startDrag(pointerId: number, positionPx: number, field: HTMLInputElement, startPx: number, length: number, thumb: number, min: number, max: number): Drag {
-  const start = field.valueAsNumber;
+function startDrag(pointerId: number, positionPx: number, start: number | null, startPx: number, length: number, thumb: number, min: number, max: number): Drag {
+  if (start === null) return { pointerId, grabOffset: 0, start, value: start };
   const delta = positionPx - (startPx + (start - min) / (max - min) * length);
   const grabbed = Math.abs(delta) <= thumb / 2;
   return { pointerId, grabOffset: grabbed ? delta : 0, start, value: start, lastPosition: grabbed ? positionPx : undefined };
 }
 
 export function useSliderInput(options: SliderInput) {
-  const { min, max, disabled, vertical, onChange, onCommit, onCancel } = options;
+  const { min, max, value, disabled, vertical, onChange, onCommit, onCancel } = options;
   const axis = vertical ? "clientY" : "clientX", edge = vertical ? "top" : "left", size = vertical ? "height" : "width";
   const input = useRef<HTMLInputElement>(null);
   const rail = useRef<HTMLSpanElement>(null);
-  const gesture = useRef<Drag | "keyboard" | null>(null);
+  const gesture = useRef<Gesture>(null);
   const [dragging, setDragging] = useState(false);
 
   function cancel() {
@@ -75,7 +91,8 @@ export function useSliderInput(options: SliderInput) {
     event.preventDefault();
     field.focus({ preventScroll: true });
     const thumb = field.getBoundingClientRect()[size] - bounds[size];
-    const drag = startDrag(event.pointerId, event[axis], field, bounds[edge], bounds[size], thumb, min, max);
+    const start = value === null ? null : field.valueAsNumber;
+    const drag = startDrag(event.pointerId, event[axis], start, bounds[edge], bounds[size], thumb, min, max);
     gesture.current = drag;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -90,7 +107,7 @@ export function useSliderInput(options: SliderInput) {
     if (event.type !== "pointerup") return;
     gesture.current = null;
     setDragging(false);
-    if (drag.value !== drag.start) onCommit?.(drag.value);
+    if (drag.value !== null && drag.value !== drag.start) onCommit?.(drag.value);
     else onCancel?.();
   }
 
@@ -104,10 +121,8 @@ export function useSliderInput(options: SliderInput) {
         (gesture.current === null ? onCommit ?? onChange : onChange)(event.currentTarget.valueAsNumber);
       },
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Escape" && gesture.current) cancel();
-        if (!RANGE_KEYS.has(event.key)) return;
-        if (disabled || (gesture.current && gesture.current !== "keyboard")) event.preventDefault();
-        else if (onCommit) gesture.current = "keyboard";
+        if (event.key === "Escape") cancel();
+        if (handleRangeKey(event, gesture.current, options) && onCommit) gesture.current = "keyboard";
       },
       onKeyUp: (event: KeyboardEvent<HTMLInputElement>) => {
         if (gesture.current !== "keyboard" || !RANGE_KEYS.has(event.key)) return;

@@ -263,7 +263,11 @@ pub fn restore_checkpoint(hal: &Hal, before: &FanCheckpoint) -> Result<()> {
 
 fn restore_hardware(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Vec<String> {
     let mut errors = Vec::new();
-    record_error(&mut errors, "即时风扇策略", restore_policy(hal, io, before));
+    record_error(
+        &mut errors,
+        "即时风扇策略",
+        restore_policy(hal, io, before.mode, &before.fields),
+    );
     if let Err(error) = restore_values(hal, io, before, &mut errors, || Ok(())) {
         errors.push(format!("{error:#}"));
     }
@@ -278,10 +282,10 @@ pub(crate) fn preserve_after_mode_command(
     hal.with_dchu(|io| {
         let check = || super::ensure_preset(io, power_mode);
         check()?;
-        let (mode, automatic) = original_policy(hal, before);
+        let (mode, automatic) = original_policy(hal, before.mode, &before.fields);
         if !io.observe_fan_policy(mode, automatic)? {
             check()?;
-            restore_policy(hal, io, before)?;
+            restore_policy(hal, io, before.mode, &before.fields)?;
         }
         let mut errors = Vec::new();
         restore_values(hal, io, before, &mut errors, check)?;
@@ -306,7 +310,7 @@ fn restore_values(
         &check,
     ));
     check()?;
-    let (mode, automatic) = original_policy(hal, before);
+    let (mode, automatic) = original_policy(hal, before.mode, &before.fields);
     record_error(
         errors,
         "复核即时风扇策略",
@@ -412,28 +416,20 @@ fn record_error(errors: &mut Vec<String>, label: &str, result: Result<()>) {
     }
 }
 
-fn original_policy(hal: &Hal, before: &FanCheckpoint) -> (u8, bool) {
+fn original_policy(hal: &Hal, mode: u8, fields: &[Patch]) -> (u8, bool) {
     let automatic = hal.reviewed_dsdt
-        && matches!(before.mode, FAN_MODE_AUTO | super::FAN_MODE_FIRMWARE_SILENT)
-        && before
-            .fields
+        && matches!(mode, FAN_MODE_AUTO | super::FAN_MODE_FIRMWARE_SILENT)
+        && fields
             .iter()
             .any(|field| field.offset == saved::MODE_OFFSET && field.data == [FAN_MODE_AUTO]);
-    (
-        if automatic {
-            FAN_MODE_AUTO
-        } else {
-            before.mode
-        },
-        automatic,
-    )
+    (if automatic { FAN_MODE_AUTO } else { mode }, automatic)
 }
 
-fn restore_policy(hal: &Hal, io: &Dchu, before: &FanCheckpoint) -> Result<()> {
-    let (target, automatic) = original_policy(hal, before);
+pub(super) fn restore_policy(hal: &Hal, io: &Dchu, mode: u8, fields: &[Patch]) -> Result<()> {
+    let (target, automatic) = original_policy(hal, mode, fields);
     boost::ensure_fan_allowed_on(io, FanTarget::Firmware(target))?;
     if automatic
-        && (before.mode == super::FAN_MODE_FIRMWARE_SILENT
+        && (mode == super::FAN_MODE_FIRMWARE_SILENT
             || !io.read_fan_mode().is_ok_and(|mode| mode == FAN_MODE_AUTO))
     {
         io.restore_automatic_policy()

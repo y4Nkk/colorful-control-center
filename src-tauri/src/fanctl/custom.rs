@@ -56,7 +56,7 @@ fn current_preset(hal: &Hal) -> Result<u8> {
         .context("读取风扇档位对应的电源预设")
 }
 
-fn mode_revision(hal: &Hal, profile: &FanProfile, power_mode: u8) -> Result<String> {
+pub(super) fn mode_revision(hal: &Hal, profile: &FanProfile, power_mode: u8) -> Result<String> {
     let source = serde_json::to_vec(&(
         profile.current_mode,
         profile.selected_mode,

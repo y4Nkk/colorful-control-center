@@ -278,7 +278,7 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   await expectNoFanWrites(page);
   await page.mouse.up();
   await expect.poll(() => fanWrites(page)).toEqual([{ command: "set_fan_offset",
-    args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target } } }]);
+    args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: target, modeChange: null } } }]);
   await expect(slider).toHaveValue(String(target));
   await expect(slider).toBeEnabled();
 
@@ -290,7 +290,7 @@ test("偏移滑杆拖动和方向键连按只在释放后写入一次", async ({
   await page.keyboard.up("ArrowRight");
   await expect.poll(() => fanWrites(page)).toHaveLength(2);
   expect((await fanWrites(page)).at(-1)).toEqual({ command: "set_fan_offset",
-    args: { request: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2 } } });
+    args: { request: { expected: { mode: 0, slot: null, offsetPct: target }, pct: target + 2, modeChange: null } } });
   await expect(slider).toHaveValue(String(target + 2));
 });
 
@@ -319,7 +319,7 @@ test("寂静档在松开方向键时提交偏移，滑杆沿用档位与能力�
   expect(await fanWrites(page)).toEqual([quietWrite]);
   await page.keyboard.up("ArrowRight");
   const writes = [quietWrite, { command: "set_fan_offset",
-    args: { request: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51 } } }];
+    args: { request: { expected: { mode: 8, slot: null, offsetPct: 50 }, pct: 51, modeChange: null } } }];
   await expect.poll(() => fanWrites(page)).toEqual(writes);
   await expect(slider).toBeEnabled();
   await expect(slider).toHaveValue("51");
@@ -364,7 +364,7 @@ test("娱乐档寂静覆盖显示有效档位，保存偏移时绑定娱乐记�
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { request: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21 } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 8, slot: 3, offsetPct: 20 }, pct: 21, modeChange: null } } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("radio", { name: "寂静模式", exact: true })).toBeChecked();
@@ -393,8 +393,8 @@ test("偏移提交遇到电源档切换时回读原值，重新调整使用新�
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect.poll(() => fanWrites(page)).toEqual([
-    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21 } } },
-    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21 } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 2, offsetPct: 20 }, pct: 21, modeChange: null } } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: 3, offsetPct: 20 }, pct: 21, modeChange: null } } },
   ]);
   await expect(slider).toHaveValue("21");
   await expect(fan.getByRole("alert")).toHaveCount(0);

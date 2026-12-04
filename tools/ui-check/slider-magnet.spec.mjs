@@ -62,12 +62,12 @@ test("风扇偏移吸入、保持和脱开，完成时只提交一次", async ({
   expect(await writes(page)).toEqual([]);
   await page.mouse.up();
   await expect.poll(() => writes(page)).toEqual([
-    { command: "set_fan_offset", args: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 50, allowModeChange: false } },
+    { command: "set_fan_offset", args: { request: { expected: { mode: 0, slot: null, offsetPct: 0 }, pct: 50, modeChange: null } } },
   ]);
   await expect(slider).toBeEnabled();
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("51");
-  await expect.poll(async () => (await writes(page)).map(call => call.args.pct)).toEqual([50, 51]);
+  await expect.poll(async () => (await writes(page)).map(call => call.args.request.pct)).toEqual([50, 51]);
 });
 
 test("缩放下功耗保持刻度间的细调，吸附草稿进入已有确认", async ({ page }) => {
@@ -129,5 +129,5 @@ test("触摸取消会撤销吸附预览，触摸结束提交当前值", async ({
   await touch("touchStart", 40);
   await expect(slider).toHaveValue("40");
   await touch("touchEnd");
-  await expect.poll(async () => (await writes(page)).map(call => call.args.pct)).toEqual([40]);
+  await expect.poll(async () => (await writes(page)).map(call => call.args.request.pct)).toEqual([40]);
 });

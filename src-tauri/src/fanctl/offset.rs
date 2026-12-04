@@ -6,6 +6,21 @@ use ccc_core::{
     msr::with_recovery,
     settings,
 };
+mod speed;
+mod trial;
+
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum OffsetResult {
+    Applied { message: String },
+    Unreached { message: String, can_try_mode: bool },
+}
 
 pub(super) fn read_state(
     io: &Dchu,
@@ -98,6 +113,15 @@ impl OffsetCheckpoint {
         Ok(())
     }
 
+    fn verify(&self, io: &Dchu, reviewed: bool, raw: u8, fields: &[settings::Patch]) -> Result<()> {
+        self.check_owner(io)?;
+        ensure!(
+            io.read_fan_offset(reviewed)? == raw && read_fields(io, fields)? == fields,
+            "风扇偏移或保存值已变化，请重新读取"
+        );
+        Ok(())
+    }
+
     fn recover(&self, io: &Dchu, reviewed: bool) -> Result<()> {
         self.check_owner(io)?;
         let errors = checkpoint::restore_settings_and_offset(
@@ -125,13 +149,8 @@ impl OffsetCheckpoint {
         let source = self.source();
         let target = saved::offset(source.slot, pct);
         hal.with_dchu(|io| {
-            self.check_owner(io)?;
             let reviewed = hal.reviewed_dsdt;
-            ensure!(
-                io.read_fan_offset(reviewed)? == self.raw
-                    && read_fields(io, &target)? == self.fields,
-                "风扇偏移已变化，请重新调整"
-            );
+            self.verify(io, reviewed, self.raw, &self.fields)?;
             let attempt = (|| -> Result<()> {
                 let raw = if pct != source.offset_pct {
                     write_offset_target(io, reviewed, pct, &target, || self.check_owner(io))?
@@ -142,12 +161,7 @@ impl OffsetCheckpoint {
                     }
                     self.raw
                 };
-                self.check_owner(io)?;
-                ensure!(
-                    io.read_fan_offset(reviewed)? == raw && read_fields(io, &target)? == target,
-                    "提交后的风扇偏移回读与目标不一致"
-                );
-                Ok(())
+                self.verify(io, reviewed, raw, &target)
             })();
             if let Err(error) = attempt {
                 let recovery = self.recover(io, reviewed).map_err(|e| format!("{e:#}"));
@@ -158,7 +172,13 @@ impl OffsetCheckpoint {
     }
 }
 
-pub(crate) fn set_manual_offset(hal: &Hal, expected: OffsetSource, pct: u32) -> Result<()> {
+pub(crate) fn set_manual_offset(
+    hal: &Hal,
+    expected: OffsetSource,
+    pct: u32,
+    mode_change: Option<&super::custom::ModeRequest>,
+    closing: impl Fn() -> bool,
+) -> Result<OffsetResult> {
     ensure!(pct <= 100, "风扇偏移范围 0–100%");
     let before = OffsetCheckpoint::capture(hal)?;
     let source = before.source();
@@ -171,7 +191,15 @@ pub(crate) fn set_manual_offset(hal: &Hal, expected: OffsetSource, pct: u32) -> 
         source.offset_pct == expected.offset_pct,
         "风扇偏移已变化，请重新调整"
     );
-    before.apply(hal, pct as u8)
+    let pct = pct as u8;
+    if pct <= source.offset_pct {
+        ensure!(mode_change.is_none(), "仅在调高偏移时允许确认切档提速");
+        before.apply(hal, pct)?;
+        return Ok(OffsetResult::Applied {
+            message: format!("已保存风扇偏移 {pct}%"),
+        });
+    }
+    trial::run(hal, &before, pct, mode_change, closing)
 }
 
 pub(super) fn write_offset_target(

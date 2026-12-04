@@ -181,17 +181,27 @@ function installIpc() {
           return { ok: true, message: "风扇模式已写入" };
         }
         case "set_fan_offset": {
-          const { expected, pct } = args.request;
-          const fan = fanProfile(data);
-          if (fan.offsetBlockedReason) return { ok: false, message: fan.offsetBlockedReason };
-          if (fan.currentMode !== expected.mode) return { ok: false, message: "风扇档位已变化，请重新调整" };
-          if (fan.offsetSlot !== expected.slot) return { ok: false, message: "风扇偏移记忆槽已变化，请重新调整" };
-          if (fan.offsetPct !== expected.offsetPct) return { ok: false, message: "风扇偏移已变化，请重新调整" };
-          if (data.fanWriteFault === command) return { ok: false, message: "隔离风扇写入失败" };
-          data.fan.offsetPct = pct;
-          data.fanSavedOffset = pct;
-          if (fan.offsetSlot !== null) (data.fanSavedOffsets ??= {})[fan.offsetSlot] = pct;
-          return { ok: true, message: "风扇偏移已写入" };
+          const { expected, pct, modeChange } = args.request;
+          const fan = fanView(data);
+          if (modeChange === undefined) throw new Error("缺少本次切档选择");
+          if (fan.offsetBlockedReason) throw new Error(fan.offsetBlockedReason);
+          if (fan.currentMode !== expected.mode) throw new Error("风扇档位已变化，请重新调整");
+          if (fan.offsetSlot !== expected.slot) throw new Error("风扇偏移记忆槽已变化，请重新调整");
+          if (fan.offsetPct !== expected.offsetPct) throw new Error("风扇偏移已变化，请重新调整");
+          if (modeChange && (modeChange.expectedRevision !== fan.modeRevision || modeChange.customRevision !== null ||
+              ![0, 1].includes(modeChange.mode) || modeChange.mode === fan.selectedMode || !fan.availableModes.includes(modeChange.mode))) {
+            throw new Error("风扇控制来源已变化，请重新调整");
+          }
+          if (data.fanWriteFault === command) throw new Error("隔离风扇写入失败");
+          if (pct > fan.offsetPct && data.fanUnreachedModes?.includes(modeChange?.mode ?? fan.selectedMode)) {
+            return { kind: "unreached", message: "实测转速未达目标。CPU 4700 → 4700 RPM。已恢复原设置。", canTryMode: true };
+          }
+          if (modeChange) data.fan.currentMode = modeChange.mode === 0 && data.fanReportsSilentOnAuto ? 2 : modeChange.mode;
+          if (modeChange?.mode !== 1) {
+            data.fan.offsetPct = data.fanSavedOffset = pct;
+            if (fan.offsetSlot !== null) (data.fanSavedOffsets ??= {})[fan.offsetSlot] = pct;
+          }
+          return { kind: "applied", message: pct > fan.offsetPct ? "实测转速已达目标" : "风扇偏移已保存" };
         }
         case "read_power_profile": return structuredClone(data.power);
         case "apply_saved_cpu": case "apply_runtime_cpu": {

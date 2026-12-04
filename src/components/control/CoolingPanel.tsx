@@ -11,10 +11,10 @@ import { useCoolingControl } from "./useCoolingControl";
 import { ParameterDescriptions } from "./ParameterHelp";
 import { FAN_HELP } from "./parameterDescriptions";
 
-export function CoolingPanel({ active, revision, onSettled }: {
-  active: boolean; revision: number; onSettled: (source: "fan" | "options") => void;
+export function CoolingPanel({ active, visible, revision, onSettled }: {
+  active: boolean; visible: boolean; revision: number; onSettled: (source: "fan" | "options") => void;
 }) {
-  const model = useCoolingControl(active, revision, onSettled);
+  const model = useCoolingControl(active && visible, revision, onSettled);
   const { profile } = model;
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -52,7 +52,7 @@ export function CoolingPanel({ active, revision, onSettled }: {
       {model.options.error && model.options.value && <p className="ccc-control-caption">预设选项显示上次读数。</p>}
       {profile || model.options.value ? <div className="ccc-cooling-layout">
         {profile && <FanWorkspace profile={profile} active={active} />}
-        <CoolingStrategy model={model} profile={profile} active={active} curveAction={curveAction} />
+        <CoolingStrategy model={model} profile={profile} active={active && visible} curveAction={curveAction} />
       </div> : !errors.length && <Loading label="正在读取…" />}
       {editing && profile && <FanCurveConfiguration model={model} profile={profile} active={active} onClose={closeEditor} />}
     </GroupCard>

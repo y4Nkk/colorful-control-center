@@ -60,6 +60,7 @@ export function usePowerBudget(active: boolean, revision: number, onSettled: () 
     previousOwnership.current = ownership;
     if (previous !== undefined && ownership !== previous) {
       if (sessionId === null) clearActionError();
+      else setDraft(emptyBudget);
       onSettled();
     }
   }, [ownership, sessionId, onSettled, clearActionError]);
@@ -86,10 +87,7 @@ export function usePowerBudget(active: boolean, revision: number, onSettled: () 
     const preview = approval.review;
     if (!active || !preview || approval.stale || settings.busy) return;
     approval.cancel();
-    void settings.run(async () => {
-      await startPowerBudget(preview.value.token);
-      setDraft(emptyBudget);
-    }, "功耗分配已启用");
+    void settings.run(() => startPowerBudget(preview.value.token), "功耗分配已启用");
   };
   const stop = (sessionId: number) => {
     if (!active || status?.sessionId !== sessionId || settings.busy) return;

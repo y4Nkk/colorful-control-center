@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CUSTOM_FAN_MODE, FAN_MODES, FAN_MODE_NOISELESS, NOISELESS_FAN_LABEL, PERFORMANCE_OPTION_LABELS,
   fanModeLabel, type FanModeRequest, type FanProfile } from "../../api/client";
 import { Button } from "../Button";
@@ -9,9 +9,8 @@ import { Surface } from "../Surface";
 import { CoolingOptions } from "./CoolingOptions";
 import { choiceDisabled, optionChoice, type CoolingChoice } from "./cooling-choice";
 import { performanceState } from "./format";
-import { ScaleSlider } from "./ScaleSlider";
+import { FanOffsetControl } from "./FanOffsetControl";
 import type { CoolingControl } from "./useCoolingControl";
-import { useFanEdit } from "./useFanEdit";
 
 type Pending = { request: FanModeRequest } | { choice: CoolingChoice; revision: string };
 
@@ -75,7 +74,7 @@ export function CoolingStrategy({ model, profile, active, curveAction }: {
               mode.id === FAN_MODE_NOISELESS && !!quietDisabled,
           }))} />
       } />
-      <FanOffset profile={profile} disabled={disabled} busy={model.busy} onCommit={model.setOffset} />
+      <FanOffsetControl profile={profile} active={active} disabled={disabled} busy={model.busy} onCommit={model.setOffset} />
     </div>}
     {profile?.blockedReason && <p className="ccc-control-caption">{profile.blockedReason}</p>}
     {(options || curveAction) && <div className="ccc-cooling-footer">
@@ -86,26 +85,6 @@ export function CoolingStrategy({ model, profile, active, curveAction }: {
     {pending && canConfirm && <CoolingConfirmation pending={pending} custom={custom}
       busy={model.busy} onCancel={() => setPending(null)} onConfirm={confirm} />}
   </Surface>;
-}
-
-function FanOffset({ profile, disabled, busy, onCommit }: {
-  profile: FanProfile; disabled: boolean; busy: boolean; onCommit: (value: number) => void | Promise<void>;
-}) {
-  const source = JSON.stringify([profile.currentMode, profile.offsetSlot, profile.offsetPct]);
-  const offset = useFanEdit(source, profile.offsetPct ?? 0, onCommit);
-  const description = useId();
-  const detail = profile.offsetBlockedReason;
-  const current = profile.offsetPct;
-  const showDetail = detail && detail !== profile.blockedReason;
-  return <div className="ccc-cooling-field">
-    <ScaleSlider label="加速偏移" unit="%" min={0} max={100} magnetInterval={10} current={profile.offsetPct ?? 0} draft={offset.value}
-      describedBy={showDetail ? description : undefined}
-      unavailable={profile.offsetPct === null} disabled={disabled || profile.offsetBlockedReason !== null} busy={busy}
-      onChange={value => offset.update(() => value)} onCommit={value => offset.commit(() => value)} onCancel={offset.cancel} />
-    {showDetail && <p id={description} className="ccc-control-caption">{detail}</p>}
-    {profile.offsetNeedsSave && !detail && current !== null && <Button variant="secondary" size="compact"
-      disabled={disabled || busy} onClick={() => void onCommit(current)}>保存当前偏移</Button>}
-  </div>;
 }
 
 function CoolingConfirmation({ pending, custom, busy, onCancel, onConfirm }: {

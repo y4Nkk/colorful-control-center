@@ -54,7 +54,7 @@ export function PerformanceWorkspace({ active, model, fanRequest, cpuName }: Har
     </div>
     <PowerBudgetCard model={budget} cpu={cpu.limits} />
     <div ref={fanSettings} className="ccc-control" tabIndex={-1}>
-      <CoolingPanel active={active} revision={revisions.cooling} onSettled={model.refreshAfterControl} />
+      <CoolingPanel active={active} visible={visible} revision={revisions.cooling} onSettled={model.refreshAfterControl} />
     </div>
   </div>;
 }

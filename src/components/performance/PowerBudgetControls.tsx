@@ -10,17 +10,18 @@ import { ScaleSlider } from "../control/ScaleSlider";
 import { CpuControlActions } from "../control/CpuControlActions";
 import { CPU_PL_MAX, CPU_PL_MIN, type CpuControlState } from "../control/usePowerControl";
 import { moveAllocation } from "./power-budget-allocation";
-import { connectionIssue, cpuDraftFrom, gpuHasRange, initialAverageScale, milliwatts, platformIssue, wattsFromMw,
+import { averageTargetWatts, connectionIssue, cpuDraftFrom, gpuHasRange, milliwatts, platformIssue, wattsFromMw,
   type WritableGpu } from "./power-budget-draft";
 import type { PowerBudgetModel } from "./usePowerBudget";
 
-const AVERAGE_TARGET_HINT = "滑块刻度表示平均功耗目标的设定范围。适配器额定功率以铭牌为准，整机上限由固件决定。短时功耗可能超过目标。";
+const AVERAGE_TARGET_SCALE = { min: 0.1, max: 300, step: 0.1 };
+const AVERAGE_TARGET_HINT = `滑块设定范围为 ${AVERAGE_TARGET_SCALE.min}–${AVERAGE_TARGET_SCALE.max} W，其他正瓦数可直接输入。适配器额定功率以铭牌为准，整机上限由固件决定。短时功耗可能超过目标。`;
 
 interface WattEditorProps {
   label: string;
   detail?: string;
   text: string | null;
-  scale: { min: number; max: number; step: number; value: number } | null;
+  scale: { min: number; max: number; step: number; value: number | null };
   marker?: { value: number; label: string };
   dragHint?: string;
   optional?: boolean;
@@ -34,22 +35,24 @@ interface WattEditorProps {
 
 function WattEditor({ label, detail, text, scale, marker, dragHint, optional,
   busy, disabled, sliderDisabled, onText, onFinishText, onSlide }: WattEditorProps) {
-  const { min, max, step, value } = scale ?? { min: 0, max: 0, step: 1, value: 0 };
-  const position = Math.max(min, Math.min(max, value));
+  const { min, max, step, value } = scale;
+  const outsideScale = optional && value !== null && (value < min || value > max);
+  const position = value === null || outsideScale ? null : Math.max(min, Math.min(max, value));
+  const emptyText = outsideScale ? "目标超出滑轨刻度" : text === "" ? "未设置" : "目标无效";
   const markerInRange = marker && marker.value >= min && marker.value <= max && marker.value !== position;
   return <div className="ccc-slider ccc-budget-primary ccc-budget-watt-editor">
-    <SettingRow label={label} detail={detail}>
+    <SettingRow label={label} detail={outsideScale ? emptyText : detail}>
       <Input type="number" size="compact" className="ccc-budget-watts ccc-mono" min={optional ? Number.MIN_VALUE : min} max={optional ? undefined : max}
-        step={optional ? "any" : step} aria-label={`${label}（W）`} value={text ?? ""} placeholder={optional ? "可选" : undefined}
-        disabled={busy || disabled || !scale} onBlur={onFinishText}
+        step={optional ? "any" : step} aria-label={`${label}（W）`} value={text ?? ""} placeholder={optional ? "未设置" : undefined}
+        disabled={busy || disabled} onBlur={onFinishText}
         onKeyDown={onFinishText ? event => { if (event.key === "Enter") event.currentTarget.blur(); } : undefined}
         onChange={event => onText(event.currentTarget.validity.badInput ? null : event.currentTarget.value)} />
       <span className="ccc-mono ccc-budget-unit" aria-hidden="true">W</span>
     </SettingRow>
-    <Slider aria-label={label} aria-valuetext={!scale ? "未上报" : optional && text === "" ? "未设置" : `${position} W`}
+    <Slider aria-label={label} aria-valuetext={position === null ? emptyText : `${position} W`}
       min={min} max={max} value={position} step={step} marker={markerInRange ? marker : undefined} dragHint={dragHint}
-      disabled={disabled || sliderDisabled || !scale || min >= max} busy={busy} onChange={onSlide} />
-    {scale && <div className="ccc-slider-scale ccc-mono" aria-hidden="true"><span>{min} W</span><span>{max} W</span></div>}
+      disabled={disabled || sliderDisabled || min >= max} busy={busy} onChange={onSlide} />
+    <div className="ccc-slider-scale ccc-mono" aria-hidden="true"><span>{min} W</span><span>{max} W</span></div>
   </div>;
 }
 
@@ -74,21 +77,12 @@ export function PlatformPowerBudget({ model }: { model: PowerBudgetModel }) {
   const { view, draft, status, running } = model;
   const activeTarget = status?.active?.averageTargetW;
   const text = running ? activeTarget?.toString() ?? "" : draft.average;
-  const target = Number(text);
-  // 草稿开启时固定刻度，后续传感器采样不能移动正在拖动的滑轨。
-  const defaults = draft.averageScale ?? (view && initialAverageScale(view));
-  const include = (value: number) => defaults && Number.isFinite(value) && value > 0
-    ? { ...defaults, min: Math.min(defaults.min, value), max: Math.max(defaults.max, value) } : defaults;
-  const range = include(target);
-  const scale = range && {
-    min: range.min, max: range.max, step: Math.max(range.min, range.max / Number.MAX_SAFE_INTEGER),
-    value: Number.isFinite(target) && target > 0 ? target : range.initial,
-  };
+  const scale = { ...AVERAGE_TARGET_SCALE, value: averageTargetWatts(text) };
   const issue = view ? platformIssue(view) : model.loaded ? "整机平台功耗暂无读数。" : null;
   const blocked = running || !draft.cpu || !view || !!view.cpuIssue || view.cpuAccessDenied || !!connectionIssue(view);
   const detail = issue ?? (running ? undefined : draft.cpu
     ? "留空时仅设置功耗上限。" : "先在 CPU 区开启「参与功耗分配」。");
-  const change = (value: string | null) => model.edit({ average: value, averageScale: include(Number(value)) });
+  const change = (value: string | null) => model.edit({ average: value });
   return <section className="ccc-tuning-group ccc-budget-platform" data-palette="power-budget" aria-label="整机功耗">
     <h3>整机功耗</h3>
     <AllocationToggle model={model} />
@@ -140,8 +134,7 @@ function CpuBudgetFields({ model, cpu }: { model: PowerBudgetModel; cpu: CpuCont
       <Switch label={participationLabel} describedBy={issue ? issueId : undefined}
         checked={running ? !!model.status?.active?.cpu : !!draft.cpu}
         disabled={running || busy || (!draft.cpu && (!initial || !!issue))}
-        onChange={enabled => model.edit({ cpu: enabled ? nextLimits : null, average: "",
-          averageScale: enabled && view ? initialAverageScale(view) : null, allocation: null })} />
+        onChange={enabled => model.edit({ cpu: enabled ? nextLimits : null, average: "", allocation: null })} />
     </SettingRow>}
     <div className="ccc-budget-status">
       {issue && <p className="ccc-control-caption" id={issueId}>{issue}</p>}

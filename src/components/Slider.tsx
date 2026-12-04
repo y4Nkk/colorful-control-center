@@ -11,7 +11,7 @@ interface SliderProps extends Pick<ComponentProps<"input">, "id" | "aria-label" 
   min: number;
   max: number;
   step?: number;
-  value: number;
+  value: number | null;
   busy?: boolean;
   appearance?: "hue" | "hue-vertical";
   marker?: { value: number; label: string };
@@ -56,7 +56,7 @@ export function Slider({ appearance, min, max, step = 1, value, marker, magnetIn
   const hintId = useId();
   const vertical = appearance === "hue-vertical";
   const { input, rail, dragging, pointer, keyboard } = useSliderInput({
-    min, max, step, magnetInterval, vertical, disabled: disabled || busy, onChange, onCommit, onCancel,
+    min, max, step, value, magnetInterval, vertical, disabled: disabled || busy, onChange, onCommit, onCancel,
   });
   const [maxTickGaps, setMaxTickGaps] = useState(MAX_TICK_GAPS);
   useLayoutEffect(() => {
@@ -72,7 +72,8 @@ export function Slider({ appearance, min, max, step = 1, value, marker, magnetIn
     return () => resize.disconnect();
   }, [appearance, rail]);
 
-  const ratio = progress(value, min, max);
+  const selected = value !== null;
+  const ratio = progress(value ?? min, min, max);
   const thumb = position(ratio);
   const style = {
     "--range-position": thumb,
@@ -81,22 +82,24 @@ export function Slider({ appearance, min, max, step = 1, value, marker, magnetIn
   const ticks = appearance ? [] : tickPositions(min, max, step, maxTickGaps, magnetInterval);
   const descriptionIds = [props["aria-describedby"], dragHint ? hintId : null].filter(Boolean).join(" ");
   const field = <input {...props} {...keyboard} ref={input} className="ccc-range-input" type="range"
-    min={min} max={max} step={step} value={value} disabled={disabled} aria-disabled={busy && !disabled || undefined}
+    min={min} max={max} step={step} value={value ?? min} disabled={disabled} aria-disabled={busy && !disabled || undefined}
+    aria-valuetext={props["aria-valuetext"] ?? (selected ? undefined : "未设置")}
     aria-orientation={vertical ? "vertical" : undefined} aria-describedby={descriptionIds || undefined} />;
 
   return <div className="ccc-range" data-appearance={appearance} data-disabled={disabled || undefined}
-    data-busy={busy && !disabled || undefined} data-dragging={dragging || undefined} style={style} {...pointer}>
+    data-empty={!selected || undefined} data-busy={busy && !disabled || undefined}
+    data-dragging={dragging || undefined} style={style} {...pointer}>
     <div className="ccc-range-track" aria-hidden="true">
-      {appearance ? <HueSpectrum vertical={vertical} /> : <span className="ccc-range-fill" />}
+      {appearance ? <HueSpectrum vertical={vertical} /> : selected && <span className="ccc-range-fill" />}
       <span ref={rail} className="ccc-range-ticks">
-        {ticks.map(stop => <span key={stop} className="ccc-range-tick" data-filled={stop <= ratio + 1e-6}
+        {ticks.map(stop => <span key={stop} className="ccc-range-tick" data-filled={selected && stop <= ratio + 1e-6}
           style={{ left: `${stop * 100}%` }} />)}
       </span>
     </div>
     {marker && <Tooltip content={marker.label}>
       <span className="ccc-range-marker" style={{ left: position(progress(marker.value, min, max)) }} aria-hidden="true" />
     </Tooltip>}
-    <span className="ccc-range-thumb" aria-hidden="true" />
+    {selected && <span className="ccc-range-thumb" aria-hidden="true" />}
     {dragHint ? <>
       <span id={hintId} hidden>{dragHint}</span>
       <Tooltip content={dragHint} open={dragging && !disabled && !busy && min < max}>{field}</Tooltip>

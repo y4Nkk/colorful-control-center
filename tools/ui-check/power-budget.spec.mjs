@@ -65,7 +65,7 @@ test("只读独显显示实际执行上限，CPU 可单独启用、回读并恢�
   await expectOneCpuPair(page);
   await expect(cpu(page).getByRole("tab", { name: "即时调整" })).toHaveAttribute("aria-selected", "true");
   await expect(averageField(page)).toBeVisible();
-  await expect(averageField(page)).toHaveAttribute("placeholder", "可选");
+  await expect(averageField(page)).toHaveAttribute("placeholder", "未设置");
   await expect(averageField(page)).toBeDisabled();
   await expect(averageRail(page)).toBeDisabled();
   await participate(page).check();
@@ -252,31 +252,90 @@ test("平均目标不可达和恢复失败分别显示，可重试同一会话�
   expect((await calls(page, "stop_power_budget")).map(call => call.args.sessionId)).toEqual([1, 1]);
 });
 
-test("平均目标在草稿中固定滑轨，允许扩大范围或清空", async ({ page }) => {
+test("整机目标的空态、草稿和会话位置独立于实测功耗", async ({ page }) => {
+  await page.clock.install();
+  await openWorkspace(page, "性能与散热");
+  const rail = averageRail(page);
+  const field = averageField(page);
+  const range = platform(page).locator(".ccc-range");
+  const selected = range.locator(".ccc-range-thumb, .ccc-range-fill");
+  await expect(rail).toBeDisabled();
+  await expect(field).toHaveAttribute("placeholder", "未设置");
+  await expect(rail).toHaveAttribute("aria-valuetext", "未设置");
+  await expect(selected).toHaveCount(0);
+  const reads = (await calls(page, "read_power_budget")).length;
+  await page.evaluate(() => { window.__uiFixture.budget.platform.watts = 700; });
+  await page.clock.fastForward(1600);
+  await expect.poll(() => calls(page, "read_power_budget").then(items => items.length)).toBeGreaterThan(reads);
+  await expect(rail).toHaveAttribute("min", "0.1");
+  await expect(rail).toHaveAttribute("max", "300");
+  await expect(selected).toHaveCount(0);
+
+  await participate(page).check();
+  await expect(rail).toBeEnabled();
+  await expect(selected).toHaveCount(0);
+  await field.press("Tab");
+  await expect(rail).toBeFocused();
+  await expect(range.locator(".ccc-range-track")).toHaveCSS("outline-style", "solid");
+  await rail.press("Home");
+  await expect(field).toHaveValue("0.1");
+  await field.fill("120");
+  await expect(rail).toHaveAttribute("aria-valuetext", "120 W");
+  await expect(selected).toHaveCount(2);
+  const position = await range.getAttribute("style");
+  const modal = await preview(page);
+  await page.evaluate(() => {
+    const fixture = window.__uiFixture;
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === "read_power_budget" && fixture.budget.status.stage === "running" && !fixture.releaseBudgetRead) {
+        await new Promise(resolve => { fixture.releaseBudgetRead = resolve; });
+      }
+      return invoke(command, args);
+    };
+  });
+  await button(modal, "启用功耗分配").click();
+  await expect.poll(() => page.evaluate(() => typeof window.__uiFixture.releaseBudgetRead)).toBe("function");
+  await expect(field).toBeDisabled();
+  await expect(field).toHaveValue("120");
+  await expect(range).toHaveAttribute("style", position);
+  await page.evaluate(() => window.__uiFixture.releaseBudgetRead());
+  await expect(actions(page).getByRole("status")).toHaveText("功耗分配运行中");
+  await page.evaluate(() => {
+    const { budget, power } = window.__uiFixture;
+    budget.platform.watts = 490;
+    budget.status.averageW = 135;
+    power.runtime.pl2W = 45;
+    window.__uiEmit("hardware-controls-changed", null);
+  });
+  await expect(actions(page).getByText("135.0 W")).toBeVisible();
+  await expect(rail).toHaveAttribute("max", "300");
+  await expect(rail).toBeDisabled();
+  await expect(field).toHaveValue("120");
+  await expect(range).toHaveAttribute("style", position);
+  await restore(page);
+  await expect(rail).toHaveAttribute("aria-valuetext", "未设置");
+  await expect(selected).toHaveCount(0);
+});
+
+test("整机目标支持刻度外精确值，缺测时仍可清空", async ({ page }) => {
   await page.clock.install();
   await openWorkspace(page, "性能与散热");
   await participate(page).check();
   const rail = averageRail(page);
   const field = averageField(page);
-  const max = await rail.getAttribute("max");
-  const reads = await calls(page, "read_power_budget");
-  await page.evaluate(() => { window.__uiFixture.budget.platform.watts = 700; });
-  await page.clock.fastForward(1600);
-  await expect.poll(() => calls(page, "read_power_budget").then(items => items.length)).toBeGreaterThan(reads.length);
-  await expect(rail).toHaveAttribute("max", max);
   await field.fill(String(Number.MAX_VALUE));
-  const expanded = await rail.evaluate(el => ({
-    max: el.max, intervals: (Number(el.max) - Number(el.min)) / Number(el.step),
-    ticks: el.parentElement.querySelectorAll(".ccc-range-tick").length,
-  }));
-  expect(Number(expanded.max)).toBe(Number.MAX_VALUE);
-  expect(Number.isFinite(expanded.intervals)).toBe(true);
-  expect(expanded.ticks).toBeLessThanOrEqual(7);
+  await expect(platform(page).getByText("目标超出滑轨刻度")).toBeVisible();
+  await expect(platform(page).locator(".ccc-range-thumb, .ccc-range-fill")).toHaveCount(0);
+  await expect(rail).toHaveAttribute("max", "300");
+  await expect(field).toHaveValue(String(Number.MAX_VALUE));
   const modal = await preview(page);
   expect((await calls(page, "preview_power_budget")).at(-1).args.request.averageTargetW).toBe(Number.MAX_VALUE);
   await button(modal, "取消").click();
   await field.fill("0.00001");
-  await expect(rail).toHaveAttribute("min", "0.00001");
+  await expect(rail).toHaveAttribute("min", "0.1");
+  await expect(rail).toHaveAttribute("aria-valuetext", "目标超出滑轨刻度");
+  await expect(field).toHaveValue("0.00001");
   await page.evaluate(() => { window.__uiFixture.budget.platform = { kind: "unavailable" }; });
   await page.clock.fastForward(1600);
   await expect(rail).toBeDisabled();

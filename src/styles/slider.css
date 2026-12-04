@@ -88,6 +88,7 @@
 .ccc-range[data-dragging] { --range-motion: 0ms; }
 .ccc-range[data-dragging] .ccc-range-thumb { border-color: var(--ccc-action-fill); }
 .ccc-range:has(.ccc-range-input:focus-visible) .ccc-range-thumb { outline: var(--ccc-focus-outline); outline-offset: 2px; }
+.ccc-range[data-empty]:has(.ccc-range-input:focus-visible) .ccc-range-track { outline: var(--ccc-focus-outline); outline-offset: 2px; }
 .ccc-range-input {
   position: absolute;
   inset: 0;

@@ -12,7 +12,8 @@ export function useFanEdit<T>(source: string, current: T, onCommit: (value: T) =
   };
   const update = (change: (value: T) => T) => {
     const previous = gesture.current;
-    const next = { source, value: change(previous?.source === source ? previous.value : current) };
+    if (previous && previous.source !== source) return;
+    const next = { source, value: change(previous?.value ?? current) };
     gesture.current = next;
     setPreview(next);
   };
